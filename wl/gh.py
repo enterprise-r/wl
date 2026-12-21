@@ -9,9 +9,6 @@ import time
 
 from . import git
 
-# jq: the first pull request listed that is not from a fork.
-FIRST_OWN = "map(select(.isCrossRepository | not))[0] | select(.)"
-
 
 def run(*args, env=None):
     """Run gh and return CompletedProcess."""
@@ -45,7 +42,7 @@ def prs(state, fields, *args):
     """List the repository's pull requests in state, leaving out those from forks. Returns None
     when gh failed."""
     fields += ",isCrossRepository"
-    p = run("pr", "list", "--state", state, *args, "--json", fields, "-q", ".")
+    p = hushed("pr", "list", "--state", state, *args, "--json", fields, "-q", ".")
     if p.returncode != 0:
         return None
     try:
@@ -195,6 +192,13 @@ def pr_states(branch):
         }
         for pr in found
     ]
+
+
+def open_pr(branch, fields):
+    """The fields of the open pull request of branch, {} when there is none, or None when gh
+    failed."""
+    found = prs("open", fields, "--head", branch)
+    return None if found is None else next(iter(found), {})
 
 
 def new_body(existing, issues):

@@ -36,11 +36,11 @@ def run(opts):
         print(f"{b} unsigned, sign it")
         return 1
 
-    found = _open_pr(b) if opts.gh else ("", "", "")
-    if found is None:
+    pr = gh.open_pr(b, "number,url,isDraft") if opts.gh else {}
+    if pr is None:
         print("gh failed")
         return 1
-    n, url, draft = found
+    n, url, draft = str(pr.get("number", "")), pr.get("url"), pr.get("isDraft")
     folds, tags = workline.fixups(), workline.untagged()
     if n:
         print(f"#{n} {url}")
@@ -88,18 +88,6 @@ def _apply(b, n, draft, rewrites, remote):
         if remote and not git.push_lease(b, remote):
             return False
     return not n or _mark_ready(n, draft)
-
-
-def _open_pr(b):
-    """(number, url, "true" when a draft) of the open pull request, all empty when there is
-    none, or None when gh failed."""
-    fields = "number,url,isDraft,isCrossRepository"
-    query = gh.FIRST_OWN + r' | "\(.number) \(.url) \(.isDraft)"'
-    p = gh.hushed("pr", "list", "--state", "open", "--head", b, "--json", fields, "-q", query)
-    if p.returncode != 0:
-        return None
-    n, url, draft, *_ = [*p.stdout.split(), "", "", ""]
-    return n, url, draft
 
 
 def _try_fold(b):
@@ -238,4 +226,4 @@ def _mark_ready(n, draft):
     if not edited or edited.returncode != 0:
         print("gh failed")
         return False
-    return draft != "true" or gh.hushed("pr", "ready", n).returncode == 0
+    return not draft or gh.hushed("pr", "ready", n).returncode == 0

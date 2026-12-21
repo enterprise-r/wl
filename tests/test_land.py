@@ -1,0 +1,172 @@
+"""Tests for landing and cleanup commands: close, prune, branches."""
+
+import json
+import os
+import time
+import unittest
+
+from tests.fixture import PullRequestFixture, Workline, check_run
+
+
+class Close(PullRequestFixture):
+    """close lands only on passed checks, closes linked issues, and leaves PR to GitHub."""
+
+    def test_close_refuses_failed_or_running_checks(self):
+        self.prs(
+            check_run("lint"),
+            check_run("test", "FAILURE"),
+            check_run("build", None, "IN_PROGRESS"),
+        )
+        for args in ((), ("--apply",)):
+            self.assertEqual(self.wl("close", *args), (1, ["#5 checks failed: test"]))
+        self.prs(check_run("test"), check_run("build", None, "QUEUED"))
+        self.assertEqual(self.wl("close", "--apply"), (1, ["#5 checks running: build"]))
+        self.assertNotEqual(self.git("rev-parse", "origin/main"), self.tip)
+
+    def test_close_refuses_no_checks_yet_or_where_workflows_run_and_lands_once_settled(self):
+        self.prs(updated=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+        self.assertEqual(self.wl("close", "--apply"), (1, ["#5 no checks yet"]))
+        os.makedirs(os.path.join(self.repo, ".github", "workflows"))
+        self.tip = self.commit(".github/workflows/ci.yml", "on: pull_request\n", "Add CI [w]")
+        self.git("push", "-q", "origin", "w")
+        self.prs()
+        self.assertEqual(
+            self.wl("close", "--apply"), (1, ["#5 no checks, its workflows have not run"])
+        )
+        self.prs(check_run("test"))
+        self.assertEqual(self.wl("close", "--apply")[1][0], "w fast-forwarded")
+
+    def test_close_apply_closes_a_squashed_workline(self):
+        self.prs()
+        squash = self.git("commit-tree", "w^{tree}", "-p", "main", "-m", "Say b (#5)")
+        self.git("push", "-q", "origin", f"{squash}:main")
+        self.assertEqual(
+            self.wl("close", "--apply"), (0, ["#5 closed", "r#94 closed", "w closed"])
+        )
+        self.assertEqual(self.git("rev-parse", "origin/main"), squash)
+
+    def test_close_lands_closes_the_issues_and_leaves_the_pull_request(self):
+        self.prs(
+            check_run("test"),
+            {"__typename": "StatusContext", "context": "ci", "state": "SUCCESS"},
+        )
+        closed = ["w fast-forwarded", "r#94 closed", "w closed"]
+        self.assertEqual(self.wl("close"), (0, [f"{line} (dry-run)" for line in closed]))
+        self.assertNotEqual(self.git("rev-parse", "origin/main"), self.tip)
+        self.assertEqual(self.wl("close", "--apply"), (0, closed))
+        self.assertEqual(self.git("rev-parse", "origin/main"), self.tip)
+        self.assertIn("issue close 94 --repo o/r --reason completed", self.calls())
+        self.assertFalse([c for c in self.calls() if c.startswith("pr close")])
+
+    def test_close_of_a_landed_workline_closes_its_pull_request_and_issues(self):
+        self.prs()
+        self.git("push", "-q", "origin", "w:main")
+        self.assertEqual(self.wl("close"), (0, ["#5 closed", "r#94 closed", "w closed"]))
+
+    def test_a_discard_is_listed_as_its_run_prints_it(self):
+        self.prs()
+        code, out = self.wl("close", "--no-merge")
+        self.assertEqual((code, out[1:]), (0, ["#5 closed (dry-run)", "w closed (dry-run)"]))
+        self.assertRegex(out[0], r"^lost [0-9a-f]+ Say b \[w\]$")
+        self.assertEqual(self.git("branch", "--show-current"), "w")
+        self.assertEqual(
+            self.wl("close", "--no-merge", "--apply"), (0, ["#5 closed", "w closed"])
+        )
+
+    def test_close_leaves_a_forks_pull_request_of_the_same_name(self):
+        self.prs()
+        path = os.path.join(self.dir, "bin", "prs")
+        with open(path) as f:
+            prs = json.load(f)
+        prs[0]["isCrossRepository"] = True
+        with open(path, "w") as f:
+            json.dump(prs, f)
+        self.git("push", "-q", "origin", "w:main")
+        self.assertEqual(self.wl("close"), (0, ["w closed"]))
+
+    def test_close_warns_on_dry_run_and_refuses_dirty_before_landing(self):
+        self.prs(check_run("test"))
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("dirty\n")
+        code, out = self.wl("close")
+        self.assertEqual(
+            (code, out[0], out[-1]), (0, "warning: dirty checkout!", "w closed (dry-run)")
+        )
+        self.assertEqual(self.wl("close", "--apply"), (1, ["dirty"]))
+        self.assertNotEqual(self.git("rev-parse", "origin/main"), self.tip)
+        self.assertEqual(self.git("branch", "--show-current"), "w")
+        self.assertEqual(
+            self.wl("close", "--apply", env={"BIN": "1"}),
+            (0, ["w fast-forwarded", "r#94 closed", "w closed"]),
+        )
+        self.assertEqual(self.git("rev-parse", "origin/main"), self.tip)
+
+
+class Prune(Workline):
+    """prune lists every branch that --apply deletes, and keeps what has not landed."""
+
+    gh = """#!/bin/sh
+cat "$(dirname "$0")/prs"
+"""
+
+    def test_a_landed_branch_level_with_its_upstream_is_listed_too(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w", "w:main", "main:archive/old", "main:new")
+        tip = self.git("rev-parse", "w")
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            json.dump([{"headRefName": "w", "headRefOid": tip}], f)
+        self.git("switch", "-q", "-c", "v", "--track", "origin/w")
+        self.commit("g", "g\n", "Not pushed [v]")
+        self.git("switch", "-q", "main")
+        deleted = [f"deleted origin/w at {tip[:7]}", f"deleted w at {tip[:7]}"]
+        listed = [f"{line} (dry-run)" for line in deleted]
+        self.assertEqual(self.wl("prune"), (0, [*listed, "kept v (unmerged)"]))
+        self.assertEqual(self.wl("prune", "--apply"), (0, [*deleted, "kept v (unmerged)"]))
+        self.assertEqual(self.wl("prune"), (0, ["kept v (unmerged)"]))
+        self.assertEqual(
+            self.git("for-each-ref", "--format=%(refname:lstrip=2)", cwd=self.origin).split(),
+            ["archive/old", "main", "new"],
+        )
+
+
+class Branches(Workline):
+    """branches lists the live branches, local or on origin, with their latest pull request:
+    not main, archive/ or what prune deletes."""
+
+    gh = """#!/bin/sh
+while [ $# -gt 0 ]; do case $1 in -q) q=$2 ;; esac; shift; done
+echo '[{"headRefName": "v", "headRefOid": "0", "number": 7, "state": "OPEN", "isDraft": true,
+  "isCrossRepository": false},
+ {"headRefName": "v", "headRefOid": "0", "number": 3, "state": "CLOSED", "isDraft": false,
+  "isCrossRepository": false},
+ {"headRefName": "w", "headRefOid": "0", "number": 9, "state": "OPEN", "isDraft": false,
+  "isCrossRepository": true}]' | jq -r "$q"
+"""  # gh pr list lists the newest first; w's is from a fork
+
+    def test_each_live_branch_says_where_it_is_and_its_latest_pull_request(self):
+        self.commit("f", "b\n", "Say b [w]")
+        for ref in ("w:v", "w:archive/v", "main:landed"):
+            self.git("push", "-q", "origin", ref)
+        code, out = self.wl("branches", "--json")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(
+            json.loads("{" + out[0] + "}")["branches"],
+            [
+                {"name": "landed", "local": False, "origin": True, "pr": None},
+                {
+                    "name": "v",
+                    "local": False,
+                    "origin": True,
+                    "pr": {"number": 7, "state": "OPEN", "draft": True},
+                },
+                {"name": "w", "local": True, "origin": False, "pr": None},
+            ],
+        )
+        self.assertEqual(
+            self.wl("branches"), (0, ["landed no PR", "v OPEN #7", "w local no PR"])
+        )
+        self.assertEqual(self.wl("branches", "--no-gh"), (0, ["v", "w local"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

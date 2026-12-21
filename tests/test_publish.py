@@ -347,7 +347,7 @@ class PrOpen(Workline):
 
     def open_pr(self, draft):
         with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
-            f.write(f"5 {str(draft).lower()}\n")
+            json.dump([{"number": 5, "isDraft": draft, "isCrossRepository": False}], f)
 
     def test_no_draft_leaves_an_open_draft_to_ready(self):
         self.open_pr(True)

@@ -15,7 +15,8 @@ BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 # as gh does.
 GH = (
     "#!/bin/sh\n"
-    "echo '5 https://github.com/o/r/pull/5 true'\n"
+    '[ "$2" != list ] || echo \'[{"number": 5, "url": "https://github.com/o/r/pull/5", '
+    '"isDraft": true, "isCrossRepository": false}]\'\n'
     '[ "$2" != ready ] || echo \'✓ Pull request o/r#5 is marked as "ready for review"\' >&2\n'
     '[ "$2" != view ] || printf \''
     "hint: if you need to wait for this pull request to be reviewed, merged, or closed before "

@@ -15,6 +15,7 @@ BOOL_FLAGS = {
     "--local": ("local", True),
     "--replace-closes": ("replace_closes", True),
     "--draft": ("draft", True),
+    "--no-merge": ("no_merge", True),
     "--no-gh": ("gh", False),
     "--wait": ("wait", True),
     "--json": ("json", True),
@@ -53,6 +54,8 @@ class Options:
     user: str = ""
     # checks
     wait: bool = False
+    # close
+    no_merge: bool = False
     # status, patch, treeat
     field: str = ""
     prefix: str = ""
@@ -175,6 +178,8 @@ def _apply_env(cmd, allowed, given, opts):
         opts.remote = True
     if cmd == "rebase" and "--onto" not in given and env.get("ONTO"):
         _set_value(opts, "--onto", env["ONTO"])
+    if cmd == "close" and env.get("MERGE") == "0":
+        opts.no_merge = True
     if cmd == "checks":
         # APPLY=1 waits too, unless WAIT says otherwise.
         opts.wait = opts.wait or (env.get("WAIT") or env.get("APPLY")) == "1"

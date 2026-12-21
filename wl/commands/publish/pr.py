@@ -25,12 +25,12 @@ def run(opts):
         print(refusal)
         return 1
 
-    found = _open_pr(b)
-    if found is None:
+    pr = gh.open_pr(b, "number,isDraft")
+    if pr is None:
         print("gh failed")
         return 1
-    n, draft = found
-    if opts.no_draft and draft == "true":
+    n, draft = str(pr.get("number", "")), pr.get("isDraft")
+    if opts.no_draft and draft:
         print(f"#{n} is a draft, ready it")
         return 1
 
@@ -39,7 +39,7 @@ def run(opts):
         print("gh failed")
         return 1
     body = gh.new_body(existing, opts.closes.replace(",", " ").split())
-    undo = opts.draft and draft == "false"
+    undo = opts.draft and draft is False
     if not opts.apply:
         if body:
             print(body)
@@ -63,18 +63,6 @@ def _refusal(b, no_draft):
     if no_draft and (workline.fixups() or workline.untagged()):
         return f"{b} not folded, ready --no-gh first"
     return None
-
-
-def _open_pr(b):
-    """(number, "true" when a draft) of the open pull request, both empty when there is none,
-    or None when gh failed."""
-    fields = "number,isDraft,isCrossRepository"
-    query = gh.FIRST_OWN + r' | "\(.number) \(.isDraft)"'
-    p = gh.run("pr", "list", "--state", "open", "--head", b, "--json", fields, "-q", query)
-    if p.returncode != 0:
-        return None
-    n, draft, *_ = [*p.stdout.split(), "", ""]
-    return n, draft
 
 
 def _propose(b, n, undo, body, opts):

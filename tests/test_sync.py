@@ -83,7 +83,7 @@ class Up(Workline):
 
     def test_an_unreachable_origin_stops_every_step_that_fetches(self):
         self.git("remote", "set-url", "origin", os.path.join(self.dir, "gone"))
-        for step in ("up", "rebase", "sign", "pr", "ready"):
+        for step in ("up", "rebase", "sign", "pr", "ready", "close", "prune", "branches"):
             with self.subTest(step):
                 self.assertEqual(self.wl(step), (1, []))
                 self.assertIn("fatal:", self.stderr)

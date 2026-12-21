@@ -125,6 +125,11 @@ def save_lease(branch):
         run("update-ref", _lease_ref(branch), remote)
 
 
+def drop_lease(branch):
+    """Delete the lease of branch, if any."""
+    ok("update-ref", "-d", _lease_ref(branch))
+
+
 def lease_refusal(branch, remote):
     """The lines saying why origin/<branch>, at remote, may not be replaced; none when it is
     the saved lease or in <branch>."""
@@ -154,3 +159,22 @@ def own_base(branch, remote):
     return stdout("merge-base", "--fork-point", remote, branch) or stdout(
         "merge-base", remote, branch
     )
+
+
+def unpush(branch):
+    """Delete origin/<branch>. Returns ("deleted", ""), also when already gone, ("protected",
+    "") when GitHub's rules keep it (GH013, GH006), or ("failed", error line)."""
+    p = subprocess.run(
+        ["git", "push", "origin", "--delete", branch],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    if p.returncode == 0 or "remote ref does not exist" in p.stdout:
+        return "deleted", ""
+    if "GH013" in p.stdout or "GH006" in p.stdout:
+        return "protected", ""
+    lines = p.stdout.splitlines() or [""]
+    errors = [line for line in lines if line.startswith(("error:", "fatal:"))]
+    return "failed", errors[0] if errors else lines[-1]

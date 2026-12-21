@@ -10,6 +10,7 @@ OPTIONS = {
     "--replace-closes": ("", "ALL=1", "drop the Closes lines already there"),
     "--draft": ("", "DRAFT=1", "return an open pull request to draft"),
     "--wait": ("", "WAIT=1", "wait until the checks finish"),
+    "--no-merge": ("", "MERGE=0", "discard the workline with its commits"),
     "--field": ("<name>", "", "only branch, dirty, line, main or pr"),
     "--tip": ("<line>", "", "the line of wl tips to detach at"),
     "--prefix": ("<dir>", "", "directory to prepend to the paths"),
@@ -33,7 +34,10 @@ def overview():
         "Git hook:",
         "  commit-msg <file>  append the workline tag to the commit subject",
         "",
-        "wl <command> --help lists its options.",
+        "wl <command> --help lists its options. Rewriting, landing and deleting need",
+        "--apply: without it they print what they would do, marked (dry-run). push and",
+        "up act at once when they only fast-forward, and close when the workline has",
+        "landed.",
     ]
     return "\n".join(lines)
 
