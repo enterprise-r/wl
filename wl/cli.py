@@ -13,12 +13,16 @@ HELP = {"-h", "--help"}
 BOOL_FLAGS = {
     "--apply": ("apply", True),
     "--local": ("local", True),
+    "--replace-closes": ("replace_closes", True),
+    "--draft": ("draft", True),
     "--no-gh": ("gh", False),
+    "--wait": ("wait", True),
     "--json": ("json", True),
 }
 
 # option: (attribute of Options, values it takes, any when None)
 VALUE_FLAGS = {
+    "--closes": ("closes", None),
     "--prefix": ("prefix", None),
     "--tip": ("tip", None),
     "--onto": ("onto", ("main", "branch")),
@@ -41,6 +45,14 @@ class Options:
     remote: bool = False
     # rebase
     onto: str = "main"
+    # pr
+    closes: str = ""
+    replace_closes: bool = False
+    draft: bool = False
+    no_draft: bool = False
+    user: str = ""
+    # checks
+    wait: bool = False
     # status, patch, treeat
     field: str = ""
     prefix: str = ""
@@ -163,3 +175,13 @@ def _apply_env(cmd, allowed, given, opts):
         opts.remote = True
     if cmd == "rebase" and "--onto" not in given and env.get("ONTO"):
         _set_value(opts, "--onto", env["ONTO"])
+    if cmd == "checks":
+        # APPLY=1 waits too, unless WAIT says otherwise.
+        opts.wait = opts.wait or (env.get("WAIT") or env.get("APPLY")) == "1"
+    if cmd == "pr":
+        opts.user = env.get("GH_PR_USER", "")
+        if env.get("ALL") == "1":
+            opts.replace_closes = True
+        if "--draft" not in given:
+            opts.draft = env.get("DRAFT") == "1"
+            opts.no_draft = env.get("DRAFT") == "0"

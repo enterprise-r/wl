@@ -1,6 +1,10 @@
-"""The checked-out workline: its branch, and rebasing it."""
+"""The checked-out workline: its branch, and what its commits over origin/main still need."""
 
-from . import git
+import re
+import subprocess
+import sys
+
+from . import git, refs
 
 # What %G? prints for a good signature, its signer trusted or not.
 SIGNED = ("G", "U")
@@ -15,13 +19,59 @@ def current():
     if branch == "main":
         print("-")
         return None, 0
+    if not refs.NAME.fullmatch(branch):
+        print(f"{branch} not a workline name")
+        return None, 1
     return branch, None
 
 
+def has_commits():
+    """True if HEAD has commits over origin/main."""
+    return int(git.stdout("rev-list", "--count", "origin/main..HEAD") or "0") > 0
+
+
+def warn_dirty():
+    """Warn when the working tree has uncommitted or untracked changes."""
+    if git.dirty():
+        print("warning: dirty checkout!")
+
+
+def has_unsigned(rev_range):
+    """True if any commit in rev_range lacks a good signature."""
+    marks = git.stdout("log", "--format=%G?", rev_range) or ""
+    return any(mark not in SIGNED for mark in marks.splitlines())
+
+
+def fixups():
+    """List `<sha> <subject>` of fixup!, squash!, and amend! commits over origin/main."""
+    log = git.stdout("log", "--reverse", "--format=%h %s", "origin/main..HEAD") or ""
+    return [
+        line for line in log.splitlines() if re.match(r"[0-9a-f]+ (fixup|squash|amend)!", line)
+    ]
+
+
+def untagged():
+    """List `tag <sha> <subject>` of commits over origin/main missing a workline tag."""
+    log = git.stdout("log", "--reverse", "--format=pick %h %s", "origin/main..HEAD") or ""
+    return [
+        "tag " + line.removeprefix("reword ")
+        for line in refs.todo(log.splitlines())
+        if line.startswith("reword ")
+    ]
+
+
 def rebase(branch, *args):
-    """Rebase as args say. On conflicts abort, say so and return False."""
-    if git.ok("rebase", "--quiet", *args):
+    """Rebase as args say. When it stops, abort and say why: its conflicts, or git's error.
+    Returns False then."""
+    git.save_lease(branch)
+    p = git.run("rebase", "--quiet", *args, stderr=subprocess.PIPE)
+    if p.returncode == 0:
         return True
-    git.run("rebase", "--abort")
-    print(f"{branch} conflicts, rebase by hand")
+    conflicts = git.stdout("diff", "--name-only", "--diff-filter=U")
+    git.ok("rebase", "--abort")
+    if conflicts:
+        print(f"{branch} conflicts, rebase by hand")
+    else:
+        print(p.stderr.rstrip(), file=sys.stderr)
+        print(f"{branch} not rebased")
     return False

@@ -1,6 +1,6 @@
 """branch: switch to a workline, opening it from origin/main if new."""
 
-from ... import git
+from ... import git, refs
 
 OPTS = set()
 WORKLINE = "<w>"
@@ -11,6 +11,9 @@ def run(opts):
     b = opts.branch
     if not b:
         print("branch needs a workline")
+        return 1
+    if not refs.NAME.fullmatch(b):
+        print(f"{b} not a workline name")
         return 1
     if opts.remote and not git.has_branch(b) and not _fetch(b):
         print("-")

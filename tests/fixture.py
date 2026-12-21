@@ -166,7 +166,7 @@ class Workline(unittest.TestCase):
         self.git("commit", "-q", *args, "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def wl(self, *args, env=None):
+    def wl(self, *args, env=None, timeout=None):
         exe = os.environ.get("WL") or os.path.join(BIN, "wl")
         p = subprocess.run(
             [exe, *args],
@@ -175,6 +175,7 @@ class Workline(unittest.TestCase):
             check=False,
             capture_output=True,
             text=True,
+            timeout=timeout,
         )
         self.assertNotIn("✓", p.stderr)  # gh notices stay off stderr
         self.assertNotIn("hint:", p.stderr)
@@ -207,12 +208,18 @@ class PullRequestFixture(Workline):
         self.git("push", "-q", "-u", "origin", "w")
 
     def prs(
-        self, *checks, name="prs", updated="2026-01-01T00:00:00Z", decision="", reviews=()
+        self,
+        *checks,
+        name="prs",
+        updated="2026-01-01T00:00:00Z",
+        decision="",
+        reviews=(),
+        head=None,
     ):
         pr = {
             "number": 5,
             "url": "https://github.com/o/r/pull/5",
-            "headRefOid": self.tip,
+            "headRefOid": self.tip if head is None else head,
             "isDraft": False,
             "latestReviews": [],
             "reviewDecision": decision,

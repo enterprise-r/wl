@@ -75,12 +75,33 @@ def landed(commit, merged_shas=()):
     return bool(merged_shas) and rev_parse(commit) in merged_shas
 
 
+def patch_id(commit):
+    """The stable patch-id of what commit changes over origin/main."""
+    diff = subprocess.run(
+        ["git", "diff", "--no-color", "--no-ext-diff", f"origin/main...{commit}"],
+        check=False,
+        capture_output=True,
+    )
+    patch = subprocess.run(
+        ["git", "patch-id", "--stable"],
+        input=diff.stdout,
+        check=False,
+        capture_output=True,
+    )
+    return patch.stdout.decode("utf-8", errors="replace").strip().partition(" ")[0]
+
+
 # The working tree
 
 
 def tracked_clean():
     """Return True if tracked files have no uncommitted changes."""
     return stdout("status", "--porcelain", "--untracked-files=no", strip=False) == ""
+
+
+def dirty():
+    """Return True if the working tree has uncommitted or untracked changes."""
+    return bool(stdout("status", "--porcelain", strip=False))
 
 
 def wipe(enabled):
@@ -102,6 +123,27 @@ def save_lease(branch):
     remote = rev_parse(f"refs/remotes/origin/{branch}")
     if remote and is_ancestor(remote, branch):
         run("update-ref", _lease_ref(branch), remote)
+
+
+def lease_refusal(branch, remote):
+    """The lines saying why origin/<branch>, at remote, may not be replaced; none when it is
+    the saved lease or in <branch>."""
+    if is_ancestor(remote, branch):
+        return []
+    saved = rev_parse(_lease_ref(branch))
+    if saved == remote:
+        return []
+    log = stdout("log", "--reverse", "--format=origin %h %s", f"{branch}..{remote}") or ""
+    why = "moved on origin since up" if saved else "never up"
+    return [*log.splitlines(), f"{branch} {why}, run up"]
+
+
+def push_lease(branch, sha):
+    """Force-push branch over origin at sha with lease and update the saved lease."""
+    if not do("push", "--quiet", f"--force-with-lease={branch}:{sha}", "origin", branch):
+        return False
+    save_lease(branch)
+    return True
 
 
 def own_base(branch, remote):

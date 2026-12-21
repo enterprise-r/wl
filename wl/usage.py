@@ -6,6 +6,10 @@ from .commands import COMMANDS, GROUPS
 OPTIONS = {
     "--apply": ("", "APPLY=1", "carry out what is otherwise a dry run"),
     "--onto": ("main|branch", "ONTO", "branch stops after origin/<w>; default main"),
+    "--closes": ("<list>", "", "issues to add as Closes lines"),
+    "--replace-closes": ("", "ALL=1", "drop the Closes lines already there"),
+    "--draft": ("", "DRAFT=1", "return an open pull request to draft"),
+    "--wait": ("", "WAIT=1", "wait until the checks finish"),
     "--field": ("<name>", "", "only branch, dirty, line, main or pr"),
     "--tip": ("<line>", "", "the line of wl tips to detach at"),
     "--prefix": ("<dir>", "", "directory to prepend to the paths"),

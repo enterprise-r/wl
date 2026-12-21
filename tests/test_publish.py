@@ -1,0 +1,541 @@
+"""Tests for publishing and review commands: pr, ready, checks."""
+
+import json
+import os
+import subprocess
+import time
+import unittest
+
+from tests.fixture import (
+    PR_OPEN_GH,
+    STATUS_GH,
+    PullRequestFixture,
+    Workline,
+    check_run,
+    review,
+)
+
+
+class Ready(Workline):
+    """ready lists the fold it would make, and tries it aside first."""
+
+    def ready(self):
+        self.git("push", "-q", "-u", "origin", "w")
+        head = self.git("rev-parse", "HEAD")
+        got = self.wl("ready")
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.assertEqual(len(self.git("worktree", "list").splitlines()), 1)
+        return got
+
+    def test_a_clean_fold_is_listed(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.commit("g", "g\n", "Add g [w #3]")
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        code, out = self.ready()
+        self.assertEqual((code, out[-1]), (0, "w ready (dry-run)"))
+
+    def test_a_subject_with_no_workline_tag_is_listed(self):
+        self.commit("f", "b\n", "Say b [#3]")
+        self.commit("g", "g\n", "Add g [w]")
+        code, out = self.ready()
+        self.assertRegex(out[-2], r"^tag [0-9a-f]+ Say b \[#3\]$")
+        self.assertEqual((code, out[-1]), (0, "w ready (dry-run)"))
+
+    def test_apply_folds_and_tags_in_one_rewrite(self):
+        first = self.commit("f", "b\n", "Say b [#3]")
+        self.commit("g", "g\n", "Add g")
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        code, out = self.wl("ready", "--apply")
+        self.assertEqual((code, out[-1]), (0, "w ready"))
+        self.assertEqual(
+            self.git(
+                "log", "--reverse", "--format=%s %G?", "origin/main..origin/w"
+            ).splitlines(),
+            ["Say b [w #3] G", "Add g [w] G"],
+        )
+        self.assertEqual(self.git("show", "origin/w:f"), "c")
+
+    def test_an_amended_message_is_tagged_too(self):
+        self.commit("f", "b\n", "Say b")
+        self.git("commit", "-q", "--allow-empty", "-m", "amend! Say b", "-m", "Say b better")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        self.assertFalse([line for line in self.ready()[1] if line.startswith("tag ")])
+        self.assertEqual(self.wl("ready", "--apply")[1][-1], "w ready")
+        self.assertEqual(
+            self.git("log", "--format=%s", "origin/main..origin/w"), "Say b better [w]"
+        )
+
+    def test_a_conflicting_fold_names_its_step_and_stops(self):
+        first = self.commit("f", "b\n", "Say b")
+        self.commit("f", "c\n", "Say c")
+        self.commit("f", "d\n", "fixup", f"--fixup={first}")
+        code, out = self.ready()
+        self.assertEqual(code, 1)
+        self.assertRegex(out[-2], r"^fold fixup [0-9a-f]+ fixup! Say b$")
+        self.assertEqual(out[-1], "w conflicts, rebase by hand")
+
+    def test_a_cancelling_fixup_drops_its_emptied_commit(self):
+        self.commit("keep", "k\n", "Keep k [w]")
+        first = self.commit("f", "b\n", "Say b [w]")
+        second = self.commit("g", "g\n", "Add g [w]")
+        self.commit("f", "a\n", "fixup", f"--fixup={first}")
+        self.git("rm", "-q", "g")
+        self.git("commit", "-q", f"--fixup={second}")
+        self.assertEqual(self.ready()[1][-1], "w ready (dry-run)")
+        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        code, out = self.wl("ready", "--apply")
+        self.assertEqual((code, out[-1]), (0, "w ready"), self.stderr)
+        self.assertEqual(
+            self.git("log", "--format=%s %G?", "origin/main..origin/w").splitlines(),
+            ["Keep k [w] G"],
+        )
+
+    def test_a_cancelling_fixup_followed_by_another_fixup_keeps_its_target(self):
+        self.commit("keep", "k\n", "Keep k [w]")
+        target = self.commit("f", "b\n", "Say b [w]")
+        self.commit("f", "a\n", "fixup", f"--fixup={target}")
+        self.commit("f", "c\n", "fixup", f"--fixup={target}")
+        self.assertEqual(self.ready()[1][-1], "w ready (dry-run)")
+        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        code, out = self.wl("ready", "--apply")
+        self.assertEqual((code, out[-1]), (0, "w ready"), self.stderr)
+        self.assertEqual(
+            self.git(
+                "log", "--reverse", "--format=%s %G?", "origin/main..origin/w"
+            ).splitlines(),
+            ["Keep k [w] G", "Say b [w] G"],
+        )
+        self.assertEqual(self.git("show", "origin/w:f"), "c")
+
+    def test_a_conflicting_amend_names_its_step(self):
+        first = self.commit("f", "b\n", "Say b")
+        self.commit("f", "c\n", "Say c")
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("d\n")
+        self.git("add", "f")
+        self.git("commit", "-q", f"--fixup=amend:{first}")
+        code, out = self.ready()
+        self.assertEqual(code, 1)
+        self.assertRegex(out[-2], r"^fold fixup [0-9a-f]+ amend! Say b$")
+        self.assertEqual(out[-1], "w conflicts, rebase by hand")
+
+    def test_unpushed_branch_is_refused(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        code, out = self.wl("ready")
+        self.assertEqual((code, out[-1]), (1, "w not pushed, push it"))
+
+    def test_a_local_fold_not_pushed_is_refused(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
+        code, out = self.wl("ready", "--apply")
+        self.assertEqual((code, out[-1]), (1, "w not pushed, push it"))
+
+    def test_apply_runs_no_hook_and_takes_a_temp_path_with_a_space(self):
+        self.commit("f", "b\n", "Say b")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        hooks, tmp = os.path.join(self.dir, "hooks"), os.path.join(self.dir, "a b")
+        os.makedirs(hooks)
+        os.makedirs(tmp)
+        with open(os.path.join(hooks, "commit-msg"), "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(os.path.join(hooks, "commit-msg"), 0o755)
+        n = next(k for k, v in self.env.items() if v == "core.hooksPath")
+        env = {n.replace("KEY", "VALUE"): hooks, "TMPDIR": tmp}
+        code, out = self.wl("ready", "--apply", env=env)
+        self.assertEqual((code, out[-1]), (0, "w ready"), self.stderr)
+        self.assertEqual(self.git("log", "-1", "--format=%s", "origin/w"), "Say b [w]")
+
+    def test_dirty_checkout_warns_including_untracked_files(self):
+        with open(os.path.join(self.repo, "new"), "w") as f:
+            f.write("untracked\n")
+        self.assertEqual(self.wl("ready"), (0, ["warning: dirty checkout!", "-"]))
+        self.commit("f", "b\n", "Say b")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        code, out = self.wl("ready")
+        self.assertEqual(
+            (code, out[0], out[-1]), (0, "warning: dirty checkout!", "w ready (dry-run)")
+        )
+        code, out = self.wl("ready", "--apply")
+        self.assertEqual((code, out[0], out[-1]), (0, "warning: dirty checkout!", "w ready"))
+
+    def test_local_fold_saves_lease_so_push_apply_publishes_and_never_forges_one(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
+        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), first)
+        self.assertEqual(
+            self.wl("push"),
+            (0, ["origin Say b [w]", "local Say b [w]", "w pushed (dry-run)"]),
+        )
+        self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
+        folded = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.git("rev-parse", "origin/w"), folded)
+        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), folded)
+
+        # When HEAD does not contain origin/w, a local fold must not forge a lease over it.
+        other = self.other()
+        self.git("commit", "-q", "--allow-empty", "-m", "Other [w]", cwd=other)
+        self.git("push", "-q", "origin", "w", cwd=other)
+        self.git("fetch", "-q", "origin")
+        self.commit("f", "d\n", "fixup", f"--fixup={folded}")
+        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
+        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), folded)
+        code, out = self.wl("push", "--apply")
+        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, run up"))
+
+    def test_apply_saves_lease_before_fold_so_a_failed_push_can_be_retried(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        self.git("push", "-q", "-u", "origin", "w")
+        pushed = self.git("rev-parse", "origin/w")
+        hook = os.path.join(self.origin, "hooks", "pre-receive")
+        with open(hook, "w") as f:
+            f.write("#!/bin/sh\necho not today >&2\nexit 1\n")
+        os.chmod(hook, 0o755)
+        self.assertEqual(self.wl("ready", "--apply")[0], 1)
+        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), pushed)
+        os.remove(hook)
+        self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
+        self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
+
+
+class Push(Workline):
+    """push publishes to origin, with lease when rewritten."""
+
+    def test_a_rejected_push_says_why(self):
+        hook = os.path.join(self.origin, "hooks", "pre-receive")
+        with open(hook, "w") as f:
+            f.write("#!/bin/sh\necho not today >&2\nexit 1\n")
+        os.chmod(hook, 0o755)
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("push"), (1, []))
+        self.assertIn("not today", self.stderr)
+
+    def test_dirty_checkout_warns_even_with_nothing_to_push(self):
+        with open(os.path.join(self.repo, "new"), "w") as f:
+            f.write("untracked\n")
+        self.assertEqual(self.wl("push"), (0, ["warning: dirty checkout!", "-"]))
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("push"), (0, ["warning: dirty checkout!", "w pushed"]))
+        self.assertEqual(self.wl("push"), (0, ["warning: dirty checkout!", "-"]))
+
+    def test_a_rewritten_branch_lists_then_pushes_with_lease(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("push"), (0, ["w pushed"]))
+        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), first)
+        self.git("commit", "-q", "--amend", "-m", "Say b2 [w]")
+        rewritten = self.git("rev-parse", "HEAD")
+        self.assertEqual(
+            self.wl("push"),
+            (0, ["origin Say b [w]", "local Say b2 [w]", "w pushed (dry-run)"]),
+        )
+        self.assertEqual(self.git("rev-parse", "origin/w"), first)
+        self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
+        self.assertEqual(self.git("rev-parse", "origin/w"), rewritten)
+        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), rewritten)
+
+    def test_a_rewritten_branch_refuses_without_lease_or_when_origin_moved(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("commit", "-q", "--amend", "-m", "Say b2 [w]")
+        for args in ((), ("--apply",)):
+            code, out = self.wl("push", *args)
+            self.assertEqual((code, out[-1]), (1, "w never up, run up"))
+        self.git("update-ref", "refs/mani/up/w", first)
+        other = self.other()
+        self.git("commit", "-q", "--allow-empty", "-m", "Other [w]", cwd=other)
+        self.git("push", "-q", "origin", "w", cwd=other)
+        code, out = self.wl("push", "--apply")
+        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, run up"))
+        self.assertRegex(out[-2], r"^origin [0-9a-f]+ Other \[w\]$")
+
+    def test_up_to_date_push_refreshes_lease(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(self.wl("push"), (0, ["-"]))
+        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), first)
+
+
+class Fork(Workline):
+    """A fork's pull request from a branch of the same name is not the workline's."""
+
+    gh = STATUS_GH
+
+    def test_pr_and_ready_pass_over_it(self):
+        pr = {"headRefName": "w", "number": 9, "url": "u", "isDraft": True}
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            json.dump([{**pr, "isCrossRepository": True}], f)
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(self.wl("pr")[1][-1], "w opened as a draft (dry-run)")
+        self.assertEqual(self.wl("ready"), (1, ["w has no open pull request"]))
+
+
+class Pr(Workline):
+    """pr lists the body it would write over the open pull request's."""
+
+    def test_the_listing_holds_the_body_alone(self):
+        self.commit("g", "g\n", "Add g [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(self.wl("pr"), (0, ["- Add g [w]", "#5 updated (dry-run)"]))
+
+    def test_dirty_checkout_warns_even_without_commits(self):
+        with open(os.path.join(self.repo, "new"), "w") as f:
+            f.write("untracked\n")
+        self.assertEqual(self.wl("pr"), (0, ["warning: dirty checkout!", "-"]))
+        self.commit("g", "g\n", "Add g [w]")
+        self.assertEqual(
+            self.wl("pr"), (1, ["warning: dirty checkout!", "w not pushed, push it"])
+        )
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(
+            self.wl("pr"),
+            (0, ["warning: dirty checkout!", "- Add g [w]", "#5 updated (dry-run)"]),
+        )
+
+
+class PrOpen(Workline):
+    """pr opens a draft, or with DRAFT=0 a folded workline ready for review."""
+
+    gh = PR_OPEN_GH
+
+    def creates(self):
+        with open(os.path.join(self.dir, "bin", "calls")) as f:
+            return [c for c in f.read().splitlines() if c.startswith("pr create")]
+
+    def test_it_opens_a_draft(self):
+        self.commit("g", "g\n", "Add g [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(self.wl("pr")[1][-1], "w opened as a draft (dry-run)")
+        self.assertEqual(
+            self.wl("pr", "--apply"),
+            (0, ["https://github.com/o/r/pull/6", "w opened as a draft"]),
+        )
+        self.assertIn("--draft", self.creates()[0].split())
+
+    def test_no_draft_opens_it_ready_for_review(self):
+        self.commit("g", "g\n", "Add g [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(
+            self.wl("pr", env={"DRAFT": "0"})[1][-1], "w opened for review (dry-run)"
+        )
+        self.assertEqual(self.wl("pr", "--apply", env={"DRAFT": "0"})[0], 0)
+        self.assertNotIn("--draft", self.creates()[0].split())
+
+    def test_no_draft_refuses_what_ready_would_fold_or_tag(self):
+        first = self.commit("g", "g\n", "Add g [w]")
+        self.commit("g", "h\n", "fixup", f"--fixup={first}")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(
+            self.wl("pr", env={"DRAFT": "0"}), (1, ["w not folded, ready --no-gh first"])
+        )
+        self.git("reset", "-q", "--hard", first)
+        self.commit("h", "h\n", "Add h")
+        self.git("push", "-q", "-f", "origin", "w")
+        self.assertEqual(
+            self.wl("pr", env={"DRAFT": "0"}), (1, ["w not folded, ready --no-gh first"])
+        )
+
+    def open_pr(self, draft):
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            f.write(f"5 {str(draft).lower()}\n")
+
+    def test_no_draft_leaves_an_open_draft_to_ready(self):
+        self.open_pr(True)
+        self.commit("g", "g\n", "Add g [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(self.wl("pr", env={"DRAFT": "0"}), (1, ["#5 is a draft, ready it"]))
+
+    def test_an_update_keeps_the_title(self):
+        self.open_pr(False)
+        self.commit("g", "g\n", "Add g [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(self.wl("pr", "--apply")[1][-1], "#5 updated")
+        with open(os.path.join(self.dir, "bin", "calls")) as f:
+            edit = next(c for c in f.read().splitlines() if c.startswith("pr edit"))
+        self.assertNotIn("--title", edit.split())
+
+
+class Checks(PullRequestFixture):
+    """checks reports PR review, staleness, closing issues, and check state in one gh call."""
+
+    def checks(self, *args):
+        code, out = self.wl("checks", *args)
+        head = "#5 https://github.com/o/r/pull/5 "
+        self.assertTrue(out[0].startswith(head), out)
+        return code, out[0][len(head) :]
+
+    def test_a_pull_request_just_changed_has_no_checks_yet(self):
+        self.prs(updated=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+        self.assertEqual(self.checks(), (0, "closes o/r#94, no checks yet"))
+        self.prs()
+        self.assertEqual(self.checks(), (0, "closes o/r#94, no checks"))
+
+    def test_a_check_counts_its_latest_run(self):
+        self.prs(
+            check_run("test", "CANCELLED"),
+            check_run("test", started="2026-01-01T00:05:00Z"),
+        )
+        self.assertEqual(self.checks(), (0, "closes o/r#94, checks passed"))
+        self.prs(check_run("test"), check_run("test", None, "QUEUED", None))
+        self.assertEqual(self.checks(), (0, "closes o/r#94, checks running: test"))
+
+    def test_checks_prints_the_pull_request_in_one_gh_call(self):
+        self.prs(check_run("test", "FAILURE"), reviews=[review("a", "APPROVED", self.tip)])
+        self.assertEqual(
+            self.wl("checks"),
+            (
+                1,
+                [
+                    (
+                        "#5 https://github.com/o/r/pull/5 approved, closes o/r#94, "
+                        "checks failed: test"
+                    )
+                ],
+            ),
+        )
+        code, out = self.wl("checks", "--json")
+        self.assertEqual(
+            (code, json.loads("{" + ",".join(out) + "}")),
+            (
+                1,
+                {
+                    "branch": "w",
+                    "number": 5,
+                    "url": "https://github.com/o/r/pull/5",
+                    "draft": False,
+                    "checks": {"state": "failed", "names": ["test"]},
+                    "review": "approved",
+                    "since": "unchanged",
+                    "closes": ["o/r#94"],
+                },
+            ),
+        )
+        self.assertEqual(len([c for c in self.calls() if c.startswith("pr list")]), 2)
+
+    def test_a_checkout_on_main_asks_gh_nothing(self):
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.wl("checks"), (0, ["-"]))
+        self.assertEqual(
+            self.wl("checks", "--json")[1][:2], ['"branch": "main"', '"number": null']
+        )
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "bin", "calls")))
+
+    def test_a_failing_checks_prints_no_partial_json(self):
+        self.assertEqual(self.wl("checks", "--json"), (1, ["gh failed"]))
+
+    def test_the_review_is_githubs_or_each_reviewers_latest(self):
+        self.prs(decision="REVIEW_REQUIRED")
+        self.assertEqual(self.checks()[1], "review required, closes o/r#94, no checks")
+        later = "2026-01-02T00:00:00Z"
+        self.prs(
+            reviews=[
+                review("a", "CHANGES_REQUESTED", self.tip),
+                review("a", "COMMENTED", self.tip, later),
+                review("a", "APPROVED", self.tip, later),
+                review("b", "APPROVED", self.tip),
+            ]
+        )
+        self.assertEqual(self.checks()[1], "approved, closes o/r#94, no checks")
+        self.prs(
+            reviews=[
+                review("a", "APPROVED", self.tip),
+                review("b", "CHANGES_REQUESTED", self.tip),
+            ]
+        )
+        self.assertEqual(self.checks()[1], "changes requested, closes o/r#94, no checks")
+        self.prs(
+            reviews=[
+                review("a", "APPROVED", self.tip),
+                review("a", "DISMISSED", self.tip, later),
+            ]
+        )
+        self.assertEqual(self.checks()[1], "closes o/r#94, no checks")
+
+    def test_a_rebase_keeps_the_review_and_a_change_makes_it_stale(self):
+        self.prs(reviews=[review("a", "APPROVED", self.tip)])
+        self.git("switch", "-q", "main")
+        self.commit("g", "g\n", "Add g")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "w")
+        self.git("rebase", "-q", "main")
+        self.assertEqual(self.checks()[1], "approved, closes o/r#94, no checks")
+        self.commit("f", "c\n", "Say c [w]")
+        self.assertEqual(
+            self.checks()[1], "approved, changed since review, closes o/r#94, no checks"
+        )
+
+    def test_a_reviewed_commit_a_rewrite_left_behind_is_fetched(self):
+        self.git("config", "uploadpack.allowAnySHA1InWant", "true", cwd=self.origin)
+        other = os.path.join(self.dir, "other")
+        self.git("clone", "-q", "-b", "w", self.origin, other, cwd=self.dir)
+        self.git("commit", "-q", "--amend", "-m", "Say b, reworded [w]", cwd=other)
+        gone = self.git("rev-parse", "HEAD", cwd=other)
+        self.git("push", "-q", "origin", "HEAD:refs/heads/gone", cwd=other)
+        self.git("push", "-q", "origin", "--delete", "gone", cwd=other)
+        self.prs(reviews=[review("a", "APPROVED", gone)])
+        self.assertEqual(self.checks()[1], "approved, closes o/r#94, no checks")
+        self.assertEqual(self.git("cat-file", "-t", gone), "commit")
+
+    def test_checks_waits_until_they_finish(self):
+        self.prs(check_run("test", None, "IN_PROGRESS"))
+        self.prs(check_run("test", "FAILURE"), name="finished")
+        self.assertEqual(self.checks(), (0, "closes o/r#94, checks running: test"))
+        self.assertEqual(self.checks("--wait"), (1, "closes o/r#94, checks failed: test"))
+        self.assertIn("pr checks 5 --watch", self.calls())
+
+    def test_checks_waits_between_watches_gh_sees_done(self):
+        stuck = (
+            check_run("test", None, "QUEUED"),
+            check_run("test", started="2026-01-02T00:00:00Z"),
+        )
+        self.prs(*stuck)
+        self.prs(*stuck, name="finished")
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.wl("checks", "--wait", timeout=3)
+        self.assertEqual(self.calls().count("pr checks 5 --watch"), 1)
+
+    def test_checks_wait_waits_for_pr_head_to_match_origin(self):
+        old = self.git("rev-parse", "HEAD^")
+        self.prs(check_run("test", "SUCCESS"), head=old)
+        self.prs(check_run("test", "FAILURE"), name="next")
+        gh = os.path.join(self.dir, "bin", "gh")
+        with open(gh, "w") as f:
+            f.write(
+                "#!/bin/sh\n"
+                'd=$(dirname "$0")\n'
+                'echo "$*" >>"$d/calls"\n'
+                'f="$d/prs"\n'
+                '[ ! -f "$d/seen" ] || f="$d/next"\n'
+                ': >"$d/seen"\n'
+                "while [ $# -gt 0 ]; do case $1 in -q) q=$2 ;; esac; shift; done\n"
+                'exec jq -r "$q" "$f"\n'
+            )
+        os.chmod(gh, 0o755)
+        self.assertEqual(self.checks("--wait"), (1, "closes o/r#94, checks failed: test"))
+        self.assertEqual(len(self.calls()), 2)
+
+    def test_checks_wait_fetches_when_origin_moved(self):
+        other = self.other()
+        with open(os.path.join(other, "g"), "w") as f:
+            f.write("g\n")
+        self.git("add", "g", cwd=other)
+        self.git("commit", "-q", "-m", "Add g [w]", cwd=other)
+        moved = self.git("rev-parse", "HEAD", cwd=other)
+        self.git("push", "-q", "origin", "w", cwd=other)
+        self.prs(check_run("test", "SUCCESS"), head=moved)
+        self.assertEqual(self.checks("--wait"), (0, "closes o/r#94, checks passed"))
+        self.assertEqual(self.git("rev-parse", "refs/remotes/origin/w"), moved)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -23,6 +23,11 @@ class Help(Workline):
             self.assertEqual(listed, handler.OPTS, name)
             self.assertLessEqual(max(map(len, out)), 80)
 
+    def test_help_never_runs_the_command(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("push", "--help"), self.wl("help", "push"))
+        self.assertEqual(self.git("ls-remote", "origin", "refs/heads/w"), "")
+
     def test_unknown_command_fails(self):
         self.assertEqual(self.wl("bogus")[0], 2)
         self.assertEqual(self.wl("help", "bogus")[0], 2)
