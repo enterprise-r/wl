@@ -1,0 +1,16 @@
+name: Fast-forward
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  fast-forward:
+    if: github.event.issue.pull_request && github.event.comment.body == '/ff'
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    uses: enterprise-r/.github/.github/workflows/fast-forward.yml@main

@@ -1,0 +1,21 @@
+name: Bookkeeping
+
+on:
+  issues:
+    types: [opened, typed]
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+
+permissions: {}
+
+jobs:
+  bookkeeping:
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    uses: enterprise-r/.github/.github/workflows/bookkeeping.yml@main
+    with:
+      assignee: ${{ vars.ASSIGNEE }}
+    secrets:
+      token: ${{ secrets.WORKLINES_TOKEN }}
