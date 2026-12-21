@@ -4,6 +4,6 @@ All submodules and command subpackages are imported eagerly so wl can safely swi
 rebase its own checkout.
 """
 
-from . import cli, commands, gh, git, output, parse, usage
+from . import cli, commands, gh, git, output, parse, refs, usage
 
-__all__ = ["cli", "commands", "gh", "git", "output", "parse", "usage"]
+__all__ = ["cli", "commands", "gh", "git", "output", "parse", "refs", "usage"]

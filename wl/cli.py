@@ -4,7 +4,7 @@ import os
 import sys
 from dataclasses import dataclass
 
-from . import git, usage
+from . import git, refs, usage
 from .commands import COMMANDS
 
 HELP = {"-h", "--help"}
@@ -58,6 +58,10 @@ def _dispatch(cmd, args):
         return _help(args[0] if args else None)
     if HELP & set(args):
         return _help(cmd)
+    if cmd == "commit-msg":
+        if len(args) != 1:
+            raise UsageError("commit-msg requires a file")
+        return refs.commit_msg(args[0])
     if cmd not in COMMANDS:
         raise UsageError(f"unknown command {cmd}, see wl --help")
 
@@ -79,7 +83,7 @@ def _dispatch(cmd, args):
 
 
 def _help(cmd):
-    if cmd is None:
+    if cmd in (None, "commit-msg"):
         print(usage.overview())
     elif cmd in COMMANDS:
         print(usage.command(cmd))

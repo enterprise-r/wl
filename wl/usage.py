@@ -23,6 +23,9 @@ def overview():
         lines += [f"  {name:<9} {_summary(h)}" for name, h in commands.items()]
     lines += [
         "",
+        "Git hook:",
+        "  commit-msg <file>  append the workline tag to the commit subject",
+        "",
         "wl <command> --help lists its options.",
     ]
     return "\n".join(lines)

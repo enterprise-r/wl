@@ -1,0 +1,134 @@
+"""refs: workline commit tag grammar, commit-msg hook, and rebase todo rewriter.
+
+Kept self-contained (standard library only) so wl ready can write SOURCE to a temporary file
+and pass it to git rebase -i even while rebasing wl's own checkout.
+
+usage: refs commit-msg <file>
+       refs todo <file>"""
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+NAME = re.compile(r"[a-z0-9][a-z0-9._-]*")
+TAG = re.compile(rf" \[({NAME.pattern})((?: #\d+)*)\]\s*$")
+ISSUES = re.compile(r" \[(#\d+(?: #\d+)*)\]\s*$")
+EXEMPT = ("fixup!", "squash!", "amend!")
+
+
+def _read_source():
+    try:
+        return Path(__file__).read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+SOURCE = _read_source()
+
+
+def tag(subject):
+    """The workline subject's tag name, or None. The tag is [<name> #N ...] after a space;
+    brackets holding anything else, or with no space before them, are text."""
+    m = TAG.search(subject)
+    return m.group(1) if m else None
+
+
+def tagged(subject, branch):
+    """subject ending with the workline's tag: the issues it ends with, [#N ...], put after the
+    name, or the tag appended; kept when it has a workline tag or is a fixup."""
+    if not subject.strip() or subject.startswith(EXEMPT) or tag(subject):
+        return subject
+    if m := ISSUES.search(subject):
+        return f"{subject[: m.start()]} [{branch} {m.group(1)}]"
+    return f"{subject.rstrip()} [{branch}]"
+
+
+def todo(lines):
+    """A rebase todo with each pick of a subject with no workline tag made a reword, except one
+    whose message an amend! replaces; and each amend! fold through the editor too. The todo may
+    be git's or the workline's log, its amend! picks unfolded."""
+    amended = {
+        m.group(1)
+        for line in lines
+        if (m := re.match(r"(?:pick|fixup -C) \S+ (?:# )?amend! (.*)$", line))
+    }
+    out = []
+    for line in lines:
+        m = re.match(r"pick \S+ (?:# )?(.*)$", line)
+        if (
+            m
+            and not m.group(1).startswith(EXEMPT)
+            and m.group(1) not in amended
+            and not tag(m.group(1))
+        ):
+            line = "reword" + line[len("pick") :]
+        elif line.startswith("fixup -C "):
+            line = "fixup -c " + line[len("fixup -C ") :]
+        out.append(line)
+    return out
+
+
+def _git(*args):
+    p = subprocess.run(["git", *args], check=False, capture_output=True, text=True)
+    return p.stdout.strip() if p.returncode == 0 else ""
+
+
+def workline():
+    """The branch being committed to, or rebased, when it is a workline: not main, and a
+    lowercase name with no /, as a tag's name is. Else None."""
+    head = _git("symbolic-ref", "-q", "HEAD")
+    if not head:
+        gitdir = _git("rev-parse", "--git-dir")
+        for d in ("rebase-merge", "rebase-apply"):
+            try:
+                head = Path(gitdir, d, "head-name").read_text(encoding="utf-8").strip()
+                break
+            except OSError:
+                pass
+    branch = head.removeprefix("refs/heads/")
+    return branch if branch != head and branch != "main" and NAME.fullmatch(branch) else None
+
+
+def subject_at(lines):
+    """The index of the subject: the first line neither blank nor a comment."""
+    comment = _git("config", "core.commentChar")
+    comment = comment if len(comment) == 1 else "#"
+    return next(
+        (i for i, line in enumerate(lines) if line.strip() and not line.startswith(comment)),
+        None,
+    )
+
+
+def commit_msg(path):
+    """Tag the commit message file at path when on a workline and not merging."""
+    branch = workline()
+    if not branch or _git("rev-parse", "-q", "--verify", "MERGE_HEAD"):
+        return 0
+    lines = Path(path).read_text(encoding="utf-8").split("\n")
+    i = subject_at(lines)
+    if i is not None:
+        lines[i] = tagged(lines[i], branch)
+        Path(path).write_text("\n".join(lines), encoding="utf-8")
+    return 0
+
+
+def rewrite_todo(path):
+    """Rewrite a git rebase todo file in place."""
+    lines = Path(path).read_text(encoding="utf-8").split("\n")
+    Path(path).write_text("\n".join(todo(lines)), encoding="utf-8")
+    return 0
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if len(argv) != 2 or argv[0] not in ("commit-msg", "todo"):
+        print("usage: refs commit-msg <file>\n       refs todo <file>", file=sys.stderr)
+        return 2
+    if argv[0] == "todo":
+        return rewrite_todo(argv[1])
+    return commit_msg(argv[1])
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

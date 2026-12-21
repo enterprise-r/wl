@@ -10,7 +10,9 @@ class Help(Workline):
     def test_overview_lists_every_command_on_one_screen(self):
         code, out = self.wl("--help")
         self.assertEqual(code, 0)
-        self.assertLessEqual(set(COMMANDS), {(line.split() or [""])[0] for line in out})
+        self.assertLessEqual(
+            {*COMMANDS, "commit-msg"}, {(line.split() or [""])[0] for line in out}
+        )
         self.assertLessEqual(max(map(len, out)), 80)
 
     def test_command_help_lists_exactly_its_options(self):
