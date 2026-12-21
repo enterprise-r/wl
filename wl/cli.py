@@ -1,8 +1,10 @@
 """CLI argument parsing, environment mode resolution, and dispatch for wl."""
 
+import importlib.metadata
 import os
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 from . import git, refs, usage
 from .commands import COMMANDS
@@ -79,6 +81,11 @@ def main(argv=None):
 
 
 def _dispatch(cmd, args):
+    if cmd == "--version":
+        if args:
+            raise UsageError("--version takes no arguments")
+        print(f"wl {_version()}")
+        return 0
     if cmd == "help" or cmd in HELP:
         return _help(args[0] if args else None)
     if HELP & set(args):
@@ -105,6 +112,13 @@ def _dispatch(cmd, args):
             print("-")
         return 0
     return handler.run(opts)
+
+
+def _version():
+    version_file = Path(__file__).resolve().parent.parent / "VERSION"
+    if version_file.is_file():
+        return version_file.read_text(encoding="utf-8").strip()
+    return importlib.metadata.version("wl")
 
 
 def _help(cmd):

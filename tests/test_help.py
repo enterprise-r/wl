@@ -32,6 +32,12 @@ class Help(Workline):
         self.assertEqual(self.wl("bogus")[0], 2)
         self.assertEqual(self.wl("help", "bogus")[0], 2)
 
+    def test_version(self):
+        code, out = self.wl("--version")
+        self.assertEqual((code, len(out)), (0, 1))
+        self.assertRegex(out[0], r"^wl \d+\.\d+\.\d+")
+        self.assertEqual(self.wl("--version", "extra")[0], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
