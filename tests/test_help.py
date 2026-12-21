@@ -11,7 +11,8 @@ class Help(Workline):
         code, out = self.wl("--help")
         self.assertEqual(code, 0)
         self.assertLessEqual(
-            {*COMMANDS, "commit-msg"}, {(line.split() or [""])[0] for line in out}
+            {*COMMANDS, "commit-msg", "completion"},
+            {(line.split() or [""])[0] for line in out},
         )
         self.assertLessEqual(max(map(len, out)), 80)
 
@@ -27,6 +28,12 @@ class Help(Workline):
         self.commit("f", "b\n", "Say b [w]")
         self.assertEqual(self.wl("push", "--help"), self.wl("help", "push"))
         self.assertEqual(self.git("ls-remote", "origin", "refs/heads/w"), "")
+
+    def test_completion_help(self):
+        code, out = self.wl("completion", "--help")
+        self.assertEqual(code, 0)
+        self.assertEqual((code, out), self.wl("help", "completion"))
+        self.assertLessEqual(max(map(len, out)), 80)
 
     def test_unknown_command_fails(self):
         self.assertEqual(self.wl("bogus")[0], 2)

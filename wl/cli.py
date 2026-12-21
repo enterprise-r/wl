@@ -6,7 +6,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import git, refs, usage
+from . import completion, git, refs, usage
 from .commands import COMMANDS
 
 HELP = {"-h", "--help"}
@@ -94,6 +94,13 @@ def _dispatch(cmd, args):
         if len(args) != 1:
             raise UsageError("commit-msg requires a file")
         return refs.commit_msg(args[0])
+    if cmd == "completion":
+        if len(args) != 1:
+            raise UsageError("completion requires a shell (bash)")
+        if args[0] != "bash":
+            raise UsageError(f"unknown shell {args[0]}, expected bash")
+        print(completion.bash(VALUE_FLAGS, HELP))
+        return 0
     if cmd not in COMMANDS:
         raise UsageError(f"unknown command {cmd}, see wl --help")
 
@@ -124,6 +131,8 @@ def _version():
 def _help(cmd):
     if cmd in (None, "commit-msg"):
         print(usage.overview())
+    elif cmd == "completion":
+        print(usage.completion())
     elif cmd in COMMANDS:
         print(usage.command(cmd))
     else:

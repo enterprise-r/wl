@@ -34,6 +34,9 @@ def overview():
         "Git hook:",
         "  commit-msg <file>  append the workline tag to the commit subject",
         "",
+        "Shell:",
+        "  completion bash    print the bash completion script",
+        "",
         "wl <command> --help lists its options. Rewriting, landing and deleting need",
         "--apply: without it they print what they would do, marked (dry-run). push and",
         "up act at once when they only fast-forward, and close when the workline has",
@@ -55,3 +58,7 @@ def command(name):
         width = max(len(flag) for flag, _ in rows)
         lines += ["", *(f"  {flag:<{width}}  {effect}" for flag, effect in rows)]
     return "\n".join(lines)
+
+
+def completion():
+    return "usage: wl completion <shell>\n\nprint the completion script for a shell (bash)"
