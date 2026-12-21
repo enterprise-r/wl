@@ -1,0 +1,162 @@
+"""up: fetch and fast-forward; return to main once landed."""
+
+from dataclasses import dataclass, field
+
+from ... import git
+from ...output import log_lines, log_member, member
+
+OPTS = {"--apply", "--json"}
+WORKLINE = "[<w>]"
+ANY_BRANCH = True  # it moves to <w>
+
+
+@dataclass
+class Report:
+    """What up did, printed at its end."""
+
+    as_json: bool
+    notes: list = field(default_factory=list)
+    came: str = ""  # range of the commits that came in
+    local: str = ""  # range of the local commits origin does not have, on a diverged branch
+
+    def end(self, code, outcome, *notes):
+        """Print the report, with these last notes. Returns the exit code."""
+        note = "\n".join([*self.notes, *notes])
+        if not self.as_json:
+            if self.local:
+                log_lines("--format=local %h %s", self.local)
+            if self.came:
+                log_lines("--reverse", "--format=%h %s", self.came)
+            print(note or "-")
+            return code
+
+        member("branch", git.head_branch())
+        member("outcome", outcome)
+        member("note", note or None)
+        if not self.came:
+            member("commits", [])
+        elif log_member("commits", self.came) != 0:
+            return 1
+        if outcome == "reset" and log_member("dropped", self.local) != 0:
+            return 1
+        return code
+
+
+def run(opts):
+    if not git.fetch():
+        return 1
+    report = Report(opts.json)
+    b = git.head_branch()
+    joins = bool(opts.branch) and b != opts.branch
+    if joins:
+        if b != "main" or not git.has_ref(f"refs/remotes/origin/{opts.branch}"):
+            return report.end(0, "none")
+        b = opts.branch
+        rc = _join(b, opts, report)
+        if rc is not None:
+            return rc
+    if not b:
+        print("detached")
+        return 1
+    if not git.has_branch(b):
+        return report.end(0, "none")
+
+    target = git.stdout("rev-parse", "--abbrev-ref", "--symbolic-full-name", f"{b}@{{u}}")
+    if not target or not git.has_ref(target):
+        target = f"origin/{b}"
+    if not git.has_ref(target):
+        return _leave(b, target, opts, report)
+
+    if git.rev_parse(b) == git.rev_parse(target):
+        outcome = "joined" if joins else "none"
+    else:
+        outcome = _follow(b, target, opts, report)
+        if not outcome:
+            return 1
+    if b != "main":
+        git.save_lease(b)
+    return report.end(1 if outcome == "blocked" else 0, outcome)
+
+
+def _join(b, opts, report):
+    """Switch from main to b, which origin has. Returns an exit code when it stops there."""
+    exists = git.has_branch(b)
+    if exists and not git.is_ancestor(b, f"origin/{b}"):
+        return report.end(0, "none", f"{b} has local commits, branch switches to it")
+    git.wipe(opts.bin)
+    if not git.tracked_clean():
+        return report.end(1, "blocked", f"main dirty, commit or reset to join {b}")
+    how = [b] if exists else ["-c", b, "--track", f"origin/{b}"]
+    if not git.do("switch", "--quiet", *how):
+        return report.end(1, "blocked", f"{b} blocked")
+    report.notes.append(f"{b} joined")
+    return None
+
+
+def _leave(b, target, opts, report):
+    """Return to main from b, whose upstream is gone, once landed. Returns the exit code."""
+    if b == "main" or not _upstream_gone(b):
+        return report.end(0, "none", f"no {target}")
+    if not git.has_ref("origin/main"):
+        print("no origin/main")
+        return 1
+    if not git.landed(b):
+        if not opts.json:
+            _print_unmerged(b)
+        return report.end(1, "unmerged", f"{b} unmerged")
+    git.wipe(opts.bin)
+    if not git.tracked_clean() or not git.do("switch", "--quiet", "main"):
+        return report.end(1, "blocked", f"{b} blocked")
+    was = git.rev_parse("HEAD")
+    if not git.do("merge", "--quiet", "--ff-only", "origin/main"):
+        return report.end(1, "blocked", "main blocked")
+    report.came = f"{was}..origin/main"
+    return report.end(0, "on-main", f"{b} on main")
+
+
+def _upstream_gone(b):
+    track = git.stdout("for-each-ref", "--format=%(upstream:track)", f"refs/heads/{b}")
+    return track == "[gone]"
+
+
+def _print_unmerged(b):
+    """Print the diff stat of what merging b into origin/main would change."""
+    # Exits 1 on conflicts, the merged tree still its first line.
+    merge = git.run("merge-tree", "--write-tree", "origin/main", b)
+    if merge.returncode in (0, 1):
+        merged = merge.stdout.splitlines()[0]
+        stat = git.stdout("diff", "--stat", "origin/main^{tree}", merged)
+        if stat:
+            print(stat)
+
+
+def _follow(b, target, opts, report):
+    """Move b, the current branch, to target where it can. Returns the outcome, or None when
+    git refused to reset."""
+    was = git.rev_parse(b)
+    if git.is_ancestor(b, target):
+        if not git.do("merge", "--quiet", "--ff-only", target):
+            report.notes.append(f"{b} blocked")
+            return "blocked"
+        report.came = f"{was}..{target}"
+        report.notes.append(f"{b} up")
+        return "up"
+    if git.is_ancestor(target, b):
+        report.notes.append(f"{b} ahead of origin/{b}, push it")
+        return "ahead"
+
+    if not opts.apply:
+        report.local = f"{target}..{was}"
+        keep = f", rebase onto {target} keeps both" if b != "main" else ""
+        report.notes += [f"{b} diverged{keep}", f"{b} reset (dry-run)"]
+        return "diverged"
+    git.wipe(opts.bin)
+    if not git.tracked_clean():
+        report.notes.append("dirty")
+        return "blocked"
+    if not git.do("reset", "--quiet", "--hard", target):
+        return None
+    report.local = f"{target}..{was}"
+    report.came = f"{was}..{target}"
+    report.notes.append(f"{b} reset")
+    return "reset"

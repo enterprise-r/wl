@@ -1,4 +1,4 @@
-"""Git operations for wl: running git, and refs."""
+"""Git operations for wl: running git, refs, the working tree, and the lease of a rewrite."""
 
 import subprocess
 
@@ -48,6 +48,67 @@ def has_ref(ref):
     return ok("rev-parse", "--verify", "--quiet", ref)
 
 
+def has_branch(branch):
+    """Return True if branch exists locally."""
+    return ok("show-ref", "--verify", "--quiet", f"refs/heads/{branch}")
+
+
 def rev_parse(ref, *extra):
     """Resolve ref via rev-parse --verify --quiet, or None."""
     return stdout("rev-parse", "--verify", "--quiet", *extra, ref)
+
+
+def is_ancestor(anc, desc):
+    """Return True if anc is an ancestor of desc."""
+    return ok("merge-base", "--is-ancestor", anc, desc)
+
+
+def landed(commit, merged_shas=()):
+    """True when origin/main contains commit, merging it into origin/main changes nothing,
+    or its SHA is in merged_shas."""
+    if is_ancestor(commit, "origin/main"):
+        return True
+    merge = stdout("merge-tree", "--write-tree", "origin/main", commit)
+    main_tree = stdout("rev-parse", "origin/main^{tree}")
+    if merge and main_tree and merge.splitlines()[0] == main_tree:
+        return True
+    return bool(merged_shas) and rev_parse(commit) in merged_shas
+
+
+# The working tree
+
+
+def tracked_clean():
+    """Return True if tracked files have no uncommitted changes."""
+    return stdout("status", "--porcelain", "--untracked-files=no", strip=False) == ""
+
+
+def wipe(enabled):
+    """Reset working tree and clean untracked files when enabled (BIN=1)."""
+    if enabled:
+        run("reset", "--quiet", "--hard", "HEAD")
+        run("clean", "-fdq")
+
+
+# The lease: origin/<branch> as last taken into <branch>. A forced push replaces nothing newer.
+
+
+def _lease_ref(branch):
+    return f"refs/mani/up/{branch}"
+
+
+def save_lease(branch):
+    """Save origin/<branch> as the lease when <branch> contains it."""
+    remote = rev_parse(f"refs/remotes/origin/{branch}")
+    if remote and is_ancestor(remote, branch):
+        run("update-ref", _lease_ref(branch), remote)
+
+
+def own_base(branch, remote):
+    """Where local commits of branch start: the lease when branch contains it, else fork point."""
+    saved = rev_parse(_lease_ref(branch))
+    if saved and is_ancestor(saved, branch):
+        return saved
+    return stdout("merge-base", "--fork-point", remote, branch) or stdout(
+        "merge-base", remote, branch
+    )

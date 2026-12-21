@@ -4,7 +4,10 @@ from .commands import COMMANDS, GROUPS
 
 # option: (value, environment form, effect)
 OPTIONS = {
+    "--apply": ("", "APPLY=1", "carry out what is otherwise a dry run"),
+    "--onto": ("main|branch", "ONTO", "branch stops after origin/<w>; default main"),
     "--field": ("<name>", "", "only branch, dirty, line, main or pr"),
+    "--tip": ("<line>", "", "the line of wl tips to detach at"),
     "--prefix": ("<dir>", "", "directory to prepend to the paths"),
     "--local": ("", "LOCAL=1", "stay off the network; implies --no-gh"),
     "--no-gh": ("", "GH=0", "use git alone, without gh"),
@@ -33,8 +36,8 @@ def overview():
 
 def command(name):
     handler = COMMANDS[name]
-    args = ["[options]"] if handler.OPTS else []
-    lines = [" ".join(["usage: wl", name, *args]), "", _summary(handler)]
+    args = [getattr(handler, "WORKLINE", ""), "[options]" if handler.OPTS else ""]
+    lines = [" ".join(["usage: wl", name, *filter(None, args)]), "", _summary(handler)]
     rows = []
     for option, (value, env, effect) in OPTIONS.items():
         if option not in handler.OPTS:

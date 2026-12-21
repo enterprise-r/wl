@@ -11,6 +11,7 @@ HELP = {"-h", "--help"}
 
 # option: (attribute of Options, value it sets)
 BOOL_FLAGS = {
+    "--apply": ("apply", True),
     "--local": ("local", True),
     "--no-gh": ("gh", False),
     "--json": ("json", True),
@@ -19,6 +20,8 @@ BOOL_FLAGS = {
 # option: (attribute of Options, values it takes, any when None)
 VALUE_FLAGS = {
     "--prefix": ("prefix", None),
+    "--tip": ("tip", None),
+    "--onto": ("onto", ("main", "branch")),
     "--field": ("field", ("branch", "dirty", "line", "main", "pr")),
 }
 
@@ -29,12 +32,19 @@ class Options:
 
     # Any command
     branch: str = ""
+    apply: bool = False
     gh: bool = True
     local: bool = False
     json: bool = False
-    # status, patch
+    bin: bool = False
+    # branch
+    remote: bool = False
+    # rebase
+    onto: str = "main"
+    # status, patch, treeat
     field: str = ""
     prefix: str = ""
+    tip: str = ""
 
 
 class UsageError(Exception):
@@ -95,18 +105,24 @@ def _help(cmd):
 def _options(cmd, handler, args):
     """The Options of a command line and the environment, the command line first."""
     opts = Options()
-    _apply_args(cmd, handler, args, opts)
-    _apply_env(cmd, handler.OPTS, opts)
+    given = _apply_args(cmd, handler, args, opts)
+    _apply_env(cmd, handler.OPTS, given, opts)
     if opts.local:
         opts.gh = False
     return opts
 
 
 def _apply_args(cmd, handler, args, opts):
+    """Set opts from the command line. Returns the options given."""
+    given = set()
     args = iter(args)
     for arg in args:
+        if not arg.startswith("-") and not opts.branch and hasattr(handler, "WORKLINE"):
+            opts.branch = arg
+            continue
         if arg not in handler.OPTS:
             raise UsageError(f"unexpected {arg}, see wl {cmd} --help")
+        given.add(arg)
         if arg in BOOL_FLAGS:
             setattr(opts, *BOOL_FLAGS[arg])
         else:
@@ -114,22 +130,36 @@ def _apply_args(cmd, handler, args, opts):
             if value is None:
                 raise UsageError(f"{arg} needs a value")
             _set_value(opts, arg, value)
+    return given
 
 
 def _set_value(opts, option, value):
     attr, choices = VALUE_FLAGS[option]
     if choices and value not in choices:
-        raise UsageError(f"unknown field {value}")
+        raise UsageError(
+            "--onto takes main or branch" if option == "--onto" else f"unknown field {value}"
+        )
     setattr(opts, attr, value)
 
 
-def _apply_env(cmd, allowed, opts):
+def _apply_env(cmd, allowed, given, opts):
+    """Set opts from the environment, where the command line did not."""
     env = os.environ
+    if env.get("APPLY") == "1":
+        opts.apply = True
     if env.get("GH") == "0":
         opts.gh = False
+    if env.get("BIN") == "1":
+        opts.bin = True
     for mode, option in (("JSON", "--json"), ("LOCAL", "--local")):
         if env.get(mode) == "1":
             if option not in allowed:
                 raise UsageError(f"{cmd} takes no {mode}=1, see wl {cmd} --help")
             setattr(opts, *BOOL_FLAGS[option])
-    opts.branch = env.get("BRANCH", "")
+    if not opts.branch:
+        opts.branch = env.get("BRANCH", "")
+
+    if cmd == "branch" and env.get("REMOTE") == "1":
+        opts.remote = True
+    if cmd == "rebase" and "--onto" not in given and env.get("ONTO"):
+        _set_value(opts, "--onto", env["ONTO"])

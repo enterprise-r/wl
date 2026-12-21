@@ -43,6 +43,17 @@ def log_member(key, *log_args):
     return git_member(key, parse.commits, "log", "--reverse", "--format=%h %s", *log_args)
 
 
+def log_lines(*log_args):
+    """Print what git log says, and nothing when it has no commits."""
+    if out := git.stdout("log", *log_args):
+        print(out)
+
+
+def done(text, applied):
+    """Print what was done or, in the same words marked (dry-run), what --apply would do."""
+    print(text if applied else f"{text} (dry-run)")
+
+
 def plus_minus(field, rev_range, as_json):
     """Print ahead/behind counts for rev_range (+a -b or [a, -b]). Returns False when it does
     not resolve."""

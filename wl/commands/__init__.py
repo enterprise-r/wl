@@ -1,9 +1,10 @@
 """Command registry: eagerly loads all command subpackages at startup."""
 
-from . import inspect
+from . import inspect, sync
 
 # In the order help lists them.
 GROUPS = {
+    "Work": sync.COMMANDS,
     "Inspect": inspect.COMMANDS,
 }
 COMMANDS = {name: handler for group in GROUPS.values() for name, handler in group.items()}

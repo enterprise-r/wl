@@ -1,0 +1,274 @@
+"""Tests for local branch, sync, and rewrite commands: up, rebase, sign."""
+
+import os
+import unittest
+
+from tests.fixture import Workline
+
+
+class Up(Workline):
+    """up fast-forwards, resets diverged branches on --apply, and reports commits in --json."""
+
+    def test_up_lists_the_commits_that_came_in(self):
+        self.git("push", "-q", "-u", "origin", "w")
+        other = self.other()
+        self.git("commit", "-q", "--allow-empty", "-m", "Say c", cwd=other)
+        self.git("push", "-q", "origin", "w", cwd=other)
+        sha = self.git("rev-parse", "--short", "HEAD", cwd=other)
+        self.assertEqual(
+            self.members("up"),
+            {
+                "branch": "w",
+                "outcome": "up",
+                "note": "w up",
+                "commits": [{"sha": sha, "subject": "Say c"}],
+            },
+        )
+        self.assertEqual(self.members("up")["outcome"], "none")
+
+    def test_a_reset_lists_the_commits_it_dropped(self):
+        self.git("push", "-q", "-u", "origin", "w")
+        other = self.other()
+        self.git("commit", "-q", "--allow-empty", "-m", "Say c", cwd=other)
+        self.git("push", "-q", "origin", "w", cwd=other)
+        self.commit("f", "b\n", "Say b")
+        diverged = self.members("up")
+        self.assertEqual((diverged["outcome"], diverged["commits"]), ("diverged", []))
+        self.assertEqual(
+            diverged["note"],
+            "w diverged, rebase onto origin/w keeps both\nw reset (dry-run)",
+        )
+        reset = self.members("up", "--apply")
+        self.assertEqual(reset["outcome"], "reset")
+        self.assertEqual([c["subject"] for c in reset["commits"]], ["Say c"])
+        self.assertEqual([c["subject"] for c in reset["dropped"]], ["Say b"])
+
+    def test_a_dirty_diverged_reset_is_refused_unless_bin(self):
+        self.git("push", "-q", "-u", "origin", "w")
+        other = self.other()
+        self.git("commit", "-q", "--allow-empty", "-m", "Say c", cwd=other)
+        self.git("push", "-q", "origin", "w", cwd=other)
+        head = self.commit("f", "b\n", "Say b")
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("dirty\n")
+        self.assertEqual(self.wl("up", "--apply"), (1, ["dirty"]))
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.assertEqual(self.wl("up", "--apply", env={"BIN": "1"})[0], 0)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_unmerged_work_shows_its_diff_stat_even_when_it_conflicts(self):
+        self.git("push", "-q", "-u", "origin", "w")
+        self.commit("f", "b\n", "Say b")
+        self.git("push", "-q", "origin", "--delete", "w")
+        self.git("switch", "-q", "main")
+        self.commit("f", "c\n", "Say c")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "w")
+        code, out = self.wl("up")
+        self.assertEqual((code, out[-1]), (1, "w unmerged"))
+        self.assertIn("1 file changed", out[-2])
+
+    def test_a_blocked_fast_forward_fails_and_says_why(self):
+        self.git("push", "-q", "-u", "origin", "w")
+        other = self.other()
+        with open(os.path.join(other, "g"), "w") as f:
+            f.write("g\n")
+        self.git("add", "g", cwd=other)
+        self.git("commit", "-q", "-m", "Add g", cwd=other)
+        self.git("push", "-q", "origin", "w", cwd=other)
+        with open(os.path.join(self.repo, "g"), "w") as f:
+            f.write("untracked\n")
+        self.assertEqual(self.wl("up"), (1, ["w blocked"]))
+        self.assertIn("would be overwritten", self.stderr)
+
+    def test_an_unreachable_origin_stops_every_step_that_fetches(self):
+        self.git("remote", "set-url", "origin", os.path.join(self.dir, "gone"))
+        for step in ("up", "rebase", "sign"):
+            with self.subTest(step):
+                self.assertEqual(self.wl(step), (1, []))
+                self.assertIn("fatal:", self.stderr)
+
+
+class Reset(Workline):
+    """reset lists what it would discard, and discards it on --apply."""
+
+    def test_lists_then_discards(self):
+        self.assertEqual(self.wl("reset", "--apply"), (0, ["-"]))
+        with open(os.path.join(self.repo, "new"), "w") as f:
+            f.write("untracked\n")
+        self.assertEqual(self.wl("reset"), (0, ["?? new", "reset (dry-run)"]))
+        self.assertEqual(self.wl("reset", "--apply"), (0, ["reset"]))
+        self.assertEqual(self.wl("reset"), (0, ["-"]))
+
+
+class Branch(Workline):
+    """branch says why git would not switch."""
+
+    def test_a_blocked_switch_says_why(self):
+        self.commit("f", "b\n", "Say b")
+        self.git("switch", "-q", "main")
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("c\n")
+        self.assertEqual(self.wl("branch", "w"), (1, []))
+        self.assertIn("would be overwritten", self.stderr)
+        self.assertNotIn("already exists", self.stderr)
+
+
+class Sign(Workline):
+    """sign re-signs the workline locally from its first unsigned commit."""
+
+    def test_nothing_to_sign_on_main_or_signed_workline(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("sign"), (0, ["-"]))
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.wl("sign"), (0, ["-"]))
+        self.git("switch", "-q", "--detach", "HEAD")
+        self.assertEqual(self.wl("sign"), (1, ["detached"]))
+
+    def test_lists_and_signs_from_first_unsigned_commit(self):
+        kept = self.commit("f", "b\n", "Keep signed [w]")
+        bad = self.commit("g", "g\n", "Unsigned [w]", "--no-gpg-sign")
+        after = self.commit("h", "h\n", "Signed after [w]")
+        head = self.git("rev-parse", "HEAD")
+
+        code, out = self.wl("sign")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out), 3)
+        self.assertRegex(out[0], rf"^{bad[:7]} N Unsigned \[w\]$")
+        self.assertRegex(out[1], rf"^{after[:7]} G Signed after \[w\]$")
+        self.assertEqual(out[2], "w signed (dry-run)")
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+
+        self.assertEqual(self.wl("sign", env={"APPLY": "1"}), (0, ["w signed"]))
+        self.assertEqual(self.git("rev-parse", "HEAD~2"), kept)
+        self.assertEqual(
+            self.git("log", "--reverse", "--format=%s %G?", "origin/main..HEAD").splitlines(),
+            ["Keep signed [w] G", "Unsigned [w] G", "Signed after [w] G"],
+        )
+
+    def test_dirty_refused_unless_bin_and_local_skips_fetch(self):
+        self.commit("f", "b\n", "Unsigned [w]", "--no-gpg-sign")
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("dirty\n")
+        self.assertEqual(self.wl("sign", "--apply"), (1, ["dirty"]))
+        self.git("remote", "set-url", "origin", os.path.join(self.dir, "missing"))
+        self.assertEqual(
+            self.wl("sign", "--local", "--apply", env={"BIN": "1"}), (0, ["w signed"])
+        )
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertEqual(self.git("log", "--format=%G?", "origin/main..HEAD"), "G")
+
+
+class Rebase(Workline):
+    """rebase replays the workline onto origin/<w> and then onto origin/main."""
+
+    def commit_in(self, repo, name, text, message):
+        with open(os.path.join(repo, name), "w") as f:
+            f.write(text)
+        self.git("add", name, cwd=repo)
+        self.git("commit", "-q", "-m", message, cwd=repo)
+        return self.git("rev-parse", "HEAD", cwd=repo)
+
+    def test_noop_on_main_detached_or_up_to_date(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("rebase"), (0, ["-"]))
+        self.assertEqual(self.wl("rebase", "--onto", "branch"), (0, ["no origin/w"]))
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.wl("rebase"), (0, ["-"]))
+        self.git("switch", "-q", "--detach", "HEAD")
+        self.assertEqual(self.wl("rebase"), (1, ["detached"]))
+
+    def test_fast_forwards_onto_origin_branch(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        other = self.other()
+        tip = self.commit_in(other, "g", "g\n", "Add g [w]")
+        self.git("push", "-q", "origin", "w", cwd=other)
+
+        self.assertEqual(
+            self.wl("rebase", "--onto", "branch"),
+            (0, [f"origin {tip[:7]} Add g [w]", "w up (dry-run)"]),
+        )
+        self.assertEqual(
+            self.wl("rebase", "--onto", "branch", "--apply"),
+            (0, ["w up"]),
+        )
+        self.assertEqual(self.git("rev-parse", "HEAD"), tip)
+        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), tip)
+
+    def test_rebases_onto_origin_main_and_local_skips_fetch(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("switch", "-q", "main")
+        main_tip = self.commit("g", "g\n", "Main move")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "w")
+
+        self.assertEqual(
+            self.wl("rebase"),
+            (0, ["w rebased onto origin/main (dry-run)"]),
+        )
+        self.git("remote", "set-url", "origin", os.path.join(self.dir, "missing"))
+        self.assertEqual(
+            self.wl("rebase", "--local", env={"APPLY": "1"}),
+            (0, ["w rebased onto origin/main"]),
+        )
+        self.assertEqual(self.git("rev-parse", "HEAD~"), main_tip)
+
+    def test_diverged_branch_then_main_saves_lease_and_honors_onto_branch(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("update-ref", "refs/mani/up/w", "origin/w")
+
+        other = self.other()
+        origin_tip = self.commit_in(other, "g", "g\n", "Origin g [w]")
+        self.git("push", "-q", "origin", "w", cwd=other)
+
+        self.commit("h", "h\n", "Local h [w]")
+
+        main_clone = self.other("main")
+        self.commit_in(main_clone, "m", "m\n", "Main m")
+        self.git("push", "-q", "origin", "main", cwd=main_clone)
+
+        code, out = self.wl("rebase", "--onto", "branch")
+        self.assertEqual(code, 0)
+        self.assertEqual(out[-1], "w rebased onto origin/w (dry-run)")
+
+        code, out = self.wl("rebase")
+        self.assertEqual(code, 0)
+        self.assertRegex(out[0], r"^origin [0-9a-f]+ Origin g \[w\]$")
+        self.assertRegex(out[1], r"^local [0-9a-f]+ Local h \[w\]$")
+        self.assertEqual(out[2], "w rebased onto origin/w (dry-run)")
+        self.assertEqual(out[3], "w rebased onto origin/main (dry-run)")
+
+        self.assertEqual(
+            self.wl("rebase", "--local", "--apply"),
+            (0, ["w rebased onto origin/w", "w rebased onto origin/main"]),
+        )
+        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), origin_tip)
+        self.assertEqual(
+            self.git("log", "--reverse", "--format=%s", "origin/main..HEAD").splitlines(),
+            ["Say b [w]", "Origin g [w]", "Local h [w]"],
+        )
+
+    def test_conflicts_abort_cleanly_and_dirty_refused_unless_bin(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("switch", "-q", "main")
+        self.commit("f", "c\n", "Main c")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "w")
+        head = self.git("rev-parse", "HEAD")
+
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("dirty\n")
+        self.assertEqual(self.wl("rebase", "--apply"), (1, ["dirty"]))
+
+        self.assertEqual(
+            self.wl("rebase", "--apply", env={"BIN": "1"}),
+            (1, ["w conflicts, rebase by hand"]),
+        )
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.assertFalse(os.path.exists(os.path.join(self.repo, ".git", "rebase-merge")))
+
+
+if __name__ == "__main__":
+    unittest.main()
