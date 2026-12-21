@@ -1,0 +1,313 @@
+# Workline tasks for mani: import this file from the mani.yaml of a tree (README.md, "Running
+# with mani"). They need wl on PATH, which reads its modes from the environment.
+#
+# Task text is the desc. mani list tasks prints it. A task acts when run, unless its action
+# is hard to undo or has consequences for others: then its desc names APPLY=1, and without it
+# the task prints what it would do, marked (dry-run). - means nothing to do here. BRANCH=<w>
+# runs a task only on checkouts on it; branch and up move to it, and news reads main anyway.
+
+specs:
+  view:
+    output: table
+    parallel: true
+    forks: 32
+    ignore_non_existing: true
+    ignore_errors: true
+  # Hides an empty command column.
+  run:
+    output: table
+    parallel: true
+    forks: 32
+    ignore_non_existing: true
+    ignore_errors: true
+    omit_empty_columns: true
+  # Plain lines, never wrapped.
+  text:
+    output: stream
+    ignore_non_existing: true
+    ignore_errors: true
+
+themes:
+  text:
+    stream:
+      prefix: true
+      header: false
+      prefix_colors: []
+
+# Defines _field, which prints a field of the task's project as mani describes it.
+env:
+  _FIELD: |
+    _field_d=$(mani describe projects --cwd --color=false) || exit 1
+    _field() { printf '%s\n' "$_field_d" | sed -n "s/^$1: //p" | head -n 1; }
+
+tasks:
+  status:
+    desc: >-
+      Workline state of each checkout: branch, changed files, ahead and behind its upstream
+      and origin/main, and its workline's open pull request. LOCAL=1 skips the fetch and, as
+      GH=0, the pull request. BRANCH=<w> reports only checkouts on it
+    spec: view
+    env:
+      LOCAL: "0"
+      BRANCH: ""
+    commands:
+      - name: branch
+        cmd: wl status --field branch
+      - name: "+?"
+        cmd: wl status --field dirty
+      - name: "±line"
+        cmd: wl status --field line
+      - name: "±main"
+        cmd: wl status --field main
+      - name: PR
+        cmd: wl status --field pr
+
+  dirty:
+    desc: >-
+      Short status of the working tree. JSON=1 lists each uncommitted file with its status
+      code, and the path a rename came from
+    spec: view
+    env:
+      BRANCH: ""
+    cmd: wl dirty
+
+  files:
+    desc: >-
+      Files changed over origin/main and not yet pushed, each marked with its git change
+      letter. JSON=1 lists each path with its main and push letters
+    spec: view
+    env:
+      BRANCH: ""
+    cmd: wl files
+
+  ds:
+    desc: >-
+      Diff stat of the branch against origin/main. JSON=1 lists the lines each file adds and
+      removes
+    spec: view
+    env:
+      BRANCH: ""
+    cmd: wl ds
+
+  branch:
+    desc: >-
+      Switch to workline BRANCH, tracking origin/BRANCH when it exists and otherwise opening it
+      from origin/main. REMOTE=1 switches only where BRANCH exists. BIN=1 projects are reset
+      first
+    spec: view
+    env:
+      BRANCH: ""
+      REMOTE: "0"
+    cmd: wl branch
+
+  up:
+    desc: >-
+      Fetch and fast-forward the current branch to its upstream. APPLY=1 resets a diverged
+      branch to it. A branch whose upstream is gone returns to main once landed; unmerged work
+      stays. BRANCH=<w> joins <w> from a clean main where origin/<w> exists, and moves only
+      checkouts on it; elsewhere it prints -. up saves what it saw on origin as the lease of
+      push. BIN=1 projects are reset first
+    spec: run
+    env:
+      BRANCH: ""
+    cmd: wl up
+
+  ml:
+    desc: >-
+      Return to main and fast-forward it: branch BRANCH=main, then up. APPLY=1 resets a diverged
+      main
+    spec: run
+    env:
+      BRANCH: main
+    commands:
+      - task: branch
+      - task: up
+
+  reset:
+    desc: >-
+      List local changes; APPLY=1 discards them, keeping ignored files. BRANCH=<w> discards only
+      on checkouts on it
+    spec: view
+    env:
+      BRANCH: ""
+    cmd: wl reset
+
+  push:
+    desc: >-
+      Push the current workline to origin and track it. APPLY=1 force-pushes a rewritten branch
+      with the lease of up or rebase; when origin moved since, or neither ran, it refuses: run up.
+      BRANCH=<w> pushes only checkouts on it
+    spec: view
+    env:
+      BRANCH: ""
+    cmd: wl push
+
+  pr:
+    desc: >-
+      Open or update the pull request of the current workline as a draft, with a Closes line
+      for each issue passed by project, like api=12,13 web=34. Closes lines already there
+      are kept; ALL=1 replaces them. DRAFT=0 opens it ready for review, refusing what ready
+      would still fold or tag; DRAFT=1 returns open ones to draft. The workline must be pushed,
+      on origin/main and signed. APPLY=1 opens or updates it, as GH_PR_USER when set.
+      BRANCH=<w> proposes only checkouts on it. GH=0 refuses
+    spec: view
+    env:
+      ALL: "0"
+      BRANCH: ""
+      DRAFT: ""
+    cmd: eval "$_FIELD"; wl pr --closes "$(printenv "$(_field name)")"
+
+  ready:
+    desc: >-
+      Mark the current workline's pull requests ready for review. Folds fixup! commits, and ends
+      each subject with no workline tag with it, in one autosquash rebase on
+      origin/main, then signs and pushes with lease as push does.
+      Rewrites the pull request body from the commit subjects, keeping existing Closes lines.
+      Without APPLY=1, tries the fold in a throwaway worktree and names the step that conflicts.
+      Refuses a branch behind origin/main or with unsigned commits, a conflicting fold, and,
+      with gh, a branch whose tip is not pushed.
+      BRANCH=<w> marks only checkouts on it. GH=0 runs with no pull request and folds an unpushed
+      branch locally without pushing. LOCAL=1 skips the fetch, gh and push, folding locally only
+    spec: view
+    env:
+      BRANCH: ""
+      LOCAL: "0"
+    cmd: wl ready
+
+  checks:
+    desc: >-
+      State of the current workline's open pull request, in one gh call and one line: its
+      number and url, draft, review, changed since review, the issues it closes, and its
+      checks: failed or running with the checks that are, passed, no checks yet within 30
+      seconds of a change to it, or no checks. Fails when a check failed. WAIT=1 first waits
+      until they finish. BRANCH=<w> reports only checkouts on it. GH=0 refuses
+    spec: view
+    env:
+      BRANCH: ""
+      WAIT: "0"
+    cmd: wl checks
+
+  rebase:
+    desc: >-
+      Replay the current workline locally: onto origin/<w>, fast-forwarding when origin is
+      strictly ahead, then onto origin/main. ONTO=branch stops after origin/<w>. BRANCH=<w>
+      acts only on checkouts on it. APPLY=1 replays, aborting a conflicting step, and saves
+      origin/<w> once taken as the lease of push. It never pushes: push APPLY=1 publishes it.
+      LOCAL=1 skips the fetch, so APPLY=1 replays what the list showed. BIN=1 projects are
+      reset first
+    spec: view
+    env:
+      BRANCH: ""
+      LOCAL: "0"
+      ONTO: main
+    cmd: wl rebase
+
+  sign:
+    desc: >-
+      Re-sign the current workline locally from its first unsigned or invalid commit.
+      BRANCH=<w> acts only on checkouts on it. APPLY=1 replays; push APPLY=1 publishes it.
+      LOCAL=1 skips the fetch. BIN=1 projects are reset first
+    spec: view
+    env:
+      BRANCH: ""
+      LOCAL: "0"
+    cmd: wl sign
+
+  close:
+    desc: >-
+      Delete a landed workline locally and on origin, with its open pull request and lease, and
+      switch to main. One not landed stays, and what APPLY=1 would do is printed. BRANCH=<w>
+      closes only checkouts on it. APPLY=1 first lands it by fast-forwarding
+      origin/main, only when its open pull request is at that tip, not a draft, without changes
+      requested and with its checks passed, or none 30 seconds after a change to it where its
+      tip has no GitHub workflows; GitHub
+      marks that pull request merged. A landing closes the issues the pull request closes.
+      MERGE=0 discards it with its commits, which APPLY=1 deletes. GH=0 judges landed by git
+      alone and lands with no pull request, refusing a workline ready would still fold, tag or
+      sign. BIN=1 projects are reset first
+    spec: run
+    env:
+      BRANCH: ""
+      MERGE: "1"
+    cmd: wl close
+
+  prune:
+    desc: >-
+      List origin branches at the tip of a merged pull request, never archive/, and local ones
+      landed, keeping one gone upstream with commits not landed. GH=0 judges landed by git
+      alone. LOCAL=1 skips the fetch and gh, listing only local ones. APPLY=1 deletes them with
+      their leases
+    spec: view
+    env:
+      BRANCH: ""
+      LOCAL: "0"
+    cmd: wl prune
+
+  branches:
+    desc: >-
+      List the live branches, local or on origin, with the state of their latest pull request:
+      not main, archive/ or what prune would delete. GH=0 lists them alone. JSON=1 gives each
+      with where it is and its pull request
+    spec: view
+    env:
+      BRANCH: ""
+    cmd: wl branches
+
+  news:
+    desc: Commits on main since local midnight
+    spec: view
+    cmd: wl news
+
+  tips:
+    desc: >-
+      Print where each checkout is: its HEAD, or <base>..<tip> off main, with dirty and unpushed.
+      Defaults to all checkouts and takes any mani selector
+    spec: text
+    theme: text
+    target:
+      all: true
+    env:
+      BRANCH: ""
+    cmd: wl tips
+
+  treeat:
+    desc: >-
+      Detach each checkout at its commit in TIPS, a manifest from mani run tips. Defaults to all
+      checkouts and takes any mani selector. BIN=1 projects are reset first
+    spec:
+      output: table
+      ignore_non_existing: true
+      ignore_errors: true
+    target:
+      all: true
+    env:
+      BRANCH: ""
+      TIPS: ""
+      _CWD: '$(pwd)'
+    cmd: |
+      [ -n "${TIPS:-}" ] || { echo "TIPS is required"; exit 1; }
+      case $TIPS in /*) _f=$TIPS ;; *) _f=$_CWD/$TIPS ;; esac
+      [ -f "$_f" ] && [ -r "$_f" ] || { echo "cannot read $TIPS"; exit 1; }
+      _p=$(eval "$_FIELD"; _field name)
+      _line=$(grep -E "^[[:space:]]*${_p}[[:space:]]*\|" "$_f") || { echo "not in TIPS"; exit 0; }
+      wl treeat --tip "$_line"
+
+  worklog:
+    desc: >-
+      Commits of the current workline over origin/main. JSON=1 lists each commit's files and
+      trailers. BRANCH=<w> lists only checkouts on it
+    spec: view
+    env:
+      BRANCH: ""
+    cmd: wl worklog
+
+  patch:
+    desc: >-
+      The workline as one diff, from its merge base with origin/main to the working tree, its
+      paths from the tree root. JSON=1 also gives the base. BRANCH=<w> lists only checkouts on
+      it
+    spec: text
+    theme: text
+    env:
+      BRANCH: ""
+    cmd: eval "$_FIELD"; _p=$(_field path); wl patch --prefix "${_p:-$(_field name)}"
