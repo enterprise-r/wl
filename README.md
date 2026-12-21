@@ -1,0 +1,418 @@
+# wl - git-fu moves
+
+Short-lived branches that land on `main` as clean, linear history, even when several people
+share one.
+
+Rebasing a shared branch by hand is where work gets lost: a force-push over a colleague's
+commit, a fixup left behind, a branch gone stale. `wl` makes it a few steps on `git` and `gh`,
+and lists what a rewrite or a landing would do before doing it.
+
+Your branch, while `main` moved:
+
+```mermaid
+flowchart LR
+    A(["Start the app"]) --> B(["Document the API"])
+    A --> C(["Add the login page"]) --> D(["fixup! Add the login page"])
+    B -.- M["main"]
+    D -.- L["login"]
+```
+
+After `wl rebase`, `wl ready` and `wl close`:
+
+```mermaid
+flowchart LR
+    A(["Start the app"]) --> B(["Document the API"]) --> C(["Add the login page [login]"])
+    C -.- M["main"]
+```
+
+## Install
+
+Needs `git`, `gh` (unless running in no-gh or local mode), and Python 3.12 or newer. Standard
+library only: from a checkout, put `bin` on `PATH` and run `wl` with nothing to install, or
+install it with `pip`:
+
+```sh
+pip install git+https://github.com/enterprise-r/wl.git
+```
+
+For bash completion, add to `~/.bashrc`:
+
+```sh
+eval "$(wl completion bash)"
+```
+
+## Worklines
+
+`main` is the mainline and the only long-lived branch. A workline is a short-lived topic branch
+(`login`, `security-review`), named as its commits' tag is ("Commit tag grammar"), that carries
+one line of work, may be force-pushed while open, and lands by fast-forwarding `main`.
+
+Anyone can work on a workline. When several people share one, whoever pushes a rewrite first is
+the **leader** for that turn; everyone else **follows** by rebasing onto the branch
+(`--onto branch`) before pushing, and can lead the next turn. A **maintainer** lands the
+workline on `main`.
+
+### Life cycle
+
+The normal path from branch to landing:
+
+```mermaid
+flowchart LR
+    M(["main"]) -->|branch| W["Working<br/>commit, push, up"]
+    W -->|pr| D["Draft PR<br/>commit, fixup, push"]
+    D -->|ready| R["In review<br/>checks"]
+    R -->|close| L(["Landed<br/>on main"])
+```
+
+Rebasing onto `main` (`wl rebase`) can happen at any point; after `ready`, further commits or
+fixups just go through `wl ready` again.
+
+### Sharing a workline
+
+Solid arrows write to `origin`, dotted arrows take from it:
+
+```mermaid
+sequenceDiagram
+    participant A as Alice
+    participant W as origin/login
+    participant B as Bob
+    participant M as origin/main
+    M-->>A: wl branch login
+    A->>W: wl push
+    W-->>B: wl up login
+    B->>W: wl push
+    W-->>A: wl up
+    Note over A,M: Alice rebases onto main (leads)
+    M-->>A: wl rebase --apply
+    A->>W: wl push --apply
+    Note over W,B: Bob follows and pushes
+    W-->>B: wl rebase --onto branch --apply
+    B->>W: wl push
+    Note over B,M: Draft PR, fixups, ready
+    B->>W: wl pr --apply, fixups, wl ready --apply
+    W->>M: wl close --apply
+```
+
+### Typical sequence
+
+1. Open or switch: `wl branch <w>` (others join from a clean `main` with `wl up <w>`).
+2. Commit and push: `wl push`.
+3. Take others' work: `wl up` (saves `origin/<w>` as the lease for the next rewrite).
+4. Replay onto `origin/<w>` and `origin/main` whenever needed: `wl rebase`, review,
+   `wl rebase --local --apply`, then `wl push --apply` (to follow a rewrite without moving onto
+   `main`, use `--onto branch`).
+5. Sign unsigned commits if needed: `wl sign --apply`, then `wl push --apply`.
+6. Open or update the draft pull request: `wl pr --apply`. Keep adding commits or
+   `git commit --fixup=<sha>` and pushing as needed.
+7. Fold `fixup!`/`squash!`/`amend!` commits, add missing workline tags, push with lease, and
+   mark the pull request ready for review: `wl ready`, review, `wl ready --apply`.
+8. Check CI and review state: `wl checks` (`--wait` to wait for checks).
+9. Land by fast-forwarding `main`, closing linked issues, and deleting the branch:
+   `wl close --apply`.
+10. Everyone else runs `wl up` to return to `main`, and `wl prune --apply` to clean up leftover
+    landed branches.
+
+## Modes
+
+Modes combine. Every mode has an environment form because `mani` passes task arguments as
+environment variables when running one command across many repositories ("Running with mani").
+A CLI option takes precedence over its environment form. A command that takes no `--local` or
+`--json` refuses `LOCAL=1` or `JSON=1` too.
+
+| Environment      | Option                | Effect                                                                                                                                                     |
+| ---------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APPLY=1`        | `--apply`             | Rewrite, land or delete; without it, print the same marked `(dry-run)`. `push` and `up` always fast-forward, and `close` always deletes a landed workline. |
+| `GH=0`           | `--no-gh`             | Run on `git` alone, with no `gh` calls. `pr` and `checks` refuse.                                                                                          |
+| `LOCAL=1`        | `--local`             | Touch nothing on the network: skip fetch and push, and imply `--no-gh`.                                                                                    |
+| `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print `-`, nothing with `--json`. `branch` and `up` move to `<w>`, and `news` reads `main` anyway.          |
+| `JSON=1`         | `--json`              | Print one JSON member per line (`"key": value`), `null` where text prints `-`.                                                                             |
+| `ONTO=branch`    | `--onto main\|branch` | `rebase`: stop after `origin/<w>` instead of rebasing onto `origin/main`.                                                                                  |
+| `BIN=1`          |                       | Discard uncommitted and untracked files first: `rebase` and `sign` only with `APPLY=1`; `branch`, `treeat`, `close`, and `up` when it switches, always.    |
+| `MERGE=0`        | `--no-merge`          | `close`: abandon and discard the workline with its commits.                                                                                                |
+| `REMOTE=1`       |                       | `branch`: switch only where `<w>` already exists locally or on `origin`.                                                                                   |
+| `WAIT=1`         | `--wait`              | `checks`: wait until running or pending checks finish.                                                                                                     |
+| `ALL=1`          | `--replace-closes`    | `pr`: replace existing `Closes` lines instead of keeping them.                                                                                             |
+| `DRAFT=1`        | `--draft`             | `pr`: return an open PR to draft.                                                                                                                          |
+| `DRAFT=0`        |                       | `pr`: open a folded workline ready for review.                                                                                                             |
+| `GH_PR_USER=<u>` |                       | `pr`: open or edit pull requests using `gh auth token --user <u>`.                                                                                         |
+|                  | `--closes <list>`     | `pr`: comma- or space-separated issues to add as `Closes` lines.                                                                                           |
+
+## Commands
+
+`wl --help` lists the commands and `wl <command> --help` the options of one.
+
+- `status`: branch, dirty count, ahead/behind upstream (`line`) and `origin/main` (`main`), and
+  open pull request (`pr`).
+- `dirty`: short status of the working tree.
+- `files`: files changed over `origin/main` and not yet pushed, with their git status letters.
+- `ds`: diff stat of the branch against `origin/main`.
+- `branch`: switch to `<w>`, tracking `origin/<w>` if present or creating it from
+  `origin/main`.
+- `up`: fetch and fast-forward to upstream; `--apply` resets a diverged branch; a branch whose
+  upstream is gone returns to `main` once landed; `up <w>` joins `<w>` from a clean `main`.
+  Saves `origin/<w>` in `refs/mani/up/<w>` as the lease for rewrites.
+- `rebase`: replay onto `origin/<w>` (saving the lease), then onto `origin/main` (unless
+  `--onto branch`). Never pushes.
+- `reset`: discard uncommitted changes, keeping ignored files; the dry run lists them.
+- `push`: push the workline to `origin` and track it; `--apply` force-pushes a rewritten branch
+  with the saved lease.
+- `pr`: open or update the workline's pull request (draft by default). Requires the branch to
+  be pushed, on `origin/main`, and signed.
+- `ready`: fold `fixup!`/`squash!`/`amend!` commits and add missing workline tags in one
+  autosquash rebase on `origin/main`, sign, push with lease, update the PR body, and mark
+  ready. The dry run tries the fold in a throwaway worktree.
+- `checks`: print open PR number, URL, draft, review state, whether the patch changed since
+  review, closed issues, and check state. Exits 1 when a check failed.
+- `sign`: re-sign locally from the first unsigned or invalid commit.
+- `close`: delete a landed workline locally and on `origin`, close its PR/issues, and switch to
+  `main`. `--apply` first fast-forwards `origin/main` if the PR is at tip, not draft, without
+  changes requested, and checks passed or none where its tip has no GitHub workflows (or with
+  `--no-gh`, if nothing remains for `ready`).
+- `prune`: delete `origin` branches at the tip of a merged pull request (with `--no-gh`,
+  landed), never `archive/*`, and local branches that are landed. A local branch gone upstream
+  with commits not landed is kept.
+- `branches`: list live branches (excluding `main`, `archive/*`, and prunable branches) with
+  their latest PR.
+- `news`: commits on `main` since local midnight.
+- `tips`: print `<head>` or `<base>..<tip>` (10-char SHAs) with `dirty` and `unpushed` markers.
+- `treeat`: detach `HEAD` at the commit named in a `tips` line.
+- `worklog`: commits of the current workline over `origin/main`.
+- `patch`: unified diff from merge base with `origin/main` to the working tree (`--prefix`
+  prepends a directory to paths).
+- `commit-msg`: git `commit-msg` hook handler that appends the workline tag to commit subjects.
+- `completion`: print the shell completion script (`bash`).
+
+## Running with mani
+
+[`tasks.yaml`](tasks.yaml) has a [mani](https://github.com/alajmo/mani) task for each command,
+to run a step over every repository of a tree. Put `bin` on `PATH` and import it by its path
+from the `mani.yaml` of the tree:
+
+```yaml
+import:
+  - wl/tasks.yaml
+```
+
+```sh
+mani run --all status
+mani run --all up BRANCH=login
+mani run --all pr APPLY=1 api=12,13 web=34
+```
+
+- `mani` runs the same command in every selected repository and passes task arguments
+  (`APPLY=1`, `BRANCH=login`, …) as environment variables. `BRANCH=<w>` lets you run a step
+  across the whole tree: checkouts on `<w>` run it and all others print `-` (`branch` and `up`
+  move checkouts onto `<w>`). `pr` takes the issues to close by project name.
+- `ml` is a composite `mani` task that switches to `main` and runs `up` (`branch BRANCH=main`,
+  then `up`; `APPLY=1` resets a diverged `main`).
+- `BIN: "1"` in the `env` of a project of generated files discards its local changes before a
+  step.
+- `mani` runs nothing while an imported file is missing: clone `wl` before the first
+  `mani sync`.
+
+## Outputs and recovery
+
+`-` means nothing to do. What each other output asks for next is in the
+[`wl` skill](skills/wl/SKILL.md#outputs), for people and agents alike.
+
+## Commit tag grammar
+
+A workline commit subject ends, after a space, with its tag in brackets: `[<name>]`, where
+`<name>` matches `[a-z0-9][a-z0-9._-]*`. Optional repo issue references follow the name,
+separated by spaces: `[<name> #12 #34]`. Brackets holding anything else, or with no space
+before them (`argv[1]`), are plain text.
+
+- `wl commit-msg <file>` appends `[<branch>]` to a commit subject on a workline branch (turning
+  a trailing `[#12]` into `[<branch> #12]`), leaving `main`, merges,
+  `fixup!`/`squash!`/`amend!` commits, and already-tagged subjects alone.
+- Standalone single-commit tags `[fix]` and `[bonus]` are kept as-is.
+
+## JSON contract (`--json`)
+
+Each command prints one JSON member per line (`"key": value`), so a caller can combine lines
+from one or many repositories into a JSON object. On error, plain text is printed and exit code
+is non-zero.
+
+`status`:
+
+```text
+{
+  "branch": str|null,
+  "dirty": int,
+  "line": [ahead, -behind]|null,
+  "main": [ahead, -behind]|null,
+  "pr": str|null
+}
+```
+
+`dirty`:
+
+```text
+{
+  "files": [
+    {
+      "path": str,
+      "code": str,
+      "from"?: str
+    }
+  ]
+}
+```
+
+`files`:
+
+```text
+{
+  "files": [
+    {
+      "path": str,
+      "main": str,
+      "push": str
+    }
+  ]
+}
+```
+
+`ds`:
+
+```text
+{
+  "files": [
+    {
+      "path": str,
+      "add": int|null,
+      "del": int|null
+    }
+  ]|null
+}
+```
+
+`up`:
+
+```text
+{
+  "branch": str|null,
+  "outcome": str,
+  "note": str|null,
+  "commits": [
+    {
+      "sha": str,
+      "subject": str
+    }
+  ],
+  "dropped"?: [
+    {
+      "sha": str,
+      "subject": str
+    }
+  ]
+}
+```
+
+(`"dropped"` is present when `outcome == "reset"`.)
+
+`checks`:
+
+```text
+{
+  "branch": str|null,
+  "number": int|null,
+  "url": str|null,
+  "draft": bool|null,
+  "checks": {
+    "state": str,
+    "names": [str]
+  }|null,
+  "review": str|null,
+  "since": "changed"|"unchanged"|null,
+  "closes": [str]|null
+}
+```
+
+`branches`:
+
+```text
+{
+  "branches": [
+    {
+      "name": str,
+      "local": bool,
+      "origin": bool,
+      "pr"?: {
+        "number": int,
+        "state": str,
+        "draft": bool
+      }|null
+    }
+  ]
+}
+```
+
+`news`:
+
+```text
+{
+  "branch": "main",
+  "commits": [
+    {
+      "sha": str,
+      "subject": str
+    }
+  ]
+}
+```
+
+`worklog`:
+
+```text
+{
+  "branch": str|null,
+  "commits": [
+    {
+      "sha": str,
+      "subject": str,
+      "trailers": {
+        key: [str]
+      },
+      "files": [str]
+    }
+  ]
+}
+```
+
+`patch`:
+
+```text
+{
+  "base": str|null,
+  "patch": str|null
+}
+```
+
+## Layout
+
+| Path                    | Role                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| `bin/wl`                | Runs `wl` directly from a checkout without installing                                     |
+| `wl/cli.py`             | CLI options, environment modes, and command dispatch                                      |
+| `tasks.yaml`            | Workline tasks for `mani`, one for each command                                           |
+| `wl/usage.py`           | Help text, derived from each command's docstring and options                              |
+| `wl/completion.py`      | Shell completion script generator (`wl completion`)                                       |
+| `wl/commands/inspect/`  | Read-only commands (`status`, `dirty`, `files`, `ds`, `news`, `tips`, `worklog`, `patch`) |
+| `wl/commands/sync/`     | Local branch and rewrite commands (`branch`, `up`, `rebase`, `reset`, `sign`, `treeat`)   |
+| `wl/commands/publish/`  | Publishing and review (`push`, `pr`, `ready`, `checks`)                                   |
+| `wl/commands/land/`     | Landing and cleanup (`close`, `prune`, `branches`)                                        |
+| `wl/refs.py`            | Commit tag grammar, `commit-msg` hook, and rebase todo rewriter                           |
+| `wl/git.py`, `wl/gh.py` | `git` and `gh` wrappers, leases and pull request state                                    |
+| `wl/workline.py`        | The checked-out workline and what its commits still need                                  |
+| `wl/parse.py`           | Parsers of `git`'s machine-readable output                                                |
+| `wl/output.py`          | Text and JSON-member output formatting                                                    |
+| `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                 |
+| `tests/`                | Command-level test suite (`python3 -m unittest discover -s tests`)                        |
+
+[![License: LGPL-3.0-or-later](https://img.shields.io/badge/license-LGPLv3%2B-blue.svg)](LICENSE)
+
+## Notice for enterprise-R members and bots
+
+This repository is public. Anyone working here follows the stricter public-repository rule at
+`r/docs/system/git.md`.

@@ -40,7 +40,7 @@ def overview():
         "wl <command> --help lists its options. Rewriting, landing and deleting need",
         "--apply: without it they print what they would do, marked (dry-run). push and",
         "up act at once when they only fast-forward, and close when the workline has",
-        "landed.",
+        "landed. The README lists the modes for running wl across many repositories.",
     ]
     return "\n".join(lines)
 
