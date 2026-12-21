@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - id: test-check
+        if: github.event_name == 'workflow_dispatch'
+        uses: enterprise-r/.github/.github/actions/test-check@main
+        with:
+          status: in_progress
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Test from checkout
+        run: python3 -m unittest discover -s tests -v
+      - name: Test pip install
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --no-deps .
+          "$RUNNER_TEMP/venv/bin/wl" --help >/dev/null
+          WL="$RUNNER_TEMP/venv/bin/wl" python3 -m unittest discover -s tests -v
+      - if: always() && github.event_name == 'workflow_dispatch'
+        uses: enterprise-r/.github/.github/actions/test-check@main
+        with:
+          status: completed
+          check-run-id: ${{ steps.test-check.outputs.check-run-id }}
+          conclusion: ${{ job.status }}

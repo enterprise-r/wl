@@ -1,0 +1,232 @@
+"""Shared command-level test fixture for wl: temp git repo, bare origin, SSH signing key, and
+stub gh scripts.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin")
+
+# gh pr list: an open draft; gh pr ready says so on stderr, and gh pr view hints at waiting,
+# as gh does.
+GH = (
+    "#!/bin/sh\n"
+    "echo '5 https://github.com/o/r/pull/5 true'\n"
+    '[ "$2" != ready ] || echo \'✓ Pull request o/r#5 is marked as "ready for review"\' >&2\n'
+    '[ "$2" != view ] || printf \''
+    "hint: if you need to wait for this pull request to be reviewed, merged, or closed before "
+    "continuing, use this instead of polling:\\n"
+    "    gh event listen --resource https://github.com/o/r/pull/5\\n"
+    "  - See `gh event listen --help` for other event types.\\n' >&2\n"
+)
+
+# gh pr list --head runs jq over the stub's pull requests of that head.
+STATUS_GH = """#!/bin/sh
+while [ $# -gt 0 ]; do case $1 in -q) q=$2 ;; --head) h=$2 ;; esac; shift; done
+exec jq -r --arg h "$h" "map(select(.headRefName == \\$h)) | $q" "$(dirname "$0")/prs"
+"""
+
+# gh pr list records calls and returns prs; pr create returns a URL.
+PR_OPEN_GH = """#!/bin/sh
+echo "$*" >>"$(dirname "$0")/calls"
+case "$1 $2" in
+"pr list") cat "$(dirname "$0")/prs" 2>/dev/null ;;
+"pr create") echo https://github.com/o/r/pull/6 ;;
+esac
+exit 0
+"""
+
+# gh pr list runs jq over the stub's pull requests; gh pr checks --watch finishes them.
+LANDING_GH = """#!/bin/sh
+d=$(dirname "$0")
+echo "$*" >>"$d/calls"
+case "$1 $2" in
+  "pr checks") cp "$d/finished" "$d/prs" ;;
+  "pr list")
+    case " $* " in
+      *" merged "*) echo '[]' >"$d/merged"; set -- "$@" --file "$d/merged" ;;
+      *) set -- "$@" --file "$d/prs" ;;
+    esac
+    while [ $# -gt 0 ]; do case $1 in -q) q=$2 ;; --file) f=$2 ;; esac; shift; done
+    exec jq -r "$q" "$f" ;;
+esac
+"""
+
+
+def review(login, state, sha, at="2026-01-01T00:00:00Z"):
+    return {
+        "author": {"login": login},
+        "state": state,
+        "commit": {"oid": sha},
+        "submittedAt": at,
+    }
+
+
+def check_run(name, conclusion="SUCCESS", status="COMPLETED", started="2026-01-01T00:00:00Z"):
+    return {
+        "__typename": "CheckRun",
+        "workflowName": "Test",
+        "name": name,
+        "status": status,
+        "conclusion": conclusion,
+        "startedAt": started,
+    }
+
+
+class Workline(unittest.TestCase):
+    """A checkout on workline w, with origin a bare repository and gh the stub GH."""
+
+    gh = GH
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="wl-")
+        self.addCleanup(shutil.rmtree, self.dir)
+        key = os.path.join(self.dir, "key")
+        subprocess.run(
+            ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "t@t", "-f", key], check=True
+        )
+        # Some container/sandbox filesystems leave the generated key 0644, which git rejects.
+        os.chmod(key, 0o600)
+        with open(key + ".pub") as f, open(os.path.join(self.dir, "signers"), "w") as s:
+            s.write("t@t " + f.read())
+        os.makedirs(os.path.join(self.dir, "bin"))
+        with open(os.path.join(self.dir, "bin", "gh"), "w") as f:
+            f.write(self.gh)
+        os.chmod(os.path.join(self.dir, "bin", "gh"), 0o755)
+        config = {
+            "user.name": "t",
+            "user.email": "t@t",
+            "commit.gpgsign": "true",
+            "gpg.format": "ssh",
+            "user.signingkey": key,
+            "gpg.ssh.allowedSignersFile": os.path.join(self.dir, "signers"),
+            "core.hooksPath": os.devnull,
+            "init.defaultBranch": "main",
+        }
+        outer = (
+            "GIT_DIR",
+            "GIT_INDEX_FILE",
+            "GIT_WORK_TREE",
+            "APPLY",
+            "GH",
+            "BRANCH",
+            "LOCAL",
+            "JSON",
+            "ONTO",
+            "BIN",
+            "MERGE",
+            "REMOTE",
+            "WAIT",
+            "ALL",
+            "DRAFT",
+            "GH_PR_USER",
+            "PROJECT",
+        )
+        self.env = {
+            **{k: v for k, v in os.environ.items() if k not in outer},
+            "PATH": os.path.join(self.dir, "bin") + os.pathsep + os.environ["PATH"],
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_EDITOR": "true",
+            "GIT_CONFIG_COUNT": str(len(config)),
+            **{
+                f"GIT_CONFIG_{k}_{i}": v
+                for i, kv in enumerate(config.items())
+                for k, v in zip(("KEY", "VALUE"), kv)
+            },
+        }
+        self.origin, self.repo = (
+            os.path.join(self.dir, "origin"),
+            os.path.join(self.dir, "repo"),
+        )
+        self.git("init", "-q", "--bare", self.origin, cwd=self.dir)
+        self.git("clone", "-q", self.origin, self.repo, cwd=self.dir)
+        self.commit("f", "a\n", "Start")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "-c", "w")
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(
+            ["git", *args],
+            cwd=cwd or self.repo,
+            env=self.env,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def commit(self, name, text, message, *args):
+        with open(os.path.join(self.repo, name), "w") as f:
+            f.write(text)
+        self.git("add", name)
+        self.git("commit", "-q", *args, "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def wl(self, *args, env=None):
+        exe = os.environ.get("WL") or os.path.join(BIN, "wl")
+        p = subprocess.run(
+            [exe, *args],
+            cwd=self.repo,
+            env={**self.env, **(env or {})},
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotIn("✓", p.stderr)  # gh notices stay off stderr
+        self.assertNotIn("hint:", p.stderr)
+        self.stderr = p.stderr
+        return p.returncode, p.stdout.strip().splitlines()
+
+    def members(self, *args):
+        code, out = self.wl(*args, "--json")
+        self.assertEqual(code, 0, out)
+        for line in out:
+            self.assertEqual(len(json.loads("{" + line + "}")), 1, line)
+        return json.loads("{" + ",".join(out) + "}")
+
+    def other(self, branch="w"):
+        """A second clone on branch, to move origin/<branch>."""
+        other = os.path.join(self.dir, f"other-{branch}")
+        if not os.path.exists(other):
+            self.git("clone", "-q", "-b", branch, self.origin, other, cwd=self.dir)
+        return other
+
+
+class PullRequestFixture(Workline):
+    """A pushed workline with configurable PR checks, reviews, and closing issues."""
+
+    gh = LANDING_GH
+
+    def setUp(self):
+        super().setUp()
+        self.tip = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+
+    def prs(
+        self, *checks, name="prs", updated="2026-01-01T00:00:00Z", decision="", reviews=()
+    ):
+        pr = {
+            "number": 5,
+            "url": "https://github.com/o/r/pull/5",
+            "headRefOid": self.tip,
+            "isDraft": False,
+            "latestReviews": [],
+            "reviewDecision": decision,
+            "reviews": list(reviews),
+            "isCrossRepository": False,
+            "statusCheckRollup": list(checks),
+            "updatedAt": updated,
+            "closingIssuesReferences": [
+                {"number": 94, "repository": {"name": "r", "owner": {"login": "o"}}}
+            ],
+        }
+        with open(os.path.join(self.dir, "bin", name), "w") as f:
+            json.dump([pr], f)
+
+    def calls(self):
+        with open(os.path.join(self.dir, "bin", "calls")) as f:
+            return f.read().splitlines()

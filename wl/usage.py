@@ -1,0 +1,43 @@
+"""Help text, derived from each command's docstring and OPTS."""
+
+from .commands import COMMANDS, GROUPS
+
+# option: (value, environment form, effect)
+OPTIONS = {
+    "--field": ("<name>", "", "only branch, dirty, line, main or pr"),
+    "--prefix": ("<dir>", "", "directory to prepend to the paths"),
+    "--local": ("", "LOCAL=1", "stay off the network; implies --no-gh"),
+    "--no-gh": ("", "GH=0", "use git alone, without gh"),
+    "--json": ("", "JSON=1", "print JSON members, one per line"),
+}
+
+
+def _summary(handler):
+    return handler.__doc__.splitlines()[0].split(": ", 1)[1].rstrip(".")
+
+
+def overview():
+    lines = ["usage: wl <command> [options]"]
+    for title, commands in GROUPS.items():
+        lines += ["", f"{title}:"]
+        lines += [f"  {name:<9} {_summary(h)}" for name, h in commands.items()]
+    lines += [
+        "",
+        "wl <command> --help lists its options.",
+    ]
+    return "\n".join(lines)
+
+
+def command(name):
+    handler = COMMANDS[name]
+    args = ["[options]"] if handler.OPTS else []
+    lines = [" ".join(["usage: wl", name, *args]), "", _summary(handler)]
+    rows = []
+    for option, (value, env, effect) in OPTIONS.items():
+        if option not in handler.OPTS:
+            continue
+        rows.append((f"{option} {value}".rstrip(), effect + (f" [{env}]" if env else "")))
+    if rows:
+        width = max(len(flag) for flag, _ in rows)
+        lines += ["", *(f"  {flag:<{width}}  {effect}" for flag, effect in rows)]
+    return "\n".join(lines)
