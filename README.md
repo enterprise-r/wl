@@ -180,7 +180,8 @@ A CLI option takes precedence over its environment form. A command that takes no
 - `worklog`: commits of the current workline over `origin/main`.
 - `history`: every commit of the repository, newest first.
 - `patch`: unified diff from merge base with `origin/main` to the working tree (`--prefix`
-  prepends a directory to paths).
+  prepends a directory to paths). Only the diff goes to stdout, nothing when there is none;
+  errors go to stderr.
 - `commit-msg`: git `commit-msg` hook handler that appends the workline tag to commit subjects.
 - `completion`: print the shell completion script (`bash`).
 
@@ -206,6 +207,9 @@ mani run --all pr APPLY=1 api=12,13 web=34
   across the whole tree: checkouts on `<w>` run it and all others print nothing (`branch` and
   `up` move checkouts onto `<w>`). `pr` takes the issues to close by project name.
 - A table lists only the checkouts and columns with something to say.
+- `mani run --all patch BRANCH=<w> > <file>` writes the workline as one patch, its paths from
+  the tree root: `git apply` takes it there with the checkouts on its base, `git apply -R` with
+  them on `<w>`.
 - `ml` is a composite `mani` task that switches to `main` and runs `up` (`branch BRANCH=main`,
   then `up`; `APPLY=1` resets a diverged `main`).
 - `BIN: "1"` in the `env` of a project of generated files discards its local changes before a
@@ -215,8 +219,9 @@ mani run --all pr APPLY=1 api=12,13 web=34
 
 ## Outputs and recovery
 
-`-` means nothing to do; off `BRANCH=<w>`, nothing is printed. What each other output asks for
-next is in the [`wl` skill](skills/wl/SKILL.md#outputs), for people and agents alike.
+`-` means nothing to do; off `BRANCH=<w>`, and for an empty `patch`, nothing is printed. What
+each other output asks for next is in the [`wl` skill](skills/wl/SKILL.md#outputs), for people
+and agents alike.
 
 ## Commit grammar
 
@@ -238,7 +243,7 @@ are plain text.
 ## JSON contract (`--json`)
 
 Each command prints one compact JSON object on a single line, with `null` where text prints
-`-`. On error, plain text is printed and exit code is non-zero.
+`-`, and for a `patch` with no diff. On error, plain text is printed and exit code is non-zero.
 
 Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed grammar facts:
 

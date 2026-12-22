@@ -29,6 +29,11 @@ themes:
       prefix: true
       header: false
       prefix_colors: []
+  # The output alone, to redirect to a file.
+  raw:
+    stream:
+      prefix: false
+      header: false
 
 # Defines _field, which prints a field of the task's project as mani describes it.
 env:
@@ -306,10 +311,10 @@ tasks:
   patch:
     desc: >-
       The workline as one diff, from its merge base with origin/main to the working tree, its
-      paths from the tree root. JSON=1 also gives the base. BRANCH=<w> lists only checkouts on
-      it
+      paths from the tree root, for git apply; errors go to stderr. JSON=1 also gives the base.
+      BRANCH=<w> lists only checkouts on it
     spec: text
-    theme: text
+    theme: raw
     env:
       BRANCH: ""
     cmd: eval "$_FIELD"; _p=$(_field path); wl patch --prefix "${_p:-$(_field name)}"

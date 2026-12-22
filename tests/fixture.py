@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin")
+WL = os.environ.get("WL") or os.path.join(BIN, "wl")
 
 # gh pr list: an open draft; gh pr ready says so on stderr, and gh pr view hints at waiting,
 # as gh does.
@@ -168,9 +169,8 @@ class Workline(unittest.TestCase):
         return self.git("rev-parse", "HEAD")
 
     def wl(self, *args, env=None, timeout=None):
-        exe = os.environ.get("WL") or os.path.join(BIN, "wl")
         p = subprocess.run(
-            [exe, *args],
+            [WL, *args],
             cwd=self.repo,
             env={**self.env, **(env or {})},
             check=False,

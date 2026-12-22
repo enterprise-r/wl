@@ -1,7 +1,9 @@
 """patch: diff from origin/main to the working tree."""
 
+import sys
+
 from ... import git
-from ...output import emit, git_text
+from ...output import emit, git_raw
 
 OPTS = {"--prefix", "--json"}
 
@@ -9,13 +11,14 @@ OPTS = {"--prefix", "--json"}
 def run(opts):
     b = git.head_branch()
     if not b or b == "main":
-        return _no_patch("-", opts.json)
+        if opts.json:
+            emit({"base": None, "patch": None})
+        return 0
     if not git.has_ref("origin/main"):
-        return _no_patch("no main", opts.json)
+        return _fail(opts, "no main")
     base = git.stdout("merge-base", "origin/main", "HEAD")
     if not base:
-        print("no merge base")
-        return 1
+        return _fail(opts, "no merge base")
 
     directory = opts.prefix.rstrip("/")
     prefix = f"{directory}/" if directory not in ("", ".") else ""
@@ -25,12 +28,16 @@ def run(opts):
     if opts.json:
         p = git.run(*diff)
         if p.returncode != 0:
-            return 1
+            return _fail(opts, "diff failed")
         emit({"base": base, "patch": p.stdout or None})
         return 0
-    return git_text(*diff)
-
-
-def _no_patch(why, as_json):
-    emit({"base": None, "patch": None}) if as_json else print(why)
+    if git_raw(*diff):
+        return _fail(opts, "diff failed")
     return 0
+
+
+def _fail(opts, why):
+    """Say why on stderr, stdout being the patch, naming the checkout by --prefix: the raw
+    theme prints none."""
+    print(f"{opts.prefix}: {why}" if opts.prefix else why, file=sys.stderr)
+    return 1

@@ -2,9 +2,10 @@
 
 import json
 import os
+import subprocess
 import unittest
 
-from tests.fixture import STATUS_GH, Workline
+from tests.fixture import STATUS_GH, WL, Workline
 
 
 class Status(Workline):
@@ -271,10 +272,24 @@ class InspectJson(Workline):
         self.assertEqual(self.wl("patch", "--prefix", ".")[1][0], "diff --git a/f b/f")
         self.git("reset", "-q", "--hard", base)
         self.assertEqual(self.members("patch"), {"base": base, "patch": None})
-        self.assertEqual(self.wl("patch"), (0, ["-"]))
+        self.assertEqual(self.wl("patch"), (0, []))
         self.git("switch", "-q", "main")
         self.assertEqual(self.members("patch"), {"base": None, "patch": None})
-        self.assertEqual(self.wl("patch"), (0, ["-"]))
+        self.assertEqual(self.wl("patch"), (0, []))
+
+    def test_patch_keeps_the_bytes_git_apply_needs(self):
+        with open(os.path.join(self.repo, "f"), "wb") as f:
+            f.write(b"a\r\n\xe9\n")
+        patch = subprocess.run(
+            [WL, "patch"], cwd=self.repo, env=self.env, check=True, capture_output=True
+        ).stdout
+        subprocess.run(
+            ["git", "apply", "-R", "--check"],
+            cwd=self.repo,
+            env=self.env,
+            input=patch,
+            check=True,
+        )
 
     def test_news_and_worklog_list_commits_by_branch(self):
         base = self.git("rev-parse", "HEAD")
@@ -295,9 +310,17 @@ class InspectJson(Workline):
     def test_a_workline_with_no_merge_base_says_so(self):
         self.git("switch", "-q", "--orphan", "v")
         self.git("commit", "-q", "--allow-empty", "-m", "Other [v]")
-        for args in (["worklog"], ["ds", "--worktree"], ["patch"]):
-            for mode in ([], ["--json"]):
+        for mode in ([], ["--json"]):
+            for args in (["worklog"], ["ds", "--worktree"]):
                 self.assertEqual(self.wl(*args, *mode), (1, ["no merge base"]), args)
+            self.assertEqual(self.wl("patch", "--prefix", "sub", *mode), (1, []))
+            self.assertEqual(self.stderr, "sub: no merge base\n")
+
+    def test_patch_with_no_main_fails_on_stderr(self):
+        self.git("update-ref", "-d", "refs/remotes/origin/main")
+        for mode in ([], ["--json"]):
+            self.assertEqual(self.wl("patch", "--prefix", "sub", *mode), (1, []))
+            self.assertEqual(self.stderr, "sub: no main\n")
 
 
 if __name__ == "__main__":

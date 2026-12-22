@@ -5,17 +5,16 @@ import shlex
 import subprocess
 import unittest
 
-from tests.fixture import BIN, Workline
+from tests.fixture import WL, Workline
 from wl.commands import COMMANDS
 
 
 class Completion(Workline):
     def _complete(self, *words, cwd=None):
-        exe = os.environ.get("WL") or os.path.join(BIN, "wl")
         cword = len(words) - 1
         words_lit = " ".join(shlex.quote(w) for w in words)
         script = (
-            f'eval "$({shlex.quote(exe)} completion bash)"\n'
+            f'eval "$({shlex.quote(WL)} completion bash)"\n'
             f"COMP_WORDS=({words_lit})\n"
             f"COMP_CWORD={cword}\n"
             "_wl\n"
@@ -32,9 +31,8 @@ class Completion(Workline):
         return p.stdout.splitlines()
 
     def test_cli_validation_and_outside_git_repo(self):
-        exe = os.environ.get("WL") or os.path.join(BIN, "wl")
         p = subprocess.run(
-            [exe, "completion", "bash"],
+            [WL, "completion", "bash"],
             cwd=self.dir,
             env=self.env,
             check=False,

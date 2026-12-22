@@ -3,6 +3,7 @@
 Those that run git to print what it says return an exit code, for a command to end on."""
 
 import json
+import subprocess
 
 from . import git, parse
 
@@ -25,6 +26,11 @@ def git_text(*args):
         return 1
     print(p.stdout.rstrip("\n") or "-")
     return 0
+
+
+def git_raw(*args):
+    """Have git print to stdout itself, byte for byte."""
+    return subprocess.run(["git", "--no-pager", *args], check=False).returncode
 
 
 def git_json(key, parser, *args):
