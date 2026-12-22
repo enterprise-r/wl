@@ -242,6 +242,13 @@ class Individual(Workline):
             self.ready("--no-gh"), (1, ["ready --individual needs gh, drop GH=0"])
         )
 
+    def test_its_environment_form_yields_to_a_local_ready(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.commit("f", "c\n", "fixup! Say b [w]")
+        out = self.wl("ready", "--local", "--apply", env={"INDIVIDUAL": "1"})
+        self.assertEqual(out[1][-1], "w ready")
+        self.assertEqual(self.git("log", "--format=%s", "origin/main..HEAD"), "Say b [w]")
+
     def test_the_dry_run_lists_the_commits_not_checked(self):
         first = self.commit("f", "b\n", "Say b [w]")
         self.commit("g", "g\n", "Add g [w]")

@@ -130,7 +130,7 @@ A CLI option takes precedence over its environment form. A command that takes no
 | `BIN=1`          |                       | Discard uncommitted and untracked files first: `rebase` and `sign` only with `APPLY=1`; `branch`, `treeat`, `close`, and `up` when it switches, always.    |
 | `MERGE=0`        | `--no-merge`          | `close`: abandon and discard the workline with its commits.                                                                                                |
 | `REMOTE=1`       |                       | `branch`: switch only where `<w>` already exists locally or on `origin`.                                                                                   |
-| `INDIVIDUAL=1`   | `--individual`        | `ready`: push and check one commit at a time.                                                                                                              |
+| `INDIVIDUAL=1`   | `--individual`        | `ready`: push and check one commit at a time; the environment form yields to `LOCAL=1` and `GH=0`.                                                         |
 | `WAIT=1`         | `--wait`              | `checks`: wait until running or pending checks finish.                                                                                                     |
 | `ALL=1`          | `--replace-closes`    | `pr`: replace existing `Closes` lines instead of keeping them.                                                                                             |
 | `DRAFT=1`        | `--draft`             | `pr`: return an open PR to draft.                                                                                                                          |

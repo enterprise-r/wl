@@ -218,7 +218,7 @@ def _apply_env(cmd, allowed, given, opts):
         _set_value(opts, "--onto", env["ONTO"])
     if cmd == "close" and env.get("MERGE") == "0":
         opts.no_merge = True
-    if cmd == "ready" and env.get("INDIVIDUAL") == "1":
+    if cmd == "ready" and env.get("INDIVIDUAL") == "1" and opts.gh and not opts.local:
         opts.individual = True
     if cmd == "checks":
         # APPLY=1 waits too, unless WAIT says otherwise.
