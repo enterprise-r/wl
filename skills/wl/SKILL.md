@@ -55,7 +55,7 @@ uncommitted changes included), all over `origin/main`.
 
 ## Commit subjects
 
-A subject ends with the workline's tag, then any issues of its repository: `Say b [<w> #12]`.
+A subject ends with the workline's tag, any issues of its repository inside: `Say b [<w> #12]`.
 `wl ready` adds a missing tag, as does `wl commit-msg` where it is the git hook. `[fix]` and
 `[bonus]` mark a commit that stands alone, and are kept. A `Mechanical` trailer marks a commit
 that makes no substantive change.
@@ -88,7 +88,7 @@ A command that fails exits non-zero, with git's error where git refused.
 ## Modes
 
 - `--no-gh` works on `git` alone; `--local` also skips fetch and push.
-- `--json` prints one `"key": value` line per member, `null` for `-`.
+- `--json` prints one JSON object on a single line, `null` for `-`.
 - Options have environment forms, to run a step over many repositories: `APPLY=1`, `GH=0`,
   `LOCAL=1`, `JSON=1`. A command that takes no `--local` or `--json` refuses `LOCAL=1` or
   `JSON=1` too. `BRANCH=<w>` acts only where `<w>` is checked out.

@@ -17,7 +17,7 @@ OPTIONS = {
     "--worktree": ("", "", "diff from the merge base to the working tree"),
     "--local": ("", "LOCAL=1", "stay off the network; implies --no-gh"),
     "--no-gh": ("", "GH=0", "use git alone, without gh"),
-    "--json": ("", "JSON=1", "print JSON members, one per line"),
+    "--json": ("", "JSON=1", "print one JSON object"),
 }
 
 

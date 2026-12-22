@@ -1,7 +1,7 @@
 """patch: diff from origin/main to the working tree."""
 
 from ... import git
-from ...output import git_member, git_text, member, na
+from ...output import emit, git_text
 
 OPTS = {"--prefix", "--json"}
 
@@ -14,6 +14,7 @@ def run(opts):
         return _no_patch("no main", opts.json)
     base = git.stdout("merge-base", "origin/main", "HEAD")
     if not base:
+        print("no merge base")
         return 1
 
     directory = opts.prefix.rstrip("/")
@@ -22,13 +23,14 @@ def run(opts):
     prefixes = (f"--src-prefix=a/{prefix}", f"--dst-prefix=b/{prefix}")
     diff = ("-c", "core.quotepath=off", "diff", *plain, *prefixes, base)
     if opts.json:
-        member("base", base)
-        return git_member("patch", lambda patch: patch or None, *diff)
+        p = git.run(*diff)
+        if p.returncode != 0:
+            return 1
+        emit({"base": base, "patch": p.stdout or None})
+        return 0
     return git_text(*diff)
 
 
 def _no_patch(why, as_json):
-    na("base", why, as_json)
-    if as_json:
-        member("patch", None)
+    emit({"base": None, "patch": None}) if as_json else print(why)
     return 0

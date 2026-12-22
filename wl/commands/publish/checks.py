@@ -3,7 +3,7 @@
 import time
 
 from ... import gh, git
-from ...output import member
+from ...output import emit
 
 OPTS = {"--wait", "--json"}
 PENDING = ("waiting", "running")
@@ -52,11 +52,14 @@ def run(opts):
         since = "unchanged" if same else "changed"
 
     if opts.json:
-        member("branch", b)
-        for key in ("number", "url", "draft", "checks", "review"):
-            member(key, pr[key])
-        member("since", since)
-        member("closes", pr["closes"])
+        emit(
+            {
+                "branch": b,
+                **{k: pr[k] for k in ("number", "url", "draft", "checks", "review")},
+                "since": since,
+                "closes": pr["closes"],
+            }
+        )
     else:
         print(f"#{pr['number']} {pr['url']} {', '.join(_words(pr, since))}")
     return 1 if _state(pr) == "failed" else 0
@@ -85,9 +88,14 @@ def _wait_head(b, pr):
 
 def _print_none(b, as_json):
     if as_json:
-        member("branch", b)
-        for key in ("number", "url", "draft", "checks", "review", "since", "closes"):
-            member(key, None)
+        emit(
+            {
+                "branch": b,
+                **dict.fromkeys(
+                    ("number", "url", "draft", "checks", "review", "since", "closes")
+                ),
+            }
+        )
     elif b == "main":
         print("-")
     else:

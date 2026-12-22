@@ -404,8 +404,9 @@ class Checks(PullRequestFixture):
             ),
         )
         code, out = self.wl("checks", "--json")
+        self.assertEqual(len(out), 1, out)
         self.assertEqual(
-            (code, json.loads("{" + ",".join(out) + "}")),
+            (code, json.loads(out[0])),
             (
                 1,
                 {
@@ -425,9 +426,8 @@ class Checks(PullRequestFixture):
     def test_a_checkout_on_main_asks_gh_nothing(self):
         self.git("switch", "-q", "main")
         self.assertEqual(self.wl("checks"), (0, ["-"]))
-        self.assertEqual(
-            self.wl("checks", "--json")[1][:2], ['"branch": "main"', '"number": null']
-        )
+        got = self.members("checks")
+        self.assertEqual((got["branch"], got["number"]), ("main", None))
         self.assertFalse(os.path.exists(os.path.join(self.dir, "bin", "calls")))
 
     def test_a_failing_checks_prints_no_partial_json(self):

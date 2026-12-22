@@ -1,7 +1,7 @@
 """branches: list live branches with their latest pull request."""
 
 from ... import gh, git
-from ...output import member
+from ...output import emit
 from .prune import prunable_here, prunable_on_origin, tips_by_branch
 
 OPTS = {"--no-gh", "--json"}
@@ -30,7 +30,7 @@ def run(opts):
         items.append(item)
 
     if opts.json:
-        member("branches", items)
+        emit({"branches": items})
     else:
         print("\n".join(map(_line, items)) or "-")
     return 0

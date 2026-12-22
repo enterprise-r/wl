@@ -125,7 +125,7 @@ A CLI option takes precedence over its environment form. A command that takes no
 | `GH=0`           | `--no-gh`             | Run on `git` alone, with no `gh` calls. `pr` and `checks` refuse.                                                                                          |
 | `LOCAL=1`        | `--local`             | Touch nothing on the network: skip fetch and push, and imply `--no-gh`.                                                                                    |
 | `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print `-`, nothing with `--json`. `branch` and `up` move to `<w>`, and `news` reads `main` anyway.          |
-| `JSON=1`         | `--json`              | Print one JSON member per line (`"key": value`), `null` where text prints `-`.                                                                             |
+| `JSON=1`         | `--json`              | Print one JSON object on a single line, `null` where text prints `-`.                                                                                      |
 | `ONTO=branch`    | `--onto main\|branch` | `rebase`: stop after `origin/<w>` instead of rebasing onto `origin/main`.                                                                                  |
 | `BIN=1`          |                       | Discard uncommitted and untracked files first: `rebase` and `sign` only with `APPLY=1`; `branch`, `treeat`, `close`, and `up` when it switches, always.    |
 | `MERGE=0`        | `--no-merge`          | `close`: abandon and discard the workline with its commits.                                                                                                |
@@ -236,9 +236,8 @@ are plain text.
 
 ## JSON contract (`--json`)
 
-Each command prints one JSON member per line (`"key": value`), so a caller can combine lines
-from one or many repositories into a JSON object. On error, plain text is printed and exit code
-is non-zero.
+Each command prints one compact JSON object on a single line, with `null` where text prints
+`-`. On error, plain text is printed and exit code is non-zero.
 
 Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed grammar facts:
 
@@ -429,7 +428,7 @@ Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed gram
 | `wl/git.py`, `wl/gh.py` | `git` and `gh` wrappers, leases and pull request state                                               |
 | `wl/workline.py`        | The checked-out workline and what its commits still need                                             |
 | `wl/parse.py`           | Parsers of `git`'s machine-readable output                                                           |
-| `wl/output.py`          | Text and JSON-member output formatting                                                               |
+| `wl/output.py`          | Text and JSON output formatting                                                                      |
 | `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                            |
 | `tests/`                | Command-level test suite (`python3 -m unittest discover -s tests`)                                   |
 

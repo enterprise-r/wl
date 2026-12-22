@@ -1,7 +1,7 @@
 """files: files changed over origin/main and not yet pushed."""
 
 from ... import git, parse
-from ...output import member
+from ...output import emit
 
 OPTS = {"--json"}
 
@@ -20,7 +20,7 @@ def run(opts):
         for path in sorted({*over_main, *to_push})
     ]
     if opts.json:
-        member("files", files)
+        emit({"files": files})
     elif not files:
         print("-")
     else:

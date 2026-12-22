@@ -149,8 +149,9 @@ echo '[{"headRefName": "v", "headRefOid": "0", "number": 7, "state": "OPEN", "is
             self.git("push", "-q", "origin", ref)
         code, out = self.wl("branches", "--json")
         self.assertEqual(code, 0, out)
+        self.assertEqual(len(out), 1, out)
         self.assertEqual(
-            json.loads("{" + out[0] + "}")["branches"],
+            json.loads(out[0])["branches"],
             [
                 {"name": "landed", "local": False, "origin": True, "pr": None},
                 {

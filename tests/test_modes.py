@@ -111,7 +111,7 @@ exit 1
         self.commit("f", "b\n", "Say b [w]")
         self.push()
         self.assertEqual(self.wl("status", "--field", "pr"), (0, ["-"]))
-        self.assertEqual(self.wl("status", "--field", "pr", "--json"), (0, ['"pr": null']))
+        self.assertEqual(self.wl("status", "--field", "pr", "--json"), (0, ['{"pr": null}']))
         self.assertEqual(self.wl("branches"), (0, ["w"]))
         self.assertEqual(self.wl("close", "--no-merge")[1][-1], "w closed (dry-run)")
 
@@ -185,7 +185,7 @@ class EnvModes(Workline):
         self.git("push", "-q", "-u", "origin", "w")
         self.assertEqual(
             self.wl("status", "--field", "branch", env={"JSON": "1"}),
-            (0, ['"branch": "w"']),
+            (0, ['{"branch": "w"}']),
         )
         self.assertEqual(
             self.wl("close", env={"MERGE": "0", "GH": "0"})[1][-1],

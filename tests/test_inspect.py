@@ -44,7 +44,7 @@ class Status(Workline):
 
 
 class InspectJson(Workline):
-    """--json prints one JSON member per line, null where the text prints -."""
+    """--json prints one JSON object, null where the text prints -."""
 
     gh = STATUS_GH
     prs = Status.prs
@@ -287,6 +287,17 @@ class InspectJson(Workline):
         self.assertEqual(
             self.members("worklog"), {"branch": "main", "base": None, "commits": []}
         )
+        self.git("switch", "-q", "--detach", "w")
+        got = self.members("worklog")
+        self.assertEqual((got["branch"], got["base"]), (None, None))
+        self.assertEqual([c["subject"] for c in got["commits"]], ["Say b"])
+
+    def test_a_workline_with_no_merge_base_says_so(self):
+        self.git("switch", "-q", "--orphan", "v")
+        self.git("commit", "-q", "--allow-empty", "-m", "Other [v]")
+        for args in (["worklog"], ["ds", "--worktree"], ["patch"]):
+            for mode in ([], ["--json"]):
+                self.assertEqual(self.wl(*args, *mode), (1, ["no merge base"]), args)
 
 
 if __name__ == "__main__":

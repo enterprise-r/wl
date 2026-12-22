@@ -1,7 +1,7 @@
 """worklog: commits over origin/main."""
 
 from ... import git, parse
-from ...output import git_member, git_text, member
+from ...output import emit, git_read, git_text
 
 OPTS = {"--json"}
 RANGE = "origin/main..HEAD"
@@ -9,28 +9,21 @@ RANGE = "origin/main..HEAD"
 
 def run(opts):
     b = git.head_branch()
-    if not b or b == "main":
-        if opts.json:
-            member("branch", b)
-            member("base", None)
-            member("commits", [])
-        else:
-            print("-")
+    if b == "main":
+        emit({"branch": b, "base": None, "commits": []}) if opts.json else print("-")
         return 0
     if not git.has_ref("origin/main"):
-        if opts.json:
-            member("branch", b)
-            member("base", None)
-            member("commits", [])
-        else:
-            print("no main")
+        emit({"branch": b, "base": None, "commits": []}) if opts.json else print("no main")
         return 0
     base = git.stdout("merge-base", "origin/main", "HEAD")
     if not base:
+        print("no merge base")
         return 1
     if opts.json:
-        member("branch", b)
-        member("base", base)
         log = ("log", "-z", "--reverse", "--no-renames", "--name-only", parse.LOG_FORMAT)
-        return git_member("commits", parse.full_commits, *log, RANGE)
+        commits = git_read(parse.full_commits, *log, RANGE)
+        if commits is None:
+            return 1
+        emit({"branch": b, "base": base if b else None, "commits": commits})
+        return 0
     return git_text("log", "--reverse", "--format=%h %s", RANGE)

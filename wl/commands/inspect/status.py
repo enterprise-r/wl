@@ -1,83 +1,72 @@
 """status: branch, uncommitted, ahead/behind and pull request."""
 
-import io
-from contextlib import redirect_stdout
-
 from ... import gh, git
-from ...output import member, na, plus_minus
+from ...output import emit, format_plus_minus, plus_minus
 
 OPTS = {"--local", "--field", "--no-gh", "--json"}
 
 
 def run(opts):
-    if opts.field:
-        return FIELDS[opts.field](opts)
-    if opts.json:
-        return max(fn(opts) for fn in FIELDS.values())
-    codes = []
-    for name, fn in FIELDS.items():
-        text = io.StringIO()
-        with redirect_stdout(text):
-            codes.append(fn(opts))
-        print(f"{name} {text.getvalue().strip() or '-'}")
-    return max(codes)
+    names = [opts.field] if opts.field else list(FIELDS)
+    out, code = {}, 0
+    for name in names:
+        rc, val, text = FIELDS[name](opts)
+        if rc != 0:
+            code = max(code, rc)
+            print(text if (opts.json or opts.field) else f"{name} {text}")
+        elif opts.json:
+            out[name] = val
+        elif opts.field:
+            if text:
+                print(text)
+        else:
+            print(f"{name} {text or '-'}")
+    if opts.json and out:
+        emit(out)
+    return code
 
 
-def _branch(opts):
+def _branch(_opts):
     b = git.head_branch()
-    if opts.json:
-        member("branch", b)
-    else:
-        print(b or "detached")
-    return 0
+    return 0, b, b or "detached"
 
 
-def _dirty(opts):
+def _dirty(_opts):
     status = git.stdout("status", "--porcelain", "--untracked-files=all", strip=False) or ""
     count = len(status.splitlines())
-    if opts.json:
-        member("dirty", count)
-    elif count:
-        print(count)
-    return 0
+    return 0, count, str(count) if count else ""
 
 
 def _line(opts):
     if not opts.local and not git.fetch():
-        print("fetch failed")
-        return 1
-    if not plus_minus("line", "HEAD...@{u}", opts.json):
-        na("line", "!PUSH", opts.json)
-    return 0
+        return 1, None, "fetch failed"
+    counts = plus_minus("HEAD...@{u}")
+    if counts is None:
+        return 0, None, "!PUSH"
+    return 0, counts, format_plus_minus(counts)
 
 
-def _main(opts):
-    if git.has_ref("origin/main"):
-        plus_minus("main", "HEAD...origin/main", opts.json)
-    else:
-        na("main", "no main", opts.json)
-    return 0
+def _main(_opts):
+    if not git.has_ref("origin/main"):
+        return 0, None, "no main"
+    counts = plus_minus("HEAD...origin/main")
+    if counts is None:
+        return 0, None, "no main"
+    return 0, counts, format_plus_minus(counts)
 
 
 def _pr(opts):
     b = git.head_branch() if opts.gh else None
     if not b or b == "main":
-        na("pr", "-", opts.json)
-        return 0
+        return 0, None, "-"
     prs = gh.prs("open", "number", "--head", b)
     if prs is None:
-        print("gh failed")
-        return 1
+        return 1, None, "gh failed"
     if not prs:
-        na("pr", "-", opts.json)
-        return 0
+        return 0, None, "-"
     url = (git.stdout("remote", "get-url", "origin") or "").removesuffix(".git")
     ref = f"{url.rsplit('/', 1)[-1]}#{prs[0]['number']}"
-    if opts.json:
-        member("pr", ref)
-    else:
-        print(ref)
-    return 0
+    return 0, ref, ref
 
 
 FIELDS = {

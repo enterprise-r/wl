@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 
 from ... import git
-from ...output import log_lines, log_member, member
+from ...output import emit, log_commits, log_lines
 
 OPTS = {"--apply", "--json"}
 WORKLINE = "[<w>]"
@@ -30,15 +30,21 @@ class Report:
             print(note or "-")
             return code
 
-        member("branch", git.head_branch())
-        member("outcome", outcome)
-        member("note", note or None)
-        if not self.came:
-            member("commits", [])
-        elif log_member("commits", self.came) != 0:
+        commits = [] if not self.came else log_commits(self.came)
+        if commits is None:
             return 1
-        if outcome == "reset" and log_member("dropped", self.local) != 0:
-            return 1
+        data = {
+            "branch": git.head_branch(),
+            "outcome": outcome,
+            "note": note or None,
+            "commits": commits,
+        }
+        if outcome == "reset":
+            dropped = log_commits(self.local)
+            if dropped is None:
+                return 1
+            data["dropped"] = dropped
+        emit(data)
         return code
 
 

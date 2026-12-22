@@ -1,7 +1,7 @@
 """news: commits on main since local midnight."""
 
 from ... import git
-from ...output import git_text, log_member, member
+from ...output import emit, git_text, log_commits
 
 OPTS = {"--json"}
 ANY_BRANCH = True  # it reads main, whatever is checked out
@@ -12,6 +12,9 @@ def run(opts):
         print("no main")
         return 0
     if opts.json:
-        member("branch", "main")
-        return log_member("commits", "--since=midnight", "main")
+        commits = log_commits("--since=midnight", "main")
+        if commits is None:
+            return 1
+        emit({"branch": "main", "commits": commits})
+        return 0
     return git_text("log", "--reverse", "--format=%h %s", "--since=midnight", "main")

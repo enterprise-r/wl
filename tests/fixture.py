@@ -186,9 +186,10 @@ class Workline(unittest.TestCase):
     def members(self, *args):
         code, out = self.wl(*args, "--json")
         self.assertEqual(code, 0, out)
-        for line in out:
-            self.assertEqual(len(json.loads("{" + line + "}")), 1, line)
-        return json.loads("{" + ",".join(out) + "}")
+        self.assertEqual(len(out), 1, out)
+        obj = json.loads(out[0])
+        self.assertIsInstance(obj, dict)
+        return obj
 
     def other(self, branch="w"):
         """A second clone on branch, to move origin/<branch>."""
