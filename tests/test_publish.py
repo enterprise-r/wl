@@ -365,6 +365,34 @@ class PrOpen(Workline):
         self.assertNotIn("--title", edit.split())
 
 
+class SilentGh(Workline):
+    """A gh that fails without a word still leaves a reason."""
+
+    gh = """#!/bin/sh
+case "$1 $2" in
+"pr list") cat "$(dirname "$0")/prs" ;;
+"pr create" | "pr ready") exit 1 ;;
+esac
+"""
+
+    def setUp(self):
+        super().setUp()
+        self.commit("g", "g\n", "Add g [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+
+    def prs(self, *prs):
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            json.dump(prs, f)
+
+    def test_pr_says_gh_failed(self):
+        self.prs()
+        self.assertEqual(self.wl("pr", "--apply"), (1, ["gh failed"]))
+
+    def test_ready_says_it_is_still_a_draft(self):
+        self.prs({"number": 5, "url": "u", "isDraft": True, "isCrossRepository": False})
+        self.assertEqual(self.wl("ready", "--apply"), (1, ["#5 u", "#5 still a draft"]))
+
+
 class Checks(PullRequestFixture):
     """checks reports PR review, staleness, closing issues, and check state in one gh call."""
 

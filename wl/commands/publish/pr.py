@@ -83,8 +83,7 @@ def _propose(b, n, undo, body, opts):
         how = (*as_draft, "--base", "main", "--head", b, "--title", b, "--body", body)
         p = gh.run("pr", "create", *how, env=env)
     if p.returncode != 0:
-        if error := p.stderr.partition("\n")[0]:
-            print(error)
+        print(p.stderr.strip().partition("\n")[0] or "gh failed")
         return False
     if undo and gh.hushed("pr", "ready", n, "--undo", env=env).returncode != 0:
         print(f"#{n} not a draft")

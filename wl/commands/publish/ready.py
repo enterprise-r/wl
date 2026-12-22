@@ -226,4 +226,7 @@ def _mark_ready(n, draft):
     if not edited or edited.returncode != 0:
         print("gh failed")
         return False
-    return not draft or gh.hushed("pr", "ready", n).returncode == 0
+    if draft and gh.hushed("pr", "ready", n).returncode != 0:
+        print(f"#{n} still a draft")
+        return False
+    return True
