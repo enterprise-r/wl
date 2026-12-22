@@ -62,8 +62,9 @@ that makes no substantive change.
 
 ## Outputs
 
-`-` means nothing to do: on `main`, on another branch than the one asked for, or already done.
-A command that fails exits non-zero, with git's error where git refused.
+`-` means nothing to do: on `main`, or already done. On another branch than the one asked for,
+nothing is printed. A command that fails exits non-zero and says why, with git's error where
+git refused.
 
 | Output                                                                    | Next                                                                                           |
 | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -83,6 +84,7 @@ A command that fails exits non-zero, with git's error where git refused.
 | `#N checks running: ...` / `#N no checks yet`                             | `wl checks --wait`                                                                             |
 | `#N no checks, its workflows have not run`                                | find out why CI has not run on the tip                                                         |
 | `#N checks failed: ...`                                                   | fix the failing checks                                                                         |
+| `#N still a draft`                                                        | `gh` could not take it out of draft: run `wl ready --apply` again                              |
 | `changed since review`                                                    | code changed since the last review; review again                                               |
 
 ## Modes

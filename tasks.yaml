@@ -4,22 +4,18 @@
 # Task text is the desc. mani list tasks prints it. A task acts when run, unless its action
 # is hard to undo or has consequences for others: then its desc names APPLY=1, and without it
 # the task prints what it would do, marked (dry-run). - means nothing to do here. BRANCH=<w>
-# runs a task only on checkouts on it; branch and up move to it, and news reads main anyway.
+# runs a task only on checkouts on it, the others printing nothing; branch and up move to it, and
+# news reads main anyway.
 
 specs:
+  # Lists only the checkouts and columns with something to say.
   view:
     output: table
     parallel: true
     forks: 32
     ignore_non_existing: true
     ignore_errors: true
-  # Hides an empty command column.
-  run:
-    output: table
-    parallel: true
-    forks: 32
-    ignore_non_existing: true
-    ignore_errors: true
+    omit_empty_rows: true
     omit_empty_columns: true
   # Plain lines, never wrapped.
   text:
@@ -105,9 +101,9 @@ tasks:
       Fetch and fast-forward the current branch to its upstream. APPLY=1 resets a diverged
       branch to it. A branch whose upstream is gone returns to main once landed; unmerged work
       stays. BRANCH=<w> joins <w> from a clean main where origin/<w> exists, and moves only
-      checkouts on it; elsewhere it prints -. up saves what it saw on origin as the lease of
+      checkouts on it; elsewhere it prints nothing. up saves what it saw on origin as the lease of
       push. BIN=1 projects are reset first
-    spec: run
+    spec: view
     env:
       BRANCH: ""
     cmd: wl up
@@ -116,7 +112,7 @@ tasks:
     desc: >-
       Return to main and fast-forward it: branch BRANCH=main, then up. APPLY=1 resets a diverged
       main
-    spec: run
+    spec: view
     env:
       BRANCH: main
     commands:
@@ -225,7 +221,7 @@ tasks:
       MERGE=0 discards it with its commits, which APPLY=1 deletes. GH=0 judges landed by git
       alone and lands with no pull request, refusing a workline ready would still fold, tag or
       sign. BIN=1 projects are reset first
-    spec: run
+    spec: view
     env:
       BRANCH: ""
       MERGE: "1"
@@ -274,10 +270,7 @@ tasks:
     desc: >-
       Detach each checkout at its commit in TIPS, a manifest from mani run tips. Defaults to all
       checkouts and takes any mani selector. BIN=1 projects are reset first
-    spec:
-      output: table
-      ignore_non_existing: true
-      ignore_errors: true
+    spec: view
     target:
       all: true
     env:

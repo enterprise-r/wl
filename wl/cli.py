@@ -117,8 +117,6 @@ def _dispatch(cmd, args):
 
     anywhere = not opts.branch or hasattr(handler, "ANY_BRANCH")
     if not anywhere and git.head_branch() != opts.branch:
-        if not opts.json:
-            print("-")
         return 0
     return handler.run(opts)
 

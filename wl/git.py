@@ -35,6 +35,12 @@ def fetch(*args):
     return do("fetch", "--prune", "--quiet", "--no-auto-maintenance", *args)
 
 
+def on_origin(branch):
+    """Ask origin whether it has branch, or None when it cannot be reached."""
+    p = run("ls-remote", "--exit-code", "origin", f"refs/heads/{branch}")
+    return {0: True, 2: False}.get(p.returncode)
+
+
 # Refs and history
 
 

@@ -56,7 +56,7 @@ def run(opts):
     joins = bool(opts.branch) and b != opts.branch
     if joins:
         if b != "main" or not git.has_ref(f"refs/remotes/origin/{opts.branch}"):
-            return report.end(0, "none")
+            return 0
         b = opts.branch
         rc = _join(b, opts, report)
         if rc is not None:

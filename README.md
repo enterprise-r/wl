@@ -124,7 +124,7 @@ A CLI option takes precedence over its environment form. A command that takes no
 | `APPLY=1`        | `--apply`             | Rewrite, land or delete; without it, print the same marked `(dry-run)`. `push` and `up` always fast-forward, and `close` always deletes a landed workline. |
 | `GH=0`           | `--no-gh`             | Run on `git` alone, with no `gh` calls. `pr` and `checks` refuse.                                                                                          |
 | `LOCAL=1`        | `--local`             | Touch nothing on the network: skip fetch and push, and imply `--no-gh`.                                                                                    |
-| `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print `-`, nothing with `--json`. `branch` and `up` move to `<w>`, and `news` reads `main` anyway.          |
+| `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print nothing. `branch` and `up` move to `<w>`, and `news` reads `main` anyway.                             |
 | `JSON=1`         | `--json`              | Print one JSON object on a single line, `null` where text prints `-`.                                                                                      |
 | `ONTO=branch`    | `--onto main\|branch` | `rebase`: stop after `origin/<w>` instead of rebasing onto `origin/main`.                                                                                  |
 | `BIN=1`          |                       | Discard uncommitted and untracked files first: `rebase` and `sign` only with `APPLY=1`; `branch`, `treeat`, `close`, and `up` when it switches, always.    |
@@ -203,8 +203,9 @@ mani run --all pr APPLY=1 api=12,13 web=34
 
 - `mani` runs the same command in every selected repository and passes task arguments
   (`APPLY=1`, `BRANCH=login`, …) as environment variables. `BRANCH=<w>` lets you run a step
-  across the whole tree: checkouts on `<w>` run it and all others print `-` (`branch` and `up`
-  move checkouts onto `<w>`). `pr` takes the issues to close by project name.
+  across the whole tree: checkouts on `<w>` run it and all others print nothing (`branch` and
+  `up` move checkouts onto `<w>`). `pr` takes the issues to close by project name.
+- A table lists only the checkouts and columns with something to say.
 - `ml` is a composite `mani` task that switches to `main` and runs `up` (`branch BRANCH=main`,
   then `up`; `APPLY=1` resets a diverged `main`).
 - `BIN: "1"` in the `env` of a project of generated files discards its local changes before a
@@ -214,8 +215,8 @@ mani run --all pr APPLY=1 api=12,13 web=34
 
 ## Outputs and recovery
 
-`-` means nothing to do. What each other output asks for next is in the
-[`wl` skill](skills/wl/SKILL.md#outputs), for people and agents alike.
+`-` means nothing to do; off `BRANCH=<w>`, nothing is printed. What each other output asks for
+next is in the [`wl` skill](skills/wl/SKILL.md#outputs), for people and agents alike.
 
 ## Commit grammar
 

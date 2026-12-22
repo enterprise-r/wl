@@ -144,13 +144,13 @@ class EnvModes(Workline):
     def test_branch_filters_workline_commands_and_silences_json(self):
         self.commit("f", "b\n", "Say b [w]")
         self.assertEqual(
-            self.wl("status", "--field", "branch", env={"BRANCH": "other"}), (0, ["-"])
+            self.wl("status", "--field", "branch", env={"BRANCH": "other"}), (0, [])
         )
         self.assertEqual(
             self.wl("status", "--field", "branch", env={"BRANCH": "other", "JSON": "1"}),
             (0, []),
         )
-        self.assertEqual(self.wl("worklog", env={"BRANCH": "other"}), (0, ["-"]))
+        self.assertEqual(self.wl("worklog", env={"BRANCH": "other"}), (0, []))
         self.assertEqual(self.wl("worklog", env={"BRANCH": "other", "JSON": "1"}), (0, []))
         self.assertEqual(
             self.wl("status", "--field", "branch", env={"BRANCH": "w"}), (0, ["w"])
@@ -161,18 +161,30 @@ class EnvModes(Workline):
             f.write("untracked\n")
         for name in COMMANDS.keys() - {"branch", "up", "news"}:
             with self.subTest(name):
-                self.assertEqual(
-                    self.wl(name, env={"BRANCH": "other", "APPLY": "1"}), (0, ["-"])
-                )
+                self.assertEqual(self.wl(name, env={"BRANCH": "other", "APPLY": "1"}), (0, []))
         self.assertEqual(self.git("status", "--porcelain"), "?? new")
 
     def test_branch_and_remote_env_on_branch_command(self):
         self.assertEqual(
             self.wl("branch", env={"BRANCH": "missing", "REMOTE": "1"}),
-            (0, ["-"]),
+            (0, []),
         )
         self.assertEqual(self.wl("branch", env={"BRANCH": "v"}), (0, ["v"]))
         self.assertEqual(self.git("branch", "--show-current"), "v")
+
+    def test_branch_remote_says_when_origin_cannot_be_reached(self):
+        self.git("remote", "set-url", "origin", os.path.join(self.dir, "gone"))
+        self.assertEqual(
+            self.wl("branch", env={"BRANCH": "v", "REMOTE": "1"}), (1, ["fetch failed"])
+        )
+        self.assertIn("fatal:", self.stderr)
+
+    def test_up_prints_nothing_where_it_does_not_join(self):
+        self.assertEqual(self.wl("up", env={"BRANCH": "other"}), (0, []))
+        self.assertEqual(self.wl("up", env={"BRANCH": "other", "JSON": "1"}), (0, []))
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.wl("up", env={"BRANCH": "other"}), (0, []))
+        self.assertEqual(self.wl("up"), (0, ["-"]))
 
     def test_workline_argument_is_the_option_of_branch(self):
         self.assertEqual(self.wl("branch"), (1, ["branch needs a workline"]))
