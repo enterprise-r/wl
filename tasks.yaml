@@ -185,7 +185,7 @@ tasks:
     spec: view
     env:
       BRANCH: ""
-      WAIT: "0"
+      WAIT: "" # "0" would override APPLY=1
     cmd: wl checks
 
   rebase:
