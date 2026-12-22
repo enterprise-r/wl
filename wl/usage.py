@@ -49,7 +49,11 @@ def overview():
 
 def command(name):
     handler = COMMANDS[name]
-    args = [getattr(handler, "WORKLINE", ""), "[options]" if handler.OPTS else ""]
+    args = [
+        getattr(handler, "WORKLINE", ""),
+        getattr(handler, "TARGET", ""),
+        "[options]" if handler.OPTS else "",
+    ]
     lines = [" ".join(["usage: wl", name, *filter(None, args)]), "", _summary(handler)]
     rows = []
     for option, (value, env, effect) in OPTIONS.items():

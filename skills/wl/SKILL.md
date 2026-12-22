@@ -36,7 +36,8 @@ environment form of each.
 1. Open: `wl branch <w>`, from `origin/main` when new. Join another's: `wl up <w>`, from a
    clean `main`.
 2. Commit, then `wl push`. Take others' commits with `wl up`.
-3. Fix a commit already made with `git commit --fixup=<sha>`; `ready` folds it.
+3. Fix a commit already made with `wl fixup <sha>`, or reword it with `wl amend <sha>`; `ready`
+   folds them.
 4. Replay onto `origin/<w>`, then `origin/main`: `wl up`, `wl rebase`,
    `wl rebase --local --apply`, `wl push --apply`. A follower stops at `origin/<w>`:
    `--onto branch`.

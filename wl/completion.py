@@ -1,5 +1,6 @@
 """Shell completion script generation, derived from wl's commands and options."""
 
+from . import refs
 from .commands import COMMANDS
 
 _BRANCH_SPECS = {
@@ -45,9 +46,22 @@ def bash(value_flags, help_flags):
                 f"      fi\n"
                 f"      ;;"
             )
+        elif hasattr(handler, "TARGET"):
+            cmd_cases.append(
+                f"    {name})\n"
+                f"      if ((has_pos)); then\n"
+                f"        COMPREPLY=()\n"
+                f'      elif [[ "$cur" == -* ]]; then\n'
+                f'        _wl_reply -W "{opts}" -- "$cur"\n'
+                f"      else\n"
+                f'        _wl_targets "$cur"\n'
+                f"      fi\n"
+                f"      ;;"
+            )
         else:
             cmd_cases.append(f'    {name})\n      _wl_reply -W "{opts}" -- "$cur"\n      ;;')
 
+    folds = " | ".join(f'"{prefix}"*' for prefix in refs.EXEMPT)
     help_opts = " ".join(sorted(help_flags))
     top_opts = " ".join(sorted(help_flags | {"--version"}))
     return "\n".join(
@@ -66,6 +80,28 @@ def bash(value_flags, help_flags):
             "    esac",
             "    printf '%s\\n' \"$b\"",
             "  done | sort -u",
+            "}",
+            "",
+            "# Commits over origin/main, but folds and repeated subjects, oldest first, as",
+            "# <sha>  # <subject>: a comment if inserted whole. Just <sha> once one is left.",
+            "_wl_targets() {",
+            '  local line subject cur="${1,,}"',
+            "  local -A seen",
+            "  COMPREPLY=()",
+            "  while IFS= read -r line; do",
+            '    subject="${line#*  # }"',
+            '    case "$subject" in',
+            f"      {folds}) continue ;;",
+            "    esac",
+            '    [[ -n "${seen[$subject]}" ]] && continue',
+            "    seen[$subject]=1",
+            '    [[ "$line" == "$cur"* ]] && COMPREPLY+=("$line")',
+            '  done < <(git log --reverse --format="%h  # %s" origin/main..HEAD 2>/dev/null)',
+            "  if ((${#COMPREPLY[@]} == 1)); then",
+            '    COMPREPLY=("${COMPREPLY[0]%% *}")',
+            "  else",
+            "    compopt -o nosort 2>/dev/null || true",
+            "  fi",
             "}",
             "",
             "_wl_reply() {",

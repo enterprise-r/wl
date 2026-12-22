@@ -102,8 +102,8 @@ sequenceDiagram
    `wl rebase --local --apply`, then `wl push --apply` (to follow a rewrite without moving onto
    `main`, use `--onto branch`).
 5. Sign unsigned commits if needed: `wl sign --apply`, then `wl push --apply`.
-6. Open or update the draft pull request: `wl pr --apply`. Keep adding commits or
-   `git commit --fixup=<sha>` and pushing as needed.
+6. Open or update the draft pull request: `wl pr --apply`. Keep adding commits, fixing earlier
+   ones with `wl fixup`, `wl amend` or `wl squash`, and pushing as needed.
 7. Fold `fixup!`/`squash!`/`amend!` commits, add missing workline tags, push with lease, and
    mark the pull request ready for review: `wl ready`, review, `wl ready --apply`.
 8. Check CI and review state: `wl checks` (`--wait` to wait for checks).
@@ -153,6 +153,13 @@ A CLI option takes precedence over its environment form. A command that takes no
 - `up`: fetch and fast-forward to upstream; `--apply` resets a diverged branch; a branch whose
   upstream is gone returns to `main` once landed; `up <w>` joins `<w>` from a clean `main`.
   Saves `origin/<w>` in `refs/mani/up/<w>` as the lease for rewrites.
+- `fixup`, `amend`, `squash`: commit what `ready` folds into a commit over `origin/main`, the
+  target: the staged changes as a `fixup!` or `squash!`, or a new message with any staged
+  changes as an `amend!`. `<target>` is an abbreviated commit hash, alone or leading a line of
+  the list, and ends the command line: the words after it are not read. With no target, the
+  command takes the only commit there, else lists them as `<sha>  # <subject>`, a line safe to
+  run whole, as bash completion does. A `fixup!`, `squash!` or `amend!` is never a target, nor
+  a commit whose subject an earlier one has: `ready` folds by subject, into the earlier one.
 - `rebase`: replay onto `origin/<w>` (saving the lease), then onto `origin/main` (unless
   `--onto branch`). Never pushes.
 - `reset`: discard uncommitted changes, keeping ignored files; the dry run lists them.
@@ -195,8 +202,9 @@ A CLI option takes precedence over its environment form. A command that takes no
 ## Running with mani
 
 [`tasks.yaml`](tasks.yaml) has a [mani](https://github.com/alajmo/mani) task for each command,
-to run a step over every repository of a tree. Put `bin` on `PATH` and import it by its path
-from the `mani.yaml` of the tree:
+to run a step over every repository of a tree. `fixup`, `amend` and `squash` have none: each
+names a commit of one repository. Put `bin` on `PATH` and import it by its path from the
+`mani.yaml` of the tree:
 
 ```yaml
 import:
@@ -430,11 +438,11 @@ Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed gram
 | ----------------------- | ---------------------------------------------------------------------------------------------------- |
 | `bin/wl`                | Runs `wl` directly from a checkout without installing                                                |
 | `wl/cli.py`             | CLI options, environment modes, and command dispatch                                                 |
-| `tasks.yaml`            | Workline tasks for `mani`, one for each command                                                      |
+| `tasks.yaml`            | Workline tasks for `mani`                                                                            |
 | `wl/usage.py`           | Help text, derived from each command's docstring and options                                         |
 | `wl/completion.py`      | Shell completion script generator (`wl completion`)                                                  |
 | `wl/commands/inspect/`  | Read-only commands (`status`, `dirty`, `files`, `ds`, `news`, `tips`, `worklog`, `history`, `patch`) |
-| `wl/commands/sync/`     | Local branch and rewrite commands (`branch`, `up`, `rebase`, `reset`, `sign`, `treeat`)              |
+| `wl/commands/sync/`     | Local commands (`branch`, `up`, `fixup`, `amend`, `squash`, `rebase`, `reset`, `sign`, `treeat`)     |
 | `wl/commands/publish/`  | Publishing and review (`push`, `pr`, `ready`, `checks`)                                              |
 | `wl/commands/land/`     | Landing and cleanup (`close`, `prune`, `branches`)                                                   |
 | `wl/refs.py`            | Commit grammar, `commit-msg` hook, and rebase todo rewriter                                          |

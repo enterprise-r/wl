@@ -1,6 +1,7 @@
 """CLI argument parsing, environment mode resolution, and dispatch for wl."""
 
 import importlib.metadata
+import itertools
 import os
 import sys
 from dataclasses import dataclass
@@ -47,6 +48,8 @@ class Options:
     bin: bool = False
     # branch
     remote: bool = False
+    # fixup, amend, squash
+    target: str = ""
     # rebase
     onto: str = "main"
     # pr
@@ -92,7 +95,7 @@ def _dispatch(cmd, args):
         return 0
     if cmd == "help" or cmd in HELP:
         return _help(args[0] if args else None)
-    if HELP & set(args):
+    if HELP & set(_flags(cmd, args)):
         return _help(cmd)
     if cmd == "commit-msg":
         if len(args) != 1:
@@ -142,10 +145,20 @@ def _help(cmd):
     return 0
 
 
+def _flags(cmd, args):
+    """The arguments read as options: of a command with a target, those before it, as the
+    target and any words after it end the line."""
+    if hasattr(COMMANDS.get(cmd), "TARGET"):
+        return list(itertools.takewhile(lambda arg: arg.startswith("-"), args))
+    return args
+
+
 def _options(cmd, handler, args):
     """The Options of a command line and the environment, the command line first."""
     opts = Options()
-    given = _apply_args(cmd, handler, args, opts)
+    flags = _flags(cmd, args)
+    opts.target = " ".join(args[len(flags) :])
+    given = _apply_args(cmd, handler, flags, opts)
     _apply_env(cmd, handler.OPTS, given, opts)
     if opts.local:
         opts.gh = False

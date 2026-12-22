@@ -64,7 +64,7 @@ class Completion(Workline):
 
     def test_command_options_and_flag_values(self):
         for name, handler in COMMANDS.items():
-            if hasattr(handler, "WORKLINE"):
+            if hasattr(handler, "WORKLINE") or hasattr(handler, "TARGET"):
                 got = self._complete("wl", name, "-")
             else:
                 got = self._complete("wl", name, "")
@@ -105,6 +105,22 @@ class Completion(Workline):
             COMMANDS["up"].OPTS | {"-h", "--help"},
         )
         self.assertEqual(self._complete("wl", "branch", "", cwd=self.dir), [])
+
+    def test_target_completion(self):
+        b = self.commit("f", "b\n", "Say b [w]")
+        g = self.commit("g", "g\n", "Add g [w]")
+        self.commit("f", "c\n", "fixup! Say b [w]")
+        self.commit("f", "d\n", "Say b [w]")
+        lines = self.git("log", "--reverse", "--format=%h  # %s", f"{b}^..{g}").splitlines()
+        for move in ("fixup", "amend", "squash"):
+            self.assertEqual(self._complete("wl", move, ""), lines)
+        self.assertEqual(self._complete("wl", "fixup", b[:7]), [b[:7]])
+        self.assertEqual(self._complete("wl", "fixup", b[:7].upper()), [b[:7]])
+        self.assertEqual(self._complete("wl", "fixup", "zz"), [])
+        self.assertEqual(self._complete("wl", "fixup", "-"), ["--help", "-h"])
+        self.assertEqual(self._complete("wl", "fixup", b[:7], "-"), [])
+        self.git("switch", "-q", "main")
+        self.assertEqual(self._complete("wl", "fixup", ""), [])
 
 
 if __name__ == "__main__":
