@@ -1,14 +1,14 @@
 name: Fast-forward
 
 on:
-  issue_comment:
-    types: [created]
+  pull_request_review:
+    types: [submitted]
 
 permissions: {}
 
 jobs:
   fast-forward:
-    if: github.event.issue.pull_request && github.event.comment.body == '/ff'
+    if: github.event.review.state == 'approved' && github.event.review.body == '/ff'
     permissions:
       contents: write
       pull-requests: write
