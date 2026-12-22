@@ -57,7 +57,8 @@ uncommitted changes included), all over `origin/main`.
 
 A subject ends with the workline's tag, then any issues of its repository: `Say b [<w> #12]`.
 `wl ready` adds a missing tag, as does `wl commit-msg` where it is the git hook. `[fix]` and
-`[bonus]` mark a commit that stands alone, and are kept.
+`[bonus]` mark a commit that stands alone, and are kept. A `Mechanical` trailer marks a commit
+that makes no substantive change.
 
 ## Outputs
 

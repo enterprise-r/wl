@@ -294,12 +294,21 @@ tasks:
 
   worklog:
     desc: >-
-      Commits of the current workline over origin/main. JSON=1 lists each commit's files and
-      trailers. BRANCH=<w> lists only checkouts on it
+      Commits of the current workline over origin/main. JSON=1 lists each commit's facts,
+      files and trailers. BRANCH=<w> lists only checkouts on it
     spec: view
     env:
       BRANCH: ""
     cmd: wl worklog
+
+  history:
+    desc: >-
+      Every commit of the repository, newest first. JSON=1 lists each commit's time, files and
+      facts. BRANCH=<w> lists only checkouts on it
+    spec: view
+    env:
+      BRANCH: ""
+    cmd: wl history
 
   patch:
     desc: >-

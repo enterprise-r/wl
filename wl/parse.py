@@ -1,6 +1,24 @@
 """Parsers of git's machine-readable output, into the values --json prints."""
 
+from . import refs
+
+COMMIT_FORMAT = f"--format=%x01%h%x00%s%x00%(trailers:key={refs.MECHANICAL},unfold)"
 LOG_FORMAT = "--format=%x01%h%x00%s%x00%(trailers:only,unfold)"
+HISTORY_FORMAT = f"--format=%x01%h%x00%ct%x00%s%x00%(trailers:key={refs.MECHANICAL},unfold)"
+
+
+def _commit(sha, subject, mechanical, **extra):
+    text, fixup, tag, issues, workline = refs.parse(subject)
+    return {
+        "sha": sha,
+        "subject": text,
+        "fixup": fixup,
+        "tag": tag,
+        "issues": issues,
+        "workline": workline,
+        "mechanical": mechanical,
+        **extra,
+    }
 
 
 def _fields(raw):
@@ -49,17 +67,17 @@ def _count(text):
 
 
 def commits(raw):
-    """Parse `git log --format="%h %s"` into [{sha, subject}]."""
+    """Parse `git log` in COMMIT_FORMAT into commit objects."""
     out = []
-    for line in raw.splitlines():
-        sha, _, subject = line.partition(" ")
-        out.append({"sha": sha, "subject": subject})
+    for record in raw.split("\x01")[1:]:
+        sha, subject, mechanical = record.rstrip("\n").split("\x00", 2)
+        out.append(_commit(sha, subject, bool(mechanical.strip())))
     return out
 
 
 def full_commits(raw):
-    """Parse `git log -z --no-renames --name-only` in LOG_FORMAT into
-    [{sha, subject, trailers, files}]."""
+    """Parse `git log -z --no-renames --name-only` in LOG_FORMAT into commit objects with
+    trailers and files."""
     out = []
     for record in raw.split("\x01")[1:]:
         sha, subject, trailer_lines, *paths = record.split("\x00")
@@ -69,5 +87,19 @@ def full_commits(raw):
             if sep:
                 trailers.setdefault(key, []).append(value)
         files = [path.lstrip("\n") for path in paths if path.strip("\n")]
-        out.append({"sha": sha, "subject": subject, "trailers": trailers, "files": files})
+        mech = any(k.lower() == refs.MECHANICAL.lower() for k in trailers)
+        out.append(_commit(sha, subject, mech, trailers=trailers, files=files))
+    return out
+
+
+def history_commits(raw):
+    """Parse `git log -z --name-only` in HISTORY_FORMAT into commit objects with time and
+    files."""
+    out = []
+    for record in raw.split("\x01")[1:]:
+        sha, stamp, subject, mechanical, *paths = record.split("\x00")
+        files = [path.lstrip("\n") for path in paths if path.strip("\n")]
+        out.append(
+            _commit(sha, subject, bool(mechanical.strip()), time=int(stamp), files=files)
+        )
     return out

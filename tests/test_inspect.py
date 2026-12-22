@@ -119,6 +119,15 @@ class InspectJson(Workline):
                 {"path": "f", "add": 2, "del": 1},
             ],
         )
+        with open(os.path.join(self.repo, "f"), "a") as f:
+            f.write("d\n")
+        self.assertEqual(
+            self.members("ds", "--worktree")["files"],
+            [
+                {"path": "bin", "add": None, "del": None},
+                {"path": "f", "add": 3, "del": 1},
+            ],
+        )
         self.git("update-ref", "-d", "refs/remotes/origin/main")
         self.assertEqual(self.members("ds"), {"files": None})
 
@@ -126,35 +135,113 @@ class InspectJson(Workline):
         with open(os.path.join(self.repo, "f"), "w") as f:
             f.write("b\n")
         self.git(
-            "commit", "-qam", "Say b [w]", "-m", "Rewrite: paths\nCo-authored-by: x <x@x>"
+            "commit",
+            "-qam",
+            "Say b [w #12]",
+            "-m",
+            "Mechanical: paths\nCo-authored-by: x <x@x>",
         )
         sha = self.git("rev-parse", "--short", "HEAD")
         self.git("mv", "f", "g g")
-        self.git("commit", "-q", "--allow-empty", "-m", "Move f [w]")
-        self.git("commit", "-q", "--allow-empty", "-m", "Nothing [w]")
+        self.git("commit", "-q", "--allow-empty", "-m", "fixup! Move f [fix #3]")
+        self.git("commit", "-q", "--allow-empty", "-m", "Nothing [bonus]")
         self.assertEqual(
             self.members("worklog")["commits"],
             [
                 {
                     "sha": sha,
-                    "subject": "Say b [w]",
-                    "trailers": {"Rewrite": ["paths"], "Co-authored-by": ["x <x@x>"]},
+                    "subject": "Say b",
+                    "fixup": None,
+                    "tag": "w",
+                    "issues": ["#12"],
+                    "workline": "w",
+                    "mechanical": True,
+                    "trailers": {"Mechanical": ["paths"], "Co-authored-by": ["x <x@x>"]},
                     "files": ["f"],
                 },
                 {
                     "sha": self.git("rev-parse", "--short", "HEAD~"),
-                    "subject": "Move f [w]",
+                    "subject": "Move f",
+                    "fixup": "fixup!",
+                    "tag": "fix",
+                    "issues": ["#3"],
+                    "workline": None,
+                    "mechanical": False,
                     "trailers": {},
                     "files": ["f", "g g"],
                 },
                 {
                     "sha": self.git("rev-parse", "--short", "HEAD"),
-                    "subject": "Nothing [w]",
+                    "subject": "Nothing",
+                    "fixup": None,
+                    "tag": "bonus",
+                    "issues": [],
+                    "workline": None,
+                    "mechanical": False,
                     "trailers": {},
                     "files": [],
                 },
             ],
         )
+
+    def test_history_lists_every_commit_newest_first_with_time_files_and_facts(self):
+        self.commit("f", "b\n", "Say b [w #7]")
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("c\n")
+        self.git("commit", "-qam", "Wrap [fix]\n\nMechanical: prettier")
+        head = self.git("rev-parse", "--short", "HEAD")
+        prev = self.git("rev-parse", "--short", "HEAD~")
+        start = self.git("rev-parse", "--short", "HEAD~2")
+        commits = self.members("history")["commits"]
+        self.assertEqual([c["sha"] for c in commits], [head, prev, start])
+        self.assertTrue(all(isinstance(c["time"], int) for c in commits))
+        self.assertEqual(
+            [{k: c[k] for k in c if k != "time"} for c in commits],
+            [
+                {
+                    "sha": head,
+                    "subject": "Wrap",
+                    "fixup": None,
+                    "tag": "fix",
+                    "issues": [],
+                    "workline": None,
+                    "mechanical": True,
+                    "files": ["f"],
+                },
+                {
+                    "sha": prev,
+                    "subject": "Say b",
+                    "fixup": None,
+                    "tag": "w",
+                    "issues": ["#7"],
+                    "workline": "w",
+                    "mechanical": False,
+                    "files": ["f"],
+                },
+                {
+                    "sha": start,
+                    "subject": "Start",
+                    "fixup": None,
+                    "tag": None,
+                    "issues": [],
+                    "workline": None,
+                    "mechanical": False,
+                    "files": ["f"],
+                },
+            ],
+        )
+        self.assertEqual(
+            self.wl("history"),
+            (0, [f"{head} Wrap [fix]", f"{prev} Say b [w #7]", f"{start} Start"]),
+        )
+
+    def test_history_on_an_unborn_repo_is_empty(self):
+        empty = os.path.join(self.dir, "empty")
+        os.makedirs(empty)
+        self.git("init", "-q", "-b", "main", cwd=empty)
+        self.repo = empty
+        self.assertEqual(self.wl("history"), (0, ["-"]))
+        self.assertEqual(self.members("history"), {"commits": []})
 
     def test_patch_is_the_workline_from_its_base_to_the_working_tree(self):
         base = self.git("rev-parse", "HEAD")
@@ -190,12 +277,16 @@ class InspectJson(Workline):
         self.assertEqual(self.wl("patch"), (0, ["-"]))
 
     def test_news_and_worklog_list_commits_by_branch(self):
-        self.assertEqual(self.members("worklog"), {"branch": "w", "commits": []})
+        base = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.members("worklog"), {"branch": "w", "base": base, "commits": []})
         self.commit("f", "b\n", "Say b [w]")
-        self.assertEqual(self.members("worklog")["commits"][0]["subject"], "Say b [w]")
+        self.assertEqual(self.members("worklog")["commits"][0]["subject"], "Say b")
+        self.assertEqual(self.members("worklog")["commits"][0]["tag"], "w")
         self.assertEqual([c["subject"] for c in self.members("news")["commits"]], ["Start"])
         self.git("switch", "-q", "main")
-        self.assertEqual(self.members("worklog"), {"branch": "main", "commits": []})
+        self.assertEqual(
+            self.members("worklog"), {"branch": "main", "base": None, "commits": []}
+        )
 
 
 if __name__ == "__main__":

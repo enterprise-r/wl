@@ -14,6 +14,7 @@ OPTIONS = {
     "--field": ("<name>", "", "only branch, dirty, line, main or pr"),
     "--tip": ("<line>", "", "the line of wl tips to detach at"),
     "--prefix": ("<dir>", "", "directory to prepend to the paths"),
+    "--worktree": ("", "", "diff from the merge base to the working tree"),
     "--local": ("", "LOCAL=1", "stay off the network; implies --no-gh"),
     "--no-gh": ("", "GH=0", "use git alone, without gh"),
     "--json": ("", "JSON=1", "print JSON members, one per line"),

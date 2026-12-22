@@ -25,6 +25,54 @@ class Subject(unittest.TestCase):
     def test_a_tag_is_lowercase(self):
         self.assertIsNone(refs.tag("Name it [Read]"))
 
+    def test_parse_splits_fixup_subject_tag_issues_and_workline(self):
+        cases = [
+            (
+                "Group dir cites in the diff [docs-review #44 #45]",
+                (
+                    "Group dir cites in the diff",
+                    None,
+                    "docs-review",
+                    ["#44", "#45"],
+                    "docs-review",
+                ),
+            ),
+            (
+                "Wrap Markdown at 95 columns [docs-review]",
+                ("Wrap Markdown at 95 columns", None, "docs-review", [], "docs-review"),
+            ),
+            (
+                "Fix the typo [fix #12]",
+                ("Fix the typo", None, "fix", ["#12"], None),
+            ),
+            (
+                "Polish docs [bonus]",
+                ("Polish docs", None, "bonus", [], None),
+            ),
+            (
+                "fixup! Group dir cites [docs-review #44]",
+                ("Group dir cites", "fixup!", "docs-review", ["#44"], "docs-review"),
+            ),
+            (
+                "amend! Fix the count",
+                ("Fix the count", "amend!", None, [], None),
+            ),
+            (
+                "squash! Tidy [fix]",
+                ("Tidy", "squash!", "fix", [], None),
+            ),
+            (
+                "Fix the count [#46]",
+                ("Fix the count [#46]", None, None, [], None),
+            ),
+            (
+                "Read argv[1]",
+                ("Read argv[1]", None, None, [], None),
+            ),
+        ]
+        for subject, want in cases:
+            self.assertEqual(refs.parse(subject), want, subject)
+
     def test_the_tag_is_appended_or_takes_the_issues(self):
         self.assertEqual(refs.tagged("Wrap Markdown", "w"), "Wrap Markdown [w]")
         self.assertEqual(

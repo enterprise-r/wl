@@ -39,8 +39,8 @@ def git_member(key, parser, *args):
 
 
 def log_member(key, *log_args):
-    """Print the commits of git log, oldest first, as a JSON member [{sha, subject}]."""
-    return git_member(key, parse.commits, "log", "--reverse", "--format=%h %s", *log_args)
+    """Print the commits of git log, oldest first, as a JSON member."""
+    return git_member(key, parse.commits, "log", "--reverse", parse.COMMIT_FORMAT, *log_args)
 
 
 def log_lines(*log_args):

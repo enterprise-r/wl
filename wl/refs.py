@@ -15,6 +15,8 @@ NAME = re.compile(r"[a-z0-9][a-z0-9._-]*")
 TAG = re.compile(rf" \[({NAME.pattern})((?: #\d+)*)\]\s*$")
 ISSUES = re.compile(r" \[(#\d+(?: #\d+)*)\]\s*$")
 EXEMPT = ("fixup!", "squash!", "amend!")
+STANDALONE = ("fix", "bonus")
+MECHANICAL = "Mechanical"
 
 
 def _read_source():
@@ -32,6 +34,29 @@ def tag(subject):
     brackets holding anything else, or with no space before them, are text."""
     m = TAG.search(subject)
     return m.group(1) if m else None
+
+
+def parse(subject):
+    """Split a commit subject into (text, fixup, tag, issues, workline).
+
+    A leading fixup!/squash!/amend! prefix and a trailing [<name> #N ...] tag are stripped from
+    text. Standalone tags (fix, bonus) set tag without workline."""
+    fixup = None
+    text = subject
+    for prefix in EXEMPT:
+        if text.startswith(prefix + " "):
+            fixup = prefix
+            text = text[len(prefix) + 1 :]
+            break
+    m = TAG.search(text)
+    if m:
+        name = m.group(1)
+        issues = m.group(2).split()
+        text = text[: m.start()]
+    else:
+        name, issues = None, []
+    wl = name if name and name not in STANDALONE else None
+    return text, fixup, name, issues, wl
 
 
 def tagged(subject, branch):

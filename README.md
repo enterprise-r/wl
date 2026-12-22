@@ -44,8 +44,8 @@ eval "$(wl completion bash)"
 ## Worklines
 
 `main` is the mainline and the only long-lived branch. A workline is a short-lived topic branch
-(`login`, `security-review`), named as its commits' tag is ("Commit tag grammar"), that carries
-one line of work, may be force-pushed while open, and lands by fast-forwarding `main`.
+(`login`, `security-review`), named as its commits' tag is ("Commit grammar"), that carries one
+line of work, may be force-pushed while open, and lands by fast-forwarding `main`.
 
 Anyone can work on a workline. When several people share one, whoever pushes a rewrite first is
 the **leader** for that turn; everyone else **follows** by rebasing onto the branch
@@ -145,7 +145,8 @@ A CLI option takes precedence over its environment form. A command that takes no
   open pull request (`pr`).
 - `dirty`: short status of the working tree.
 - `files`: files changed over `origin/main` and not yet pushed, with their git status letters.
-- `ds`: diff stat of the branch against `origin/main`.
+- `ds`: diff stat of the branch against `origin/main` (`--worktree` includes uncommitted
+  changes from the merge base).
 - `branch`: switch to `<w>`, tracking `origin/<w>` if present or creating it from
   `origin/main`.
 - `up`: fetch and fast-forward to upstream; `--apply` resets a diverged branch; a branch whose
@@ -177,6 +178,7 @@ A CLI option takes precedence over its environment form. A command that takes no
 - `tips`: print `<head>` or `<base>..<tip>` (10-char SHAs) with `dirty` and `unpushed` markers.
 - `treeat`: detach `HEAD` at the commit named in a `tips` line.
 - `worklog`: commits of the current workline over `origin/main`.
+- `history`: every commit of the repository, newest first.
 - `patch`: unified diff from merge base with `origin/main` to the working tree (`--prefix`
   prepends a directory to paths).
 - `commit-msg`: git `commit-msg` hook handler that appends the workline tag to commit subjects.
@@ -215,23 +217,45 @@ mani run --all pr APPLY=1 api=12,13 web=34
 `-` means nothing to do. What each other output asks for next is in the
 [`wl` skill](skills/wl/SKILL.md#outputs), for people and agents alike.
 
-## Commit tag grammar
+## Commit grammar
 
-A workline commit subject ends, after a space, with its tag in brackets: `[<name>]`, where
-`<name>` matches `[a-z0-9][a-z0-9._-]*`. Optional repo issue references follow the name,
-separated by spaces: `[<name> #12 #34]`. Brackets holding anything else, or with no space
-before them (`argv[1]`), are plain text.
+A commit subject may begin with an autosquash prefix (`fixup! `, `squash! `, or `amend! `) and
+end, after a space, with its tag in brackets: `[<name>]`, where `<name>` matches
+`[a-z0-9][a-z0-9._-]*`. Optional repo issue references follow the name, separated by spaces:
+`[<name> #12 #34]`. Brackets holding anything else, or with no space before them (`argv[1]`),
+are plain text.
 
 - `wl commit-msg <file>` appends `[<branch>]` to a commit subject on a workline branch (turning
   a trailing `[#12]` into `[<branch> #12]`), leaving `main`, merges,
   `fixup!`/`squash!`/`amend!` commits, and already-tagged subjects alone.
-- Standalone single-commit tags `[fix]` and `[bonus]` are kept as-is.
+- Standalone single-commit tags `[fix]` and `[bonus]` are kept as-is and do not form a
+  workline: in `--json`, they set `tag` while `workline` is `null`.
+- A `Mechanical` trailer (`Mechanical: <reason>`) marks a commit that makes no substantive
+  change to what its files say (such as formatting or a path rewrite). In `--json`,
+  `mechanical` is `true`.
 
 ## JSON contract (`--json`)
 
 Each command prints one JSON member per line (`"key": value`), so a caller can combine lines
 from one or many repositories into a JSON object. On error, plain text is printed and exit code
 is non-zero.
+
+Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed grammar facts:
+
+```text
+{
+  "sha": str,
+  "subject": str,
+  "fixup": "fixup!"|"squash!"|"amend!"|null,
+  "tag": str|null,
+  "issues": [str],
+  "workline": str|null,
+  "mechanical": bool
+}
+```
+
+`subject` has any leading `fixup!`/`squash!`/`amend!` prefix and trailing tag removed;
+`workline` is `null` with no tag or with `[fix]` or `[bonus]`.
 
 `status`:
 
@@ -294,18 +318,8 @@ is non-zero.
   "branch": str|null,
   "outcome": str,
   "note": str|null,
-  "commits": [
-    {
-      "sha": str,
-      "subject": str
-    }
-  ],
-  "dropped"?: [
-    {
-      "sha": str,
-      "subject": str
-    }
-  ]
+  "commits": [commit],
+  "dropped"?: [commit]
 }
 ```
 
@@ -353,12 +367,7 @@ is non-zero.
 ```text
 {
   "branch": "main",
-  "commits": [
-    {
-      "sha": str,
-      "subject": str
-    }
-  ]
+  "commits": [commit]
 }
 ```
 
@@ -367,13 +376,27 @@ is non-zero.
 ```text
 {
   "branch": str|null,
+  "base": str|null,
   "commits": [
     {
-      "sha": str,
-      "subject": str,
+      ...commit,
       "trailers": {
         key: [str]
       },
+      "files": [str]
+    }
+  ]
+}
+```
+
+`history`:
+
+```text
+{
+  "commits": [
+    {
+      ...commit,
+      "time": int,
       "files": [str]
     }
   ]
@@ -391,24 +414,24 @@ is non-zero.
 
 ## Layout
 
-| Path                    | Role                                                                                      |
-| ----------------------- | ----------------------------------------------------------------------------------------- |
-| `bin/wl`                | Runs `wl` directly from a checkout without installing                                     |
-| `wl/cli.py`             | CLI options, environment modes, and command dispatch                                      |
-| `tasks.yaml`            | Workline tasks for `mani`, one for each command                                           |
-| `wl/usage.py`           | Help text, derived from each command's docstring and options                              |
-| `wl/completion.py`      | Shell completion script generator (`wl completion`)                                       |
-| `wl/commands/inspect/`  | Read-only commands (`status`, `dirty`, `files`, `ds`, `news`, `tips`, `worklog`, `patch`) |
-| `wl/commands/sync/`     | Local branch and rewrite commands (`branch`, `up`, `rebase`, `reset`, `sign`, `treeat`)   |
-| `wl/commands/publish/`  | Publishing and review (`push`, `pr`, `ready`, `checks`)                                   |
-| `wl/commands/land/`     | Landing and cleanup (`close`, `prune`, `branches`)                                        |
-| `wl/refs.py`            | Commit tag grammar, `commit-msg` hook, and rebase todo rewriter                           |
-| `wl/git.py`, `wl/gh.py` | `git` and `gh` wrappers, leases and pull request state                                    |
-| `wl/workline.py`        | The checked-out workline and what its commits still need                                  |
-| `wl/parse.py`           | Parsers of `git`'s machine-readable output                                                |
-| `wl/output.py`          | Text and JSON-member output formatting                                                    |
-| `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                 |
-| `tests/`                | Command-level test suite (`python3 -m unittest discover -s tests`)                        |
+| Path                    | Role                                                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------------------- |
+| `bin/wl`                | Runs `wl` directly from a checkout without installing                                                |
+| `wl/cli.py`             | CLI options, environment modes, and command dispatch                                                 |
+| `tasks.yaml`            | Workline tasks for `mani`, one for each command                                                      |
+| `wl/usage.py`           | Help text, derived from each command's docstring and options                                         |
+| `wl/completion.py`      | Shell completion script generator (`wl completion`)                                                  |
+| `wl/commands/inspect/`  | Read-only commands (`status`, `dirty`, `files`, `ds`, `news`, `tips`, `worklog`, `history`, `patch`) |
+| `wl/commands/sync/`     | Local branch and rewrite commands (`branch`, `up`, `rebase`, `reset`, `sign`, `treeat`)              |
+| `wl/commands/publish/`  | Publishing and review (`push`, `pr`, `ready`, `checks`)                                              |
+| `wl/commands/land/`     | Landing and cleanup (`close`, `prune`, `branches`)                                                   |
+| `wl/refs.py`            | Commit grammar, `commit-msg` hook, and rebase todo rewriter                                          |
+| `wl/git.py`, `wl/gh.py` | `git` and `gh` wrappers, leases and pull request state                                               |
+| `wl/workline.py`        | The checked-out workline and what its commits still need                                             |
+| `wl/parse.py`           | Parsers of `git`'s machine-readable output                                                           |
+| `wl/output.py`          | Text and JSON-member output formatting                                                               |
+| `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                            |
+| `tests/`                | Command-level test suite (`python3 -m unittest discover -s tests`)                                   |
 
 [![License: LGPL-3.0-or-later](https://img.shields.io/badge/license-LGPLv3%2B-blue.svg)](LICENSE)
 

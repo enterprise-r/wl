@@ -12,7 +12,16 @@ class Up(Workline):
     def test_up_lists_the_commits_that_came_in(self):
         self.git("push", "-q", "-u", "origin", "w")
         other = self.other()
-        self.git("commit", "-q", "--allow-empty", "-m", "Say c", cwd=other)
+        self.git(
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "Say c [w #5]",
+            "-m",
+            "Mechanical: format",
+            cwd=other,
+        )
         self.git("push", "-q", "origin", "w", cwd=other)
         sha = self.git("rev-parse", "--short", "HEAD", cwd=other)
         self.assertEqual(
@@ -21,7 +30,17 @@ class Up(Workline):
                 "branch": "w",
                 "outcome": "up",
                 "note": "w up",
-                "commits": [{"sha": sha, "subject": "Say c"}],
+                "commits": [
+                    {
+                        "sha": sha,
+                        "subject": "Say c",
+                        "fixup": None,
+                        "tag": "w",
+                        "issues": ["#5"],
+                        "workline": "w",
+                        "mechanical": True,
+                    }
+                ],
             },
         )
         self.assertEqual(self.members("up")["outcome"], "none")

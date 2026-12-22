@@ -20,6 +20,7 @@ BOOL_FLAGS = {
     "--no-merge": ("no_merge", True),
     "--no-gh": ("gh", False),
     "--wait": ("wait", True),
+    "--worktree": ("worktree", True),
     "--json": ("json", True),
 }
 
@@ -58,8 +59,9 @@ class Options:
     wait: bool = False
     # close
     no_merge: bool = False
-    # status, patch, treeat
+    # status, ds, patch, treeat
     field: str = ""
+    worktree: bool = False
     prefix: str = ""
     tip: str = ""
 
