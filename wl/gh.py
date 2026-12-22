@@ -193,6 +193,47 @@ def pr_states(branch):
     ]
 
 
+PENDING = ("waiting", "running")
+HEAD_WAIT = 30
+
+
+def settle(branch, pr):
+    """Wait for pr, of pr_states, to have origin/<branch> as its head, for a while, then for its
+    checks to finish. Returns pr then, or None when gh failed."""
+    pr = _wait_head(branch, pr)
+    while pr is not None and checks(pr) in PENDING:
+        if checks(pr) == "running":
+            run("pr", "checks", str(pr["number"]), "--watch")
+        found = pr_states(branch)
+        pr = found[0] if found else None
+        if pr is not None and checks(pr) in PENDING:  # gh may see them done when wl does not
+            time.sleep(5)
+    return pr
+
+
+def checks(pr):
+    """The state of the checks of pr, of pr_states, or None for none."""
+    return (pr["checks"] or {}).get("state")
+
+
+def _wait_head(branch, pr):
+    """Wait briefly for the PR head to catch up to origin/<branch> after a push, or None on gh
+    error."""
+    remote = git.rev_parse(f"refs/remotes/origin/{branch}")
+    if not remote or not pr["head"] or pr["head"] == remote:
+        return pr
+    if git.fetch("origin"):
+        remote = git.rev_parse(f"refs/remotes/origin/{branch}")
+    deadline = time.monotonic() + HEAD_WAIT
+    while remote and pr["head"] and pr["head"] != remote and time.monotonic() < deadline:
+        time.sleep(2)
+        found = pr_states(branch)
+        if not found:
+            return None
+        pr = found[0]
+    return pr
+
+
 def open_pr(branch, fields):
     """The fields of the open pull request of branch, {} when there is none, or None when gh
     failed."""

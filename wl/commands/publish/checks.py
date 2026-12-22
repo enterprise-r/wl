@@ -1,13 +1,9 @@
 """checks: show the checks and review state of the pull request."""
 
-import time
-
 from ... import gh, git
 from ...output import emit
 
 OPTS = {"--wait", "--json"}
-PENDING = ("waiting", "running")
-HEAD_WAIT = 30
 
 
 def run(opts):
@@ -28,20 +24,10 @@ def run(opts):
 
     pr = prs[0]
     if opts.wait:
-        pr = _wait_head(b, pr)
+        pr = gh.settle(b, pr)
         if pr is None:
             print("gh failed")
             return 1
-    while opts.wait and _state(pr) in PENDING:
-        if _state(pr) == "running":
-            gh.run("pr", "checks", str(pr["number"]), "--watch")
-        prs = gh.pr_states(b)
-        if not prs:
-            print("gh failed")
-            return 1
-        pr = prs[0]
-        if _state(pr) in PENDING:  # gh may see them done when wl does not
-            time.sleep(5)
 
     since = None
     if pr["reviewed"] and git.has_ref("origin/main"):
@@ -62,28 +48,7 @@ def run(opts):
         )
     else:
         print(f"#{pr['number']} {pr['url']} {', '.join(_words(pr, since))}")
-    return 1 if _state(pr) == "failed" else 0
-
-
-def _state(pr):
-    return (pr["checks"] or {}).get("state")
-
-
-def _wait_head(b, pr):
-    """Wait briefly for the PR head to catch up to origin/<b> after a push, or None on gh error."""
-    remote = git.rev_parse(f"refs/remotes/origin/{b}")
-    if not remote or not pr["head"] or pr["head"] == remote:
-        return pr
-    if git.fetch("origin"):
-        remote = git.rev_parse(f"refs/remotes/origin/{b}")
-    deadline = time.monotonic() + HEAD_WAIT
-    while remote and pr["head"] and pr["head"] != remote and time.monotonic() < deadline:
-        time.sleep(2)
-        prs = gh.pr_states(b)
-        if not prs:
-            return None
-        pr = prs[0]
-    return pr
+    return 1 if gh.checks(pr) == "failed" else 0
 
 
 def _print_none(b, as_json):
