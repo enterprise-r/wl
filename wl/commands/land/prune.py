@@ -1,13 +1,13 @@
 """prune: list or delete branches that are landed or gone upstream."""
 
-from ... import gh, git
+from ... import gh, git, workline
 from ...output import done
 
 OPTS = {"--apply", "--local", "--no-gh"}
 
 
 def run(opts):
-    if not opts.local and not git.fetch():
+    if not opts.local and not workline.fetch():
         return 1
     merged = None
     if opts.gh:

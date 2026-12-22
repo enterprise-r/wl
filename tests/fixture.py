@@ -191,6 +191,20 @@ class Workline(unittest.TestCase):
         self.assertIsInstance(obj, dict)
         return obj
 
+    def failing_hook(self, name):
+        """The env under which git's hook name exits 1 without a word."""
+        hooks = os.path.join(self.dir, "hooks")
+        os.makedirs(hooks, exist_ok=True)
+        with open(os.path.join(hooks, name), "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(os.path.join(hooks, name), 0o755)
+        n = int(self.env["GIT_CONFIG_COUNT"])
+        return {
+            "GIT_CONFIG_COUNT": str(n + 1),
+            f"GIT_CONFIG_KEY_{n}": "core.hooksPath",
+            f"GIT_CONFIG_VALUE_{n}": hooks,
+        }
+
     def other(self, branch="w"):
         """A second clone on branch, to move origin/<branch>."""
         other = os.path.join(self.dir, f"other-{branch}")

@@ -11,7 +11,7 @@ def run(opts):
     b, rc = workline.current()
     if rc is not None:
         return rc
-    if not git.fetch("origin"):
+    if not workline.fetch("origin"):
         return 1
     local = git.rev_parse(f"refs/heads/{b}")
     remote = git.rev_parse(f"refs/remotes/origin/{b}")
@@ -46,9 +46,8 @@ def run(opts):
         _list_close(b, tips, issues or [], opts)
         return 0
 
-    if not git.do("switch", "--quiet", "main"):
-        return 1
-    if not git.do("merge", "--quiet", "--ff-only", "origin/main"):
+    switched = git.do("switch", "--quiet", "main")
+    if not switched or not git.do("merge", "--quiet", "--ff-only", "origin/main"):
         print("main blocked")
         return 1
     if issues is None:  # GitHub closes the pull request of a landing itself

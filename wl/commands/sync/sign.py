@@ -10,7 +10,7 @@ def run(opts):
     b, rc = workline.current()
     if rc is not None:
         return rc
-    if not opts.local and not git.fetch():
+    if not opts.local and not workline.fetch():
         return 1
     if not git.has_ref("origin/main"):
         print("no origin/main")

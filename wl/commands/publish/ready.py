@@ -20,7 +20,7 @@ def run(opts):
     b, rc = workline.current()
     if rc is not None:
         return rc
-    if not opts.local and not git.fetch("origin"):
+    if not opts.local and not workline.fetch("origin"):
         return 1
     if not git.has_ref("origin/main"):
         print("no origin/main")
@@ -91,10 +91,12 @@ def _apply(b, n, draft, rewrites, remote):
 
 
 def _try_fold(b):
-    """Fold in a throwaway worktree, unsigned. Returns False on conflicts, said where."""
+    """Fold in a throwaway worktree, unsigned. Returns False once said why: no worktree, or
+    conflicts, said where."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         worktree = os.path.join(tmp, "w")
         if not git.do("worktree", "add", "--quiet", "--detach", worktree, "HEAD"):
+            print("worktree failed")
             return False
         try:
             ok = _autosquash(

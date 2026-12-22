@@ -7,7 +7,7 @@ OPTS = {"--apply", "--onto", "--local"}
 
 
 def run(opts):
-    if not opts.local and not git.fetch():
+    if not opts.local and not workline.fetch():
         return 1
     b, rc = workline.current()
     if rc is not None:

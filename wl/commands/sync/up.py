@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from ... import git
+from ... import git, workline
 from ...output import emit, log_commits, log_lines
 
 OPTS = {"--apply", "--json"}
@@ -49,7 +49,7 @@ class Report:
 
 
 def run(opts):
-    if not git.fetch():
+    if not workline.fetch():
         return 1
     report = Report(opts.json)
     b = git.head_branch()

@@ -25,6 +25,14 @@ def current():
     return branch, None
 
 
+def fetch(*args):
+    """Fetch, or print fetch failed under git's error. Returns True on success."""
+    if git.fetch(*args):
+        return True
+    print("fetch failed")
+    return False
+
+
 def has_commits():
     """True if HEAD has commits over origin/main."""
     return int(git.stdout("rev-list", "--count", "origin/main..HEAD") or "0") > 0

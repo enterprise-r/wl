@@ -102,9 +102,19 @@ class Up(Workline):
 
     def test_an_unreachable_origin_stops_every_step_that_fetches(self):
         self.git("remote", "set-url", "origin", os.path.join(self.dir, "gone"))
-        for step in ("up", "rebase", "sign", "pr", "ready", "close", "prune", "branches"):
+        for step in (
+            "up",
+            "rebase",
+            "sign",
+            "push",
+            "pr",
+            "ready",
+            "close",
+            "prune",
+            "branches",
+        ):
             with self.subTest(step):
-                self.assertEqual(self.wl(step), (1, []))
+                self.assertEqual(self.wl(step), (1, ["fetch failed"]))
                 self.assertIn("fatal:", self.stderr)
 
 
@@ -128,9 +138,18 @@ class Branch(Workline):
         self.git("switch", "-q", "main")
         with open(os.path.join(self.repo, "f"), "w") as f:
             f.write("c\n")
-        self.assertEqual(self.wl("branch", "w"), (1, []))
+        self.assertEqual(self.wl("branch", "w"), (1, ["w blocked"]))
         self.assertIn("would be overwritten", self.stderr)
         self.assertNotIn("already exists", self.stderr)
+
+    def test_a_failing_post_checkout_hook_is_not_silent(self):
+        env = {**self.failing_hook("post-checkout"), "GH": "0"}
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(
+            self.wl("close", "--no-merge", "--apply", env=env), (1, ["main blocked"])
+        )
+        self.assertEqual(self.wl("branch", "w", env=env), (1, ["w blocked"]))
 
     def test_a_name_a_tag_cannot_carry_is_refused(self):
         self.assertEqual(

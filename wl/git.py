@@ -26,13 +26,17 @@ def ok(*args):
 
 
 def do(*args):
-    """Have git act: True if it exits 0, else its errors are on stderr."""
+    """Have git act: True if it exits 0, else its errors are on stderr. A hook may fail
+    without a word: the caller of a command that runs hooks says what failed."""
     return run(*args).returncode == 0
+
+
+FETCH = ("fetch", "--prune", "--quiet", "--no-auto-maintenance")
 
 
 def fetch(*args):
     """Fetch with prune, quiet, and no auto-maintenance. Returns True on success."""
-    return do("fetch", "--prune", "--quiet", "--no-auto-maintenance", *args)
+    return do(*FETCH, *args)
 
 
 def on_origin(branch):

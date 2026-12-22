@@ -15,7 +15,7 @@ def run(opts):
     b, rc = workline.current()
     if rc is not None:
         return rc
-    if not git.fetch("origin"):
+    if not workline.fetch("origin"):
         return 1
     workline.warn_dirty()
     if not workline.has_commits():

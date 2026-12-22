@@ -41,6 +41,13 @@ class Ready(Workline):
         self.assertRegex(out[-2], r"^tag [0-9a-f]+ Say b \[#3\]$")
         self.assertEqual((code, out[-1]), (0, "w ready (dry-run)"))
 
+    def test_a_fold_with_no_worktree_says_so(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        env = self.failing_hook("post-checkout")
+        code, out = self.wl("ready", "--local", env=env)
+        self.assertEqual((code, out[-1]), (1, "worktree failed"))
+
     def test_apply_folds_and_tags_in_one_rewrite(self):
         first = self.commit("f", "b\n", "Say b [#3]")
         self.commit("g", "g\n", "Add g")

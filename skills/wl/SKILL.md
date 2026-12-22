@@ -78,6 +78,8 @@ why, with git's error where git refused.
 | `<b> unsigned, sign it`                                                   | `wl sign --apply`, then `wl push --apply`                                                      |
 | `<b> ahead of origin/<b>, push it` / `<b> not pushed, push it`            | `wl push`                                                                                      |
 | `<b> blocked`, `dirty`, `main dirty`                                      | commit or `wl reset --apply`                                                                   |
+| `fetch failed`                                                            | origin not reached or a ref refused: git's error says why, then run it again                   |
+| `worktree failed`                                                         | git or a hook refused the fold its worktree: fix it, then run `wl ready` again                 |
 | `<b> unmerged`                                                            | not landed; finish it or switch to `main`                                                      |
 | `kept <b> (unmerged)`                                                     | its upstream is gone with commits not landed; ask before deleting it                           |
 | `#N is a draft, ready it`                                                 | `wl ready --apply`                                                                             |

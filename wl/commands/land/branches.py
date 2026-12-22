@@ -1,6 +1,6 @@
 """branches: list live branches with their latest pull request."""
 
-from ... import gh, git
+from ... import gh, git, workline
 from ...output import emit
 from .prune import prunable_here, prunable_on_origin, tips_by_branch
 
@@ -8,7 +8,7 @@ OPTS = {"--no-gh", "--json"}
 
 
 def run(opts):
-    if not git.fetch():
+    if not workline.fetch():
         return 1
     prs, merged = [], None
     if opts.gh:
