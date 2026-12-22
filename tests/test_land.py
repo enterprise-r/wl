@@ -1,4 +1,4 @@
-"""Tests for landing and cleanup commands: close, prune, branches."""
+"""Tests for landing and cleanup commands."""
 
 import json
 import os

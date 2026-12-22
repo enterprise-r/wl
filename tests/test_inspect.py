@@ -1,4 +1,4 @@
-"""Tests for read-only inspection commands: status, dirty, ds, news, worklog, patch."""
+"""Tests for read-only inspection commands."""
 
 import json
 import os

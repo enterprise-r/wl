@@ -1,4 +1,4 @@
-"""Command registry: eagerly loads all command subpackages at startup."""
+"""Command registry."""
 
 from . import inspect, land, publish, sync
 

@@ -116,7 +116,6 @@ def _try_fold(b):
 def _fold_and_tag(b):
     """Fold, tag and sign in one rebase. Returns False on conflicts, aborted and said where."""
     git.save_lease(b)
-    # Write a temp copy of refs.py from memory so rebasing wl's own checkout works.
     with tempfile.NamedTemporaryFile(
         "w", encoding="utf-8", prefix="wl-refs-", suffix=".py", delete_on_close=False
     ) as f:
@@ -214,7 +213,6 @@ def _next_is_fold(worktree):
 
 
 def _print_stopped_step(worktree="."):
-    """Print the step an autosquash rebase stopped at."""
     done = _rebase_lines(worktree, "done")
     step = r"([a-z]+)(?: -[Cc])? ([0-9a-f]{7})[0-9a-f]* (?:# )?(.*)$"
     if done and (m := re.match(step, done[-1])):

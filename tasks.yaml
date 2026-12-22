@@ -1,14 +1,10 @@
 # Workline tasks for mani: import this file from the mani.yaml of a tree (README.md, "Running
 # with mani"). They need wl on PATH, which reads its modes from the environment.
 #
-# Task text is the desc. mani list tasks prints it. A task acts when run, unless its action
-# is hard to undo or has consequences for others: then its desc names APPLY=1, and without it
-# the task prints what it would do, marked (dry-run). - means nothing to do here. BRANCH=<w>
-# runs a task only on checkouts on it, the others printing nothing; branch and up move to it, and
-# news reads main anyway.
+# Task text is the desc, which mani list tasks prints. A task acts when run, unless its action
+# is hard to undo or has consequences for others: then its desc names APPLY=1.
 
 specs:
-  # Lists only the checkouts and columns with something to say.
   view:
     output: table
     parallel: true

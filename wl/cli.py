@@ -11,7 +11,6 @@ from .commands import COMMANDS
 
 HELP = {"-h", "--help"}
 
-# option: (attribute of Options, value it sets)
 BOOL_FLAGS = {
     "--apply": ("apply", True),
     "--local": ("local", True),

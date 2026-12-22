@@ -10,7 +10,6 @@ _BRANCH_SPECS = {
 
 
 def bash(value_flags, help_flags):
-    """Return the bash completion script for wl."""
     all_cmds = " ".join(sorted([*COMMANDS, "commit-msg", "completion", "help"]))
     help_targets = " ".join(sorted([*COMMANDS, "commit-msg", "completion"]))
     value_patterns = []

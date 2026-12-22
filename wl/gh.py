@@ -11,7 +11,6 @@ from . import git
 
 
 def run(*args, env=None):
-    """Run gh and return CompletedProcess."""
     return subprocess.run(
         ["gh", *args],
         env=env,

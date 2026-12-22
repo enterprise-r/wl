@@ -1,10 +1,7 @@
 """refs: workline commit tag grammar, commit-msg hook, and rebase todo rewriter.
 
 Kept self-contained (standard library only) so wl ready can write SOURCE to a temporary file
-and pass it to git rebase -i even while rebasing wl's own checkout.
-
-usage: refs commit-msg <file>
-       refs todo <file>"""
+and pass it to git rebase -i even while rebasing wl's own checkout."""
 
 import re
 import subprocess
@@ -139,7 +136,6 @@ def commit_msg(path):
 
 
 def rewrite_todo(path):
-    """Rewrite a git rebase todo file in place."""
     lines = Path(path).read_text(encoding="utf-8").split("\n")
     Path(path).write_text("\n".join(todo(lines)), encoding="utf-8")
     return 0

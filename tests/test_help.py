@@ -1,5 +1,3 @@
-"""Tests for the help overview and the help of each command."""
-
 import unittest
 
 from tests.fixture import Workline

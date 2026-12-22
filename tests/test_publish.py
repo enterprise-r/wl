@@ -1,4 +1,4 @@
-"""Tests for publishing and review commands: pr, ready, checks."""
+"""Tests for publishing and review commands."""
 
 import json
 import os

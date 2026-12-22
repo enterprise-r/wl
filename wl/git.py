@@ -2,8 +2,6 @@
 
 import subprocess
 
-# Running git
-
 
 def run(*args, stderr=None):
     """Run a git command and return CompletedProcess, letting its errors through."""
@@ -35,7 +33,6 @@ FETCH = ("fetch", "--prune", "--quiet", "--no-auto-maintenance")
 
 
 def fetch(*args):
-    """Fetch with prune, quiet, and no auto-maintenance. Returns True on success."""
     return do(*FETCH, *args)
 
 
@@ -45,16 +42,12 @@ def on_origin(branch):
     return {0: True, 2: False}.get(p.returncode)
 
 
-# Refs and history
-
-
 def head_branch():
     """Return current branch short name, or None if detached."""
     return stdout("symbolic-ref", "--quiet", "--short", "HEAD")
 
 
 def has_ref(ref):
-    """Return True if ref resolves."""
     return ok("rev-parse", "--verify", "--quiet", ref)
 
 
@@ -64,12 +57,10 @@ def has_branch(branch):
 
 
 def rev_parse(ref, *extra):
-    """Resolve ref via rev-parse --verify --quiet, or None."""
     return stdout("rev-parse", "--verify", "--quiet", *extra, ref)
 
 
 def is_ancestor(anc, desc):
-    """Return True if anc is an ancestor of desc."""
     return ok("merge-base", "--is-ancestor", anc, desc)
 
 
@@ -101,11 +92,7 @@ def patch_id(commit):
     return patch.stdout.decode("utf-8", errors="replace").strip().partition(" ")[0]
 
 
-# The working tree
-
-
 def tracked_clean():
-    """Return True if tracked files have no uncommitted changes."""
     return stdout("status", "--porcelain", "--untracked-files=no", strip=False) == ""
 
 
@@ -136,7 +123,6 @@ def save_lease(branch):
 
 
 def drop_lease(branch):
-    """Delete the lease of branch, if any."""
     ok("update-ref", "-d", _lease_ref(branch))
 
 

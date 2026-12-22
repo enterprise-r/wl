@@ -1,5 +1,3 @@
-"""Tests for `wl completion bash` and the generated bash completion function."""
-
 import os
 import shlex
 import subprocess

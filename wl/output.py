@@ -9,7 +9,6 @@ from . import git, parse
 
 
 def emit(data):
-    """Print one compact JSON object line."""
     print(json.dumps(data, ensure_ascii=False))
 
 

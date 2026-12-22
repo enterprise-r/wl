@@ -22,7 +22,7 @@ def run(opts):
 
     if opts.no_merge:
         lands = False
-    else:  # one landed in any way closes
+    else:  # landed in any way: only close
         landed = _landed(b, tips, opts.gh)
         if landed is None:
             return 1
@@ -132,7 +132,6 @@ def _pr_refusal(pr, sha):
 
 
 def _has_workflows(sha):
-    """True when the tree at sha has GitHub workflows."""
     return bool(git.stdout("ls-tree", "--full-tree", "--name-only", sha, ".github/workflows/"))
 
 

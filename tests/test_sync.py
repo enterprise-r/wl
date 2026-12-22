@@ -1,4 +1,4 @@
-"""Tests for local branch, sync, and rewrite commands: up, rebase, sign."""
+"""Tests for local branch, sync, and rewrite commands."""
 
 import os
 import unittest
