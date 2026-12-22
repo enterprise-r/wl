@@ -9,6 +9,7 @@ import unittest
 from tests.fixture import (
     PR_OPEN_GH,
     STATUS_GH,
+    STEP_GH,
     PullRequestFixture,
     Workline,
     check_run,
@@ -213,6 +214,144 @@ class Ready(Workline):
         os.remove(hook)
         self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
         self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
+
+
+class Individual(Workline):
+    """ready --individual moves the pull request through each commit not yet checked, the gh
+    of tests/step_gh.py running checks on each head it is moved to."""
+
+    gh = STEP_GH
+
+    def push(self, at="w", checked=()):
+        """Push at as w, saving the lease. GitHub has checked the commits checked, and at."""
+        self.git("push", "-q", "origin", f"{at}:refs/heads/w")
+        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        with open(os.path.join(self.dir, "bin", "checked"), "w") as f:
+            f.writelines(f"{sha}\n" for sha in [*checked, self.git("rev-parse", at)])
+
+    def checked(self):
+        """The commits GitHub checked, in order."""
+        with open(os.path.join(self.dir, "bin", "checked")) as f:
+            return f.read().split()
+
+    def ready(self, *args):
+        return self.wl("ready", "--individual", *args)
+
+    def test_it_needs_gh(self):
+        self.assertEqual(
+            self.ready("--no-gh"), (1, ["ready --individual needs gh, drop GH=0"])
+        )
+
+    def test_the_dry_run_lists_the_commits_not_checked(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.commit("g", "g\n", "Add g [w]")
+        tip = self.commit("h", "h\n", "Add h [w]")
+        self.push(checked=[first])
+        self.assertEqual(self.ready(), (0, ["#5 u", "step Add g [w]", "w ready (dry-run)"]))
+        self.assertEqual(self.git("rev-parse", "origin/w"), tip)
+
+    def test_apply_checks_each_commit_then_returns_to_the_tip(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        second = self.commit("g", "g\n", "Add g [w]")
+        tip = self.commit("h", "h\n", "Add h [w]")
+        self.push()
+        self.assertEqual(
+            self.ready("--apply"), (0, ["#5 u", "step Say b [w]", "step Add g [w]", "w ready"])
+        )
+        self.assertEqual(self.checked(), [tip, first, second])
+        self.assertEqual(self.git("rev-parse", "origin/w"), tip)
+        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), tip)
+        self.assertIn("pr ready 5", self.calls())
+
+    def test_it_stops_at_the_first_failing_commit(self):
+        self.commit("f", "b\n", "Say b [w]")
+        broken = self.commit("g", "g\n", "Add g, breaks [w]")
+        tip = self.commit("h", "h\n", "Add h [w]")
+        self.push()
+        code, out = self.ready("--apply")
+        short = self.git("rev-parse", "--short", broken)
+        self.assertEqual((code, out[-1]), (1, f"w stopped at {short}, checks failed: test"))
+        self.assertEqual(self.git("rev-parse", "origin/w"), broken)
+        self.assertEqual(self.git("rev-parse", "HEAD"), tip)
+        self.assertNotIn("pr ready 5", self.calls())
+
+    def test_a_commit_not_checked_stops_it_only_where_it_has_workflows(self):
+        self.commit("f", "b\n", "Say b, skips [w]")
+        os.makedirs(os.path.join(self.repo, ".github", "workflows"))
+        unchecked = self.commit(".github/workflows/ci.yml", "on: push\n", "Add ci, skips [w]")
+        self.commit("g", "g\n", "Add g [w]")
+        self.push()
+        code, out = self.ready("--apply")
+        short = self.git("rev-parse", "--short", unchecked)
+        self.assertEqual(
+            (code, out[-2:]),
+            (
+                1,
+                [
+                    "step Add ci, skips [w]",
+                    f"w stopped at {short}, no checks, its workflows have not run",
+                ],
+            ),
+        )
+        self.assertEqual(self.git("rev-parse", "origin/w"), unchecked)
+
+    def test_it_waits_for_the_checks_of_the_tip_before_it_moves_it(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        tip = self.commit("g", "g\n", "Add g [w]")
+        self.push()
+        with open(os.path.join(self.dir, "bin", "running"), "w") as f:
+            f.write(tip)
+        self.assertEqual(self.ready("--apply")[1][-2:], ["step Say b [w]", "w ready"])
+        gh = [c for c in self.calls() if c.startswith(("pr checks", "api graphql"))]
+        self.assertEqual(gh, ["pr checks 5 --watch", "api graphql -F owner={owner}"])
+        self.assertEqual(self.checked(), [tip, first])
+        self.assertEqual(self.git("rev-parse", "origin/w"), tip)
+
+    def test_it_goes_on_from_the_commit_it_stopped_at(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        second = self.commit("g", "g\n", "Add g [w]")
+        tip = self.commit("h", "h\n", "Add h [w]")
+        self.push(at=first)
+        self.assertEqual(
+            self.ready("--apply")[1][-3:], ["step Add g [w]", "step Add h [w]", "w ready"]
+        )
+        self.assertEqual(self.checked(), [first, second, tip])
+
+    def test_it_goes_on_after_a_rewrite_it_did_not_push(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.push()
+        # As a fold whose push did not happen leaves it: origin/w the lease, HEAD its rewrite.
+        self.git("commit", "-q", "--amend", "--no-edit", "--date=2026-01-02T00:00:00Z")
+        self.assertEqual(self.ready("--apply")[1][-2:], ["step Say b [w]", "w ready"])
+        self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
+
+    def test_a_ready_pull_request_is_a_draft_while_short_of_its_tip(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.commit("g", "g\n", "Add g [w]")
+        self.push()
+        open(os.path.join(self.dir, "bin", "ready"), "w").close()
+        self.assertEqual(self.ready("--apply")[0], 0)
+        readies = [c for c in self.calls() if c.startswith("pr ready")]
+        self.assertEqual(readies, ["pr ready 5 --undo", "pr ready 5"])
+
+    def test_a_fold_keeps_the_checks_of_the_commits_before_it(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        second = self.commit("g", "g\n", "Add g [w]")
+        self.commit("g", "h\n", "fixup", f"--fixup={second}")
+        self.push(checked=[first])
+        self.assertEqual(self.ready()[1][-2], "step Add g [w]")
+        self.assertEqual(self.ready("--apply")[1][-2:], ["step Add g [w]", "w ready"])
+        self.assertEqual(self.git("rev-parse", "HEAD^"), first)
+        self.assertEqual(self.checked()[-1], self.git("rev-parse", "HEAD"))
+        self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
+
+    def test_a_tag_rewrites_and_so_checks_again(self):
+        first = self.commit("f", "b\n", "Say b")
+        self.commit("g", "g\n", "Add g [w]")
+        self.push(checked=[first])
+        self.assertEqual(
+            self.ready()[1][-3:], ["step Say b", "step Add g [w]", "w ready (dry-run)"]
+        )
 
 
 class Push(Workline):

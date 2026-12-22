@@ -86,6 +86,8 @@ why, with git's error where git refused.
 | `#N checks running: ...` / `#N no checks yet`                             | `wl checks --wait`                                                                             |
 | `#N no checks, its workflows have not run`                                | find out why CI has not run on the tip                                                         |
 | `#N checks failed: ...`                                                   | fix the failing checks                                                                         |
+| `<b> stopped at <h>, checks failed: ...` / `..., no checks, ...`          | fix `<h>` with a fixup, or why CI has not run, then `wl ready --individual --apply` again      |
+| `#N head not at <h>`                                                      | GitHub has not taken the push yet: run `wl ready --individual --apply` again                   |
 | `#N still a draft`                                                        | `gh` could not take it out of draft: run `wl ready --apply` again                              |
 | `changed since review`                                                    | code changed since the last review; review again                                               |
 

@@ -124,15 +124,11 @@ def _pr_refusal(pr, sha):
     if any(r.get("state") == "CHANGES_REQUESTED" for r in pr.get("latestReviews") or []):
         lines.append(f"#{n} has changes requested")
     checks = gh.check_words(gh.check_state(pr))
-    if checks == "no checks" and _has_workflows(sha):
+    if checks == "no checks" and git.has_workflows(sha):
         lines.append(f"#{n} no checks, its workflows have not run")
     elif checks not in ("checks passed", "no checks"):
         lines.append(f"#{n} {checks}")
     return lines
-
-
-def _has_workflows(sha):
-    return bool(git.stdout("ls-tree", "--full-tree", "--name-only", sha, ".github/workflows/"))
 
 
 def _finished_issues(b, sha):

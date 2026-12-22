@@ -19,6 +19,7 @@ BOOL_FLAGS = {
     "--no-merge": ("no_merge", True),
     "--no-gh": ("gh", False),
     "--wait": ("wait", True),
+    "--individual": ("individual", True),
     "--worktree": ("worktree", True),
     "--json": ("json", True),
 }
@@ -54,6 +55,8 @@ class Options:
     draft: bool = False
     no_draft: bool = False
     user: str = ""
+    # ready
+    individual: bool = False
     # checks
     wait: bool = False
     # close
@@ -202,6 +205,8 @@ def _apply_env(cmd, allowed, given, opts):
         _set_value(opts, "--onto", env["ONTO"])
     if cmd == "close" and env.get("MERGE") == "0":
         opts.no_merge = True
+    if cmd == "ready" and env.get("INDIVIDUAL") == "1":
+        opts.individual = True
     if cmd == "checks":
         # APPLY=1 waits too, unless WAIT says otherwise.
         opts.wait = opts.wait or (env.get("WAIT") or env.get("APPLY")) == "1"

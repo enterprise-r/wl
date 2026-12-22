@@ -234,6 +234,57 @@ def _wait_head(branch, pr):
     return pr
 
 
+ROLLUP = """
+fragment rollup on Commit {
+  statusCheckRollup {
+    contexts(first: 100) {
+      nodes {
+        __typename
+        ... on CheckRun {
+          name status conclusion startedAt
+          checkSuite { workflowRun { workflow { name } } }
+        }
+        ... on StatusContext { context state }
+      }
+    }
+  }
+}"""
+
+
+def passed(shas):
+    """The commits of shas whose checks passed, in one gh call, or None when gh failed."""
+    if not shas:
+        return set()
+    commits = " ".join(
+        f'c{i}: object(oid: "{sha}") {{ ...rollup }}' for i, sha in enumerate(shas)
+    )
+    query = (
+        "query($owner: String!, $repo: String!) "
+        f"{{ repository(owner: $owner, name: $repo) {{ {commits} }} }}{ROLLUP}"
+    )
+    fields = ("-F", "owner={owner}", "-F", "repo={repo}", "-f", f"query={query}")
+    p = hushed("api", "graphql", *fields, "--jq", ".data.repository")
+    try:
+        repo = json.loads(p.stdout) if p.returncode == 0 else None
+    except ValueError:
+        repo = None
+    if not isinstance(repo, dict):
+        return None
+    out = set()
+    for i, sha in enumerate(shas):
+        rollup = (repo.get(f"c{i}") or {}).get("statusCheckRollup") or {}
+        nodes = [_flat(node) for node in (rollup.get("contexts") or {}).get("nodes") or []]
+        if (check_state({"statusCheckRollup": nodes}) or {}).get("state") == "passed":
+            out.add(sha)
+    return out
+
+
+def _flat(node):
+    """A check run of the commit query as statusCheckRollup gives it on a pull request."""
+    workflow_run = (node.get("checkSuite") or {}).get("workflowRun") or {}
+    return {**node, "workflowName": (workflow_run.get("workflow") or {}).get("name") or ""}
+
+
 def open_pr(branch, fields):
     """The fields of the open pull request of branch, {} when there is none, or None when gh
     failed."""

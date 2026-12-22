@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin")
 WL = os.environ.get("WL") or os.path.join(BIN, "wl")
@@ -57,6 +58,9 @@ case "$1 $2" in
     exec jq -r "$q" "$f" ;;
 esac
 """
+
+
+STEP_GH = Path(__file__).with_name("step_gh.py").read_text()
 
 
 def review(login, state, sha, at="2026-01-01T00:00:00Z"):
@@ -123,6 +127,7 @@ class Workline(unittest.TestCase):
             "MERGE",
             "REMOTE",
             "WAIT",
+            "INDIVIDUAL",
             "ALL",
             "DRAFT",
             "GH_PR_USER",
@@ -205,6 +210,11 @@ class Workline(unittest.TestCase):
             f"GIT_CONFIG_VALUE_{n}": hooks,
         }
 
+    def calls(self):
+        """The gh calls the stub recorded."""
+        with open(os.path.join(self.dir, "bin", "calls")) as f:
+            return f.read().splitlines()
+
     def other(self, branch="w"):
         """A second clone on branch, to move origin/<branch>."""
         other = os.path.join(self.dir, f"other-{branch}")
@@ -249,7 +259,3 @@ class PullRequestFixture(Workline):
         }
         with open(os.path.join(self.dir, "bin", name), "w") as f:
             json.dump([pr], f)
-
-    def calls(self):
-        with open(os.path.join(self.dir, "bin", "calls")) as f:
-            return f.read().splitlines()

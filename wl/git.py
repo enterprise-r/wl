@@ -60,6 +60,11 @@ def rev_parse(ref, *extra):
     return stdout("rev-parse", "--verify", "--quiet", *extra, ref)
 
 
+def has_workflows(commit):
+    """True when the tree of commit has GitHub workflows."""
+    return bool(stdout("ls-tree", "--full-tree", "--name-only", commit, ".github/workflows/"))
+
+
 def is_ancestor(anc, desc):
     return ok("merge-base", "--is-ancestor", anc, desc)
 
@@ -139,9 +144,11 @@ def lease_refusal(branch, remote):
     return [*log.splitlines(), f"{branch} {why}, run up"]
 
 
-def push_lease(branch, sha):
-    """Force-push branch over origin at sha with lease and update the saved lease."""
-    if not do("push", "--quiet", f"--force-with-lease={branch}:{sha}", "origin", branch):
+def push_lease(branch, sha, commit=None):
+    """Force-push branch, or commit as branch, over origin at sha with lease and update the
+    saved lease."""
+    ref = f"{commit}:refs/heads/{branch}" if commit else branch
+    if not do("push", "--quiet", f"--force-with-lease={branch}:{sha}", "origin", ref):
         return False
     save_lease(branch)
     return True

@@ -11,12 +11,15 @@ from pathlib import Path
 from ... import gh, git, refs, workline
 from ...output import done
 
-OPTS = {"--apply", "--local", "--no-gh"}
+OPTS = {"--apply", "--local", "--no-gh", "--individual"}
 AUTOSQUASH = ("rebase", "--quiet", "-i", "--autosquash")
 FOLD_STEP = re.compile(r"^(?:fixup|squash|f|s)\b")
 
 
 def run(opts):
+    if opts.individual and not opts.gh:
+        print("ready --individual needs gh, drop GH=0")
+        return 1
     b, rc = workline.current()
     if rc is not None:
         return rc
@@ -48,7 +51,7 @@ def run(opts):
         print(line)
 
     remote = None if opts.local else git.rev_parse(f"refs/remotes/origin/{b}")
-    if folds or tags:
+    if folds or tags or opts.individual:
         if remote:
             if refusal := git.lease_refusal(b, remote):
                 print("\n".join(refusal))
@@ -68,54 +71,127 @@ def run(opts):
         return 1
 
     if not opts.apply:
-        if folds and not _try_fold(b):
+        tip = _try_fold(b) if folds or tags else "HEAD"
+        if not tip:
             return 1
-    elif not _apply(b, n, draft, folds or tags, remote):
+        if opts.individual and not _list_steps(tip):
+            return 1
+    elif not _apply(b, n, draft, folds or tags, remote, opts.individual):
         return 1
     done(f"{b} ready", opts.apply)
     return 0
 
 
-def _apply(b, n, draft, rewrites, remote):
-    """Rewrite and push what is not ready, and mark the pull request n, if any. Returns False
-    once said why it could not."""
+def _apply(b, n, draft, rewrites, remote, individual):
+    """Rewrite and push what is not ready, one commit at a time when individual, and mark the
+    pull request n, if any. Returns False once said why it could not."""
     if not git.tracked_clean():
         print("dirty")
         return False
     if rewrites:
+        git.save_lease(b)
         if not _fold_and_tag(b):
             return False
-        if remote and not git.push_lease(b, remote):
+        if remote and not individual and not git.push_lease(b, remote):
+            return False
+    if individual:
+        draft = _step(b, n, remote, draft)
+        if draft is None:
             return False
     return not n or _mark_ready(n, draft)
 
 
+def _commits(tip):
+    """[sha, subject] of each commit of origin/main..tip, oldest first."""
+    log = git.stdout("log", "--reverse", "--format=%H %s", f"origin/main..{tip}") or ""
+    return [line.partition(" ")[::2] for line in log.splitlines()]
+
+
+def _unchecked(commits):
+    """The commits whose checks have not passed. None once said gh failed."""
+    passed = gh.passed([sha for sha, _ in commits])
+    if passed is None:
+        print("gh failed")
+        return None
+    return [c for c in commits if c[0] not in passed]
+
+
+def _list_steps(tip):
+    """Print each commit --apply would step through, from tip, HEAD as folded and tagged. A
+    commit the fold and tags leave as it is keeps its checks."""
+    steps = _unchecked(_commits(tip))
+    for _, subject in steps or ():
+        print(f"step {subject}")
+    return steps is not None
+
+
+def _step(b, n, at, draft):
+    """Move origin/<b> from at through each commit over origin/main whose checks have not
+    passed, waiting for them to pass on pull request n, then to HEAD. Pull request n goes back
+    to draft before it is at a commit short of HEAD. Waits first for the checks of at, when HEAD
+    has it, so that moving it cancels none. Returns whether it is a draft, or None once said
+    where it stopped."""
+    if git.is_ancestor(at, "HEAD") and not _settled(b):
+        return None
+    head = git.rev_parse("HEAD")
+    steps = _unchecked(_commits("HEAD"))
+    if steps is None:
+        return None
+    if not draft and any(sha != head for sha, _ in steps):
+        if gh.hushed("pr", "ready", n, "--undo").returncode != 0:
+            print(f"#{n} not a draft")
+            return None
+        draft = True
+    for sha, subject in steps:
+        print(f"step {subject}", flush=True)
+        if sha != at:
+            if not git.push_lease(b, at, sha):
+                return None
+            at = sha
+        pr = _settled(b)
+        if pr is None:
+            return None
+        short = git.stdout("rev-parse", "--short", sha)
+        if pr["head"] != sha:
+            print(f"#{n} head not at {short}")
+            return None
+        if gh.checks(pr) == "failed":
+            print(f"{b} stopped at {short}, {gh.check_words(pr['checks'])}")
+            return None
+        if gh.checks(pr) is None and git.has_workflows(sha):
+            print(f"{b} stopped at {short}, no checks, its workflows have not run")
+            return None
+    return draft if at == head or git.push_lease(b, at, head) else None
+
+
+def _settled(b):
+    """The pull request of b once its checks finish, or None once said gh failed."""
+    found = gh.pr_states(b)
+    pr = gh.settle(b, found[0]) if found else None
+    if pr is None:
+        print("gh failed")
+    return pr
+
+
 def _try_fold(b):
-    """Fold in a throwaway worktree, unsigned. Returns False once said why: no worktree, or
-    conflicts, said where."""
+    """Fold and tag in a throwaway worktree. Returns the fold's tip, or None once said why: no
+    worktree, or conflicts, said where."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         worktree = os.path.join(tmp, "w")
         if not git.do("worktree", "add", "--quiet", "--detach", worktree, "HEAD"):
             print("worktree failed")
-            return False
+            return None
         try:
-            ok = _autosquash(
-                ("-c", "commit.gpgsign=false"),
-                (),
-                {**os.environ, "GIT_SEQUENCE_EDITOR": ":", "GIT_EDITOR": ":"},
-                worktree=worktree,
-            )
-            if not ok:
-                _print_stopped_step(worktree)
-                print(f"{b} conflicts, rebase by hand")
-            return ok
+            ok = _fold_and_tag(b, worktree)
+            return git.stdout("-C", worktree, "rev-parse", "HEAD") if ok else None
         finally:
             git.ok("worktree", "remove", "--force", worktree)
 
 
-def _fold_and_tag(b):
-    """Fold, tag and sign in one rebase. Returns False on conflicts, aborted and said where."""
-    git.save_lease(b)
+def _fold_and_tag(b, trial=None):
+    """Fold, tag and sign in one rebase, or in trial, a worktree, unsigned and without git's
+    errors. Returns False on conflicts, aborted and said where."""
+    worktree = trial or "."
     with tempfile.NamedTemporaryFile(
         "w", encoding="utf-8", prefix="wl-refs-", suffix=".py", delete_on_close=False
     ) as f:
@@ -125,17 +201,18 @@ def _fold_and_tag(b):
         ok = _autosquash(
             # No hooks: the tree's commit-msg may run wl from the checkout being rebased.
             ("-c", f"core.hooksPath={os.devnull}"),
-            ("--gpg-sign",),
+            ("--no-gpg-sign",) if trial else ("--gpg-sign",),
             {
                 **os.environ,
                 "GIT_SEQUENCE_EDITOR": shlex.join([python, f.name, "todo"]),
                 "GIT_EDITOR": shlex.join([python, f.name, "commit-msg"]),
             },
-            show_stderr=True,
+            worktree=worktree,
+            show_stderr=not trial,
         )
     if not ok:
-        _print_stopped_step()
-        git.run("rebase", "--abort")
+        _print_stopped_step(worktree)
+        git.run("-C", worktree, "rebase", "--abort")
         print(f"{b} conflicts, rebase by hand")
     return ok
 

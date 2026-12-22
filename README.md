@@ -130,6 +130,7 @@ A CLI option takes precedence over its environment form. A command that takes no
 | `BIN=1`          |                       | Discard uncommitted and untracked files first: `rebase` and `sign` only with `APPLY=1`; `branch`, `treeat`, `close`, and `up` when it switches, always.    |
 | `MERGE=0`        | `--no-merge`          | `close`: abandon and discard the workline with its commits.                                                                                                |
 | `REMOTE=1`       |                       | `branch`: switch only where `<w>` already exists locally or on `origin`.                                                                                   |
+| `INDIVIDUAL=1`   | `--individual`        | `ready`: push and check one commit at a time.                                                                                                              |
 | `WAIT=1`         | `--wait`              | `checks`: wait until running or pending checks finish.                                                                                                     |
 | `ALL=1`          | `--replace-closes`    | `pr`: replace existing `Closes` lines instead of keeping them.                                                                                             |
 | `DRAFT=1`        | `--draft`             | `pr`: return an open PR to draft.                                                                                                                          |
@@ -161,7 +162,13 @@ A CLI option takes precedence over its environment form. A command that takes no
   be pushed, on `origin/main`, and signed.
 - `ready`: fold `fixup!`/`squash!`/`amend!` commits and add missing workline tags in one
   autosquash rebase on `origin/main`, sign, push with lease, update the PR body, and mark
-  ready. The dry run tries the fold in a throwaway worktree.
+  ready. The dry run tries the fold and tags in a throwaway worktree. `--individual` moves the
+  pull request through each commit whose checks have not passed, waiting for them, then to the
+  tip, so each commit lands checked, and the dry run lists them as `step <subject>`. It stops
+  at the first that fails or has no checks where it has workflows, leaving the pull request
+  there, not marked ready; run again, it goes on from there. A pull request already ready
+  returns to draft while short of its tip. A commit before the first one a fold or tag rewrites
+  stays as it is, with its checks.
 - `checks`: print open PR number, URL, draft, review state, whether the patch changed since
   review, closed issues, and check state. Exits 1 when a check failed.
 - `sign`: re-sign locally from the first unsigned or invalid commit.

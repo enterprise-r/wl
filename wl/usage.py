@@ -9,6 +9,7 @@ OPTIONS = {
     "--closes": ("<list>", "", "issues to add as Closes lines"),
     "--replace-closes": ("", "ALL=1", "drop the Closes lines already there"),
     "--draft": ("", "DRAFT=1", "return an open pull request to draft"),
+    "--individual": ("", "INDIVIDUAL=1", "push and check one commit at a time"),
     "--wait": ("", "WAIT=1", "wait until the checks finish"),
     "--no-merge": ("", "MERGE=0", "discard the workline with its commits"),
     "--field": ("<name>", "", "only branch, dirty, line, main or pr"),

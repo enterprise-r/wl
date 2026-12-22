@@ -160,15 +160,21 @@ tasks:
       each subject with no workline tag with it, in one autosquash rebase on
       origin/main, then signs and pushes with lease as push does.
       Rewrites the pull request body from the commit subjects, keeping existing Closes lines.
-      Without APPLY=1, tries the fold in a throwaway worktree and names the step that conflicts.
+      Without APPLY=1, tries the fold and tags in a throwaway worktree and names the step that
+      conflicts.
       Refuses a branch behind origin/main or with unsigned commits, a conflicting fold, and,
       with gh, a branch whose tip is not pushed.
       BRANCH=<w> marks only checkouts on it. GH=0 runs with no pull request and folds an unpushed
-      branch locally without pushing. LOCAL=1 skips the fetch, gh and push, folding locally only
+      branch locally without pushing. LOCAL=1 skips the fetch, gh and push, folding locally only.
+      INDIVIDUAL=1 pushes each commit whose checks have not passed in turn, waiting for them,
+      and stops at the first that fails or has no checks where it has workflows, leaving the
+      pull request there, not marked ready; run again, it goes on from there. A pull request
+      already ready returns to draft while short of its tip
     spec: view
     env:
       BRANCH: ""
       LOCAL: "0"
+      INDIVIDUAL: "0"
     cmd: wl ready
 
   checks:
