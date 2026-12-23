@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="images/wl-icon.png" width="96" alt="wl logo">
+</p>
+
 # wl - git-fu moves
 
 Short-lived branches that land on `main` as clean, linear history, even when several people
