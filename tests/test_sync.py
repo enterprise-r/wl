@@ -139,6 +139,26 @@ class Reset(Workline):
         self.assertEqual(self.wl("reset"), (0, ["-"]))
 
 
+class Treeat(Workline):
+    """treeat detaches HEAD at the commit a line of tips names."""
+
+    def test_detaches_at_the_tip_of_a_clean_or_dirty_tips_line(self):
+        tip = self.commit("f", "b\n", "Say b [w]")
+        span = f"{self.git('rev-parse', '--short=10', 'main')}..{tip[:10]}"
+        clean, dirty = f"{span} unpushed", f"{span} dirty unpushed"
+        self.assertEqual(self.wl("tips"), (0, [clean]))
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("c\n")
+        self.assertEqual(self.wl("tips"), (0, [dirty]))
+        self.git("checkout", "f")
+        for line, note in ((clean, ""), (dirty, " (manifest dirty)")):
+            with self.subTest(line):
+                self.git("switch", "-q", "main")
+                self.assertEqual(self.wl("treeat", "--tip", line), (0, [tip[:10] + note]))
+                self.assertEqual(self.git("rev-parse", "HEAD"), tip)
+                self.assertEqual(self.git("branch", "--show-current"), "")
+
+
 class Branch(Workline):
     """branch says why git would not switch."""
 
