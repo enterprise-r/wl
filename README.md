@@ -500,6 +500,10 @@ does. Any other reason follows it on the line. Review asks why for each new one.
 | `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                            |
 | `tests/`                | Command-level test suite, run with `tests/run`                                                       |
 
+## Contributing
+
+Pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says what one needs to land.
+
 <p align="center">
   <a href="https://github.com/enterprise-r/wl/actions/workflows/ci.yml"><img src="https://github.com/enterprise-r/wl/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="#tests"><img src="https://img.shields.io/badge/coverage-100%25-brightgreen.svg" alt="Coverage: 100%"></a>
