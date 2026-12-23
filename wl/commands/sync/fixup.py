@@ -7,7 +7,7 @@ from ...output import git_raw
 class Move:
     """A command committing what `ready` folds into a commit of the workline, its target."""
 
-    OPTS = set()
+    OPTS = frozenset()
     TARGET = "[<target>]"
 
     def __init__(self, doc, option, staged):
