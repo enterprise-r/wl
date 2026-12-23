@@ -7,6 +7,9 @@
 Short-lived branches that land on `main` as clean, linear history, even when several people
 share one.
 
+The [wl dojo](https://www.enterprise-r.com/blog/wl-dojo/) is the way in: nine katas, from a
+first workline to a shared one landed with every commit green, recorded for real on GitHub.
+
 Rebasing a shared branch by hand is where work gets lost: a force-push over a colleague's
 commit, a fixup left behind, a branch gone stale. `wl` makes it a few steps on `git` and `gh`,
 and lists what a rewrite or a landing would do before doing it.
@@ -457,7 +460,9 @@ Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed gram
 | `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                            |
 | `tests/`                | Command-level test suite (`python3 -m unittest discover -s tests`)                                   |
 
-[![License: LGPL-3.0-or-later](https://img.shields.io/badge/license-LGPLv3%2B-blue.svg)](LICENSE)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-LGPLv3%2B-blue.svg" alt="License: LGPL-3.0-or-later"></a>
+</p>
 
 ## Notice for enterprise-R members and bots
 
