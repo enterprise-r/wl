@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Run wl as python -m wl does, adding each line of wl/ it ran to the counts file tests/run
+seeds."""
+
+import os
+import pickle
+import runpy
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PACKAGE = os.path.join(ROOT, "wl") + os.sep
+COUNTS = os.path.join(ROOT, "build", "coverage", "counts")
+# Not trace.Trace: skipping the standard library with its ignoredirs skips any module that
+# shares a skipped one's bare name, wl/parse.py with urllib/parse.py; counting it all is slow.
+TOOL = sys.monitoring.COVERAGE_ID
+ran = set()
+
+
+def line(code, n):
+    """Note a line of wl/; never again report this one, nor any line outside wl/."""
+    if code.co_filename.startswith(PACKAGE):
+        ran.add((code.co_filename, n))
+    return sys.monitoring.DISABLE
+
+
+sys.path.insert(0, ROOT)
+sys.monitoring.use_tool_id(TOOL, "traced-wl")
+sys.monitoring.register_callback(TOOL, sys.monitoring.events.LINE, line)
+sys.monitoring.set_events(TOOL, sys.monitoring.events.LINE)
+try:
+    runpy.run_module("wl", run_name="__main__")
+finally:
+    sys.monitoring.set_events(TOOL, 0)
+    with open(COUNTS, "rb") as f:
+        counts, funcs, callers = pickle.load(f)
+    for key in ran:
+        counts[key] = counts.get(key, 0) + 1
+    with open(COUNTS, "wb") as f:
+        pickle.dump((counts, funcs, callers), f)

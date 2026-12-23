@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Run the suite with wl traced, print the line cover of each module of wl/, lowest first,
+and mark each missed line in its .cover file in build/coverage/."""
+
+import os
+import pickle
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+OUT = os.path.join(ROOT, "build", "coverage")
+COUNTS = os.path.join(OUT, "counts")
+
+if os.path.exists(OUT):
+    shutil.rmtree(OUT)
+os.makedirs(OUT)
+# A counts file as trace writes it: (counts, called functions, callers).
+with open(COUNTS, "wb") as f:
+    pickle.dump(({}, {}, {}), f)
+suite = subprocess.run(
+    [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+    check=False,
+    cwd=ROOT,
+    env={**os.environ, "WL": os.path.join(HERE, "traced-wl")},
+)
+head, *rows = subprocess.run(
+    [sys.executable, "-m", "trace", "--report", "--missing", "--summary"]
+    + [f"--file={COUNTS}", f"--coverdir={OUT}"],
+    check=True,
+    capture_output=True,
+    text=True,
+).stdout.splitlines()
+
+
+def cover(row):
+    return float(row.split()[1].rstrip("%"))
+
+
+lines = sum(int(row.split()[0]) for row in rows)
+hit = sum(round(int(row.split()[0]) * cover(row) / 100) for row in rows)
+print(
+    head, *sorted(rows, key=cover), f"{lines:5d}   {100 * hit / lines:.1f}%   total", sep="\n"
+)
+sys.exit(suite.returncode)

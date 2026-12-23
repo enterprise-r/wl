@@ -488,6 +488,7 @@ Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed gram
 | `wl/output.py`          | Text and JSON output formatting                                                                      |
 | `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                            |
 | `tests/`                | Command-level test suite (`python3 -m unittest discover -s tests`)                                   |
+| `tests/run`             | Line cover of `wl/` under the suite, by hand                                                         |
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-LGPLv3%2B-blue.svg" alt="License: LGPL-3.0-or-later"></a>
