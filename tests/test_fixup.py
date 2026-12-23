@@ -54,9 +54,9 @@ class Moves(Workline):
     def test_target_by_prefix_of_any_case_or_a_line_of_the_list(self):
         self.commit("g", "g\n", "Add g [w]")
         line = self.git("log", "-1", "--format=%h  # %s", self.b)
-        for args in ([self.b[:7]], [self.b[:7].upper()], [line], line.split()):
+        for i, args in enumerate(([self.b[:7]], [self.b[:7].upper()], [line], line.split())):
             with self.subTest(args):
-                self.stage(" ".join(args))
+                self.stage(f"{i}\n")
                 self.assertEqual(self.wl("fixup", *args)[0], 0)
                 self.assertEqual(self.git("log", "-1", "--format=%s"), "fixup! Say b [w]")
 
