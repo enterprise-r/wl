@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/wl-on-black.svg">
+    <img src="images/wl-on-white.svg" width="96" alt="wl logo">
+  </picture>
+</p>
+
 # wl - git-fu moves
 
 Short-lived branches that land on `main` as clean, linear history, even when several people
