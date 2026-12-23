@@ -130,6 +130,35 @@ class Ready(Workline):
         self.assertRegex(out[-2], r"^fold fixup [0-9a-f]+ amend! Say b$")
         self.assertEqual(out[-1], "w conflicts, rebase by hand")
 
+    def test_a_workline_behind_origin_main_or_unsigned_is_refused(self):
+        self.commit("f", "b\n", "Say b [w]", "--no-gpg-sign")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(self.wl("ready"), (1, ["w unsigned, sign it"]))
+        other = self.other("main")
+        self.git("commit", "-q", "--allow-empty", "-m", "Main m", cwd=other)
+        self.git("push", "-q", "origin", "main", cwd=other)
+        self.assertEqual(self.wl("ready"), (1, ["w behind origin/main, rebase it"]))
+
+    def test_a_fold_over_what_origin_has_that_it_lacks_is_refused(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        other = self.other()
+        self.git("commit", "-q", "--allow-empty", "-m", "Say c [w]", cwd=other)
+        self.git("push", "-q", "origin", "w", cwd=other)
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        code, out = self.wl("ready", "--no-gh")
+        self.assertEqual((code, out[-1]), (1, "w never up, rebase it"))
+        self.assertRegex(out[-2], r"^origin [0-9a-f]+ Say c \[w\]$")
+
+    def test_a_dirty_apply_is_refused(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        self.git("push", "-q", "-u", "origin", "w")
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("d\n")
+        code, out = self.wl("ready", "--no-gh", "--apply")
+        self.assertEqual((code, out[0], out[-1]), (1, "warning: dirty checkout!", "dirty"))
+
     def test_unpushed_branch_is_refused(self):
         first = self.commit("f", "b\n", "Say b [w]")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
@@ -361,6 +390,54 @@ class Individual(Workline):
         )
 
 
+class IndividualStops(Workline):
+    """ready --individual stops where gh or origin fails it, and says so."""
+
+    gh = STEP_GH
+    push = Individual.push
+
+    def setUp(self):
+        super().setUp()
+        self.first = self.commit("f", "b\n", "Say b [w]")
+        self.commit("g", "g\n", "Add g [w]")
+        self.push(at=self.first, checked=[self.first])
+
+    def ready(self, *args, env=None):
+        """ready --individual --apply, counting gh's calls from 0."""
+        calls = os.path.join(self.dir, "bin", "calls")
+        if os.path.exists(calls):
+            os.remove(calls)
+        return self.wl("ready", "--individual", "--apply", *args, env=env)
+
+    def test_it_stops_where_gh_fails(self):
+        for fails, said in (
+            ("pr list 2", ["gh failed"]),
+            ("api graphql 1", ["gh failed"]),
+            ("pr list 3", ["step Add g [w]", "gh failed"]),
+        ):
+            with self.subTest(fails):
+                code, out = self.ready(env={"FAILS": fails})
+                self.assertEqual((code, out[-len(said) :]), (1, said))
+
+    def test_it_stops_where_the_pull_request_is_not_at_the_step(self):
+        short = self.git("rev-parse", "--short", "HEAD")
+        code, out = self.ready(env={"HEADLESS": "3"})
+        self.assertEqual((code, out[-2:]), (1, ["step Add g [w]", f"#5 head not at {short}"]))
+
+    def test_it_stops_where_gh_will_not_return_it_to_draft(self):
+        self.commit("h", "h\n", "Add h [w]")
+        open(os.path.join(self.dir, "bin", "ready"), "w").close()
+        code, out = self.ready(env={"FAILS": "pr ready 1"})
+        self.assertEqual((code, out[-1]), (1, "#5 not a draft"))
+
+    def test_it_stops_where_origin_refuses_a_step(self):
+        self.refusing_origin()
+        code, out = self.ready(env={"REFUSE": "w", "SAYS": "no"})
+        self.assertEqual((code, out[-1]), (1, "step Add g [w]"))
+        self.assertIn("pre-receive hook declined", self.stderr)
+        self.assertEqual(self.git("rev-parse", "origin/w"), self.first)
+
+
 class Push(Workline):
     """push publishes to origin, with lease when rewritten."""
 
@@ -424,6 +501,17 @@ class Push(Workline):
         self.assertEqual(self.wl("rebase", "--local", "--apply")[0], 0)
         self.assertEqual(self.wl("push"), (0, ["w pushed"]))
         self.assertEqual(self.git("log", "-1", "--format=%s", "origin/w~1"), "Other [w]")
+
+    def test_a_push_with_lease_origin_refuses_fails(self):
+        self.refusing_origin()
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        self.git("commit", "-q", "--amend", "-m", "Say c [w]")
+        self.assertEqual(
+            self.wl("push", "--apply", env={"REFUSE": "w", "SAYS": "no"}), (1, [])
+        )
+        self.assertIn("pre-receive hook declined", self.stderr)
 
     def test_up_to_date_push_refreshes_lease(self):
         first = self.commit("f", "b\n", "Say b [w]")
@@ -532,6 +620,52 @@ class PrOpen(Workline):
         self.assertNotIn("--title", edit.split())
 
 
+class PrAs(Workline):
+    """pr says why it does not propose, and proposes as GH_PR_USER: gh knows the user t, and
+    pr create and edit print the token they ran with."""
+
+    gh = """#!/bin/sh
+case "$1 $2" in
+"auth token") [ "$4" = t ] && echo token || exit 1 ;;
+"pr list") echo "${PRS:-[]}" ;;
+"pr create" | "pr edit") echo "$GH_TOKEN" ;;
+"pr ready") exit 1 ;;
+esac
+"""
+
+    def test_a_workline_not_on_origin_main_or_unsigned_is_refused(self):
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.wl("pr"), (0, ["-"]))
+        self.git("switch", "-q", "w")
+        self.commit("f", "b\n", "Say b [w]", "--no-gpg-sign")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(self.wl("pr"), (1, ["w unsigned, sign it"]))
+        other = self.other("main")
+        self.git("commit", "-q", "--allow-empty", "-m", "Main m", cwd=other)
+        self.git("push", "-q", "origin", "main", cwd=other)
+        self.assertEqual(self.wl("pr"), (1, ["w not on origin/main, rebase it"]))
+
+    def test_it_proposes_as_the_user_logged_in(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(
+            self.wl("pr", "--apply", env={"GH_PR_USER": "u"}),
+            (1, ["u not logged in, gh auth login"]),
+        )
+        self.assertEqual(
+            self.wl("pr", "--apply", env={"GH_PR_USER": "t"}),
+            (0, ["token", "w opened as a draft"]),
+        )
+
+    def test_a_draft_gh_will_not_return_says_so(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        prs = '[{"number": 5, "isDraft": false, "isCrossRepository": false}]'
+        self.assertEqual(
+            self.wl("pr", "--draft", "--apply", env={"PRS": prs}), (1, ["#5 not a draft"])
+        )
+
+
 class SilentGh(Workline):
     """A gh that fails without a word still leaves a reason."""
 
@@ -574,6 +708,18 @@ class Checks(PullRequestFixture):
         self.assertEqual(self.checks(), (0, "closes o/r#94, no checks yet"))
         self.prs()
         self.assertEqual(self.checks(), (0, "closes o/r#94, no checks"))
+
+    def test_with_no_gh_or_no_pull_request_it_says_so(self):
+        self.assertEqual(
+            self.wl("checks", env={"GH": "0"}), (1, ["checks needs gh, drop GH=0"])
+        )
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            f.write("[]")
+        self.assertEqual(self.wl("checks"), (0, ["w has no open pull request"]))
+
+    def test_a_reviewed_commit_origin_lacks_fails_to_fetch(self):
+        self.prs(reviews=[review("r", "APPROVED", "0" * 40)])
+        self.assertEqual(self.wl("checks"), (1, ["fetch failed"]))
 
     def test_a_check_counts_its_latest_run(self):
         self.prs(
@@ -699,10 +845,8 @@ class Checks(PullRequestFixture):
             self.wl("checks", "--wait", timeout=3)
         self.assertEqual(self.calls().count("pr checks 5 --watch"), 1)
 
-    def test_checks_wait_waits_for_pr_head_to_match_origin(self):
-        old = self.git("rev-parse", "HEAD^")
-        self.prs(check_run("test", "SUCCESS"), head=old)
-        self.prs(check_run("test", "FAILURE"), name="next")
+    def serve_next(self):
+        """Make gh list bin/prs once, then bin/next."""
         gh = os.path.join(self.dir, "bin", "gh")
         with open(gh, "w") as f:
             f.write(
@@ -716,8 +860,29 @@ class Checks(PullRequestFixture):
                 'exec jq -r "$q" "$f"\n'
             )
         os.chmod(gh, 0o755)
+
+    def test_checks_wait_waits_for_pr_head_to_match_origin(self):
+        old = self.git("rev-parse", "HEAD^")
+        self.prs(check_run("test", "SUCCESS"), head=old)
+        self.prs(check_run("test", "FAILURE"), name="next")
+        self.serve_next()
         self.assertEqual(self.checks("--wait"), (1, "closes o/r#94, checks failed: test"))
         self.assertEqual(len(self.calls()), 2)
+
+    def test_checks_wait_says_gh_failed_where_the_pull_request_is_gone(self):
+        self.prs(check_run("test", "SUCCESS"), head=self.git("rev-parse", "HEAD^"))
+        with open(os.path.join(self.dir, "bin", "next"), "w") as f:
+            f.write("[]")
+        self.serve_next()
+        self.assertEqual(self.wl("checks", "--wait"), (1, ["gh failed"]))
+
+    def test_checks_wait_watches_again_where_gh_saw_them_done_too_soon(self):
+        running = check_run("test", None, "IN_PROGRESS")
+        self.prs(running)
+        self.prs(running, name="finished")
+        self.prs(check_run("test"), name="later")
+        self.assertEqual(self.checks("--wait"), (0, "closes o/r#94, checks passed"))
+        self.assertEqual(self.calls().count("pr checks 5 --watch"), 2)
 
     def test_checks_wait_fetches_when_origin_moved(self):
         other = self.other()

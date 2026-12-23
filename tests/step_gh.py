@@ -6,6 +6,8 @@
 - The checks of a commit in bin/running are in progress, until pr checks --watch.
 - It is a draft while bin/ready is missing; pr ready makes it, pr ready --undo removes it.
 - api graphql gives the checks of each commit the query asks for, from bin/checked.
+- FAILS, as "<call> <n>", fails the nth call that starts with call; HEADLESS, as "<n>", makes
+  the nth pr list report no head.
 
 Each call is recorded in bin/calls, up to its fourth argument.
 """
@@ -49,7 +51,7 @@ def runs(sha):
     return [{**run, "status": "COMPLETED", "conclusion": conclusion}]
 
 
-def pr_list():
+def pr_list(headless):
     head = git("rev-parse", "refs/heads/w")
     if listed(CHECKED)[-1:] != [head]:
         with open(CHECKED, "a") as f:
@@ -59,7 +61,7 @@ def pr_list():
         "url": "u",
         "isDraft": not os.path.exists(READY),
         "isCrossRepository": False,
-        "headRefOid": head,
+        "headRefOid": "" if headless else head,
         "updatedAt": "2026-01-01T00:00:00Z",
         "reviews": [],
         "reviewDecision": "",
@@ -80,9 +82,19 @@ def graphql(query):
     }
 
 
+def nth(prefix):
+    """How many calls so far start with prefix, this one included."""
+    with open(os.path.join(BIN, "calls")) as f:
+        return sum(line.startswith(prefix) for line in f)
+
+
 args = sys.argv[1:]
+call = " ".join(args[:4])
 with open(os.path.join(BIN, "calls"), "a") as f:
-    f.write(" ".join(args[:4]) + "\n")
+    f.write(call + "\n")
+fails, _, n = os.environ.get("FAILS", "").rpartition(" ")
+if fails and call.startswith(fails) and nth(fails) == int(n):
+    sys.exit(1)
 if args[:2] == ["pr", "checks"]:
     os.remove(RUNNING)
 elif args[:2] == ["pr", "ready"]:
@@ -91,6 +103,6 @@ elif args[:2] == ["pr", "ready"]:
     else:
         open(READY, "w").close()
 elif args[:2] == ["pr", "list"]:
-    print(json.dumps(pr_list()))
+    print(json.dumps(pr_list(os.environ.get("HEADLESS") == str(nth("pr list")))))
 elif args[:2] == ["api", "graphql"]:
     print(json.dumps(graphql(next(a[6:] for a in args if a.startswith("query=")))))

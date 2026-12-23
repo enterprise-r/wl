@@ -43,12 +43,13 @@ esac
 exit 0
 """
 
-# gh pr list runs jq over the stub's pull requests; gh pr checks --watch finishes them.
+# gh pr list runs jq over the stub's pull requests; gh pr checks --watch finishes them, as
+# bin/finished has them, then as bin/later has them where there is one.
 LANDING_GH = """#!/bin/sh
 d=$(dirname "$0")
 echo "$*" >>"$d/calls"
 case "$1 $2" in
-  "pr checks") cp "$d/finished" "$d/prs" ;;
+  "pr checks") cp "$d/finished" "$d/prs"; [ ! -f "$d/later" ] || mv "$d/later" "$d/finished" ;;
   "pr list")
     case " $* " in
       *" merged "*) echo '[]' >"$d/merged"; set -- "$@" --file "$d/merged" ;;
