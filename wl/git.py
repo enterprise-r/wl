@@ -155,13 +155,17 @@ def push_lease(branch, sha, commit=None):
 
 
 def own_base(branch, remote):
-    """Where local commits of branch start: the lease when branch contains it, else fork point."""
+    """Where local commits of branch start: the lease when branch contains it, else fork point,
+    and never before its merge-base with origin/main."""
     saved = rev_parse(_lease_ref(branch))
     if saved and is_ancestor(saved, branch):
-        return saved
-    return stdout("merge-base", "--fork-point", remote, branch) or stdout(
-        "merge-base", remote, branch
-    )
+        base = saved
+    else:
+        base = stdout("merge-base", "--fork-point", remote, branch) or stdout(
+            "merge-base", remote, branch
+        )
+    main = stdout("merge-base", "origin/main", branch)
+    return main if main and is_ancestor(base, main) else base
 
 
 def unpush(branch):
