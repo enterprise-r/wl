@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="images/wl-icon.png" width="96" alt="wl logo">
+  <a href="https://www.enterprise-r.com/blog/wl-dojo/"><img src="images/wl-icon.png" width="96" alt="wl logo"></a>
 </p>
 
 # wl - git-fu moves
@@ -9,6 +9,8 @@ share one.
 
 The [wl dojo](https://www.enterprise-r.com/blog/wl-dojo/) is the way in: nine katas, from a
 first workline to a shared one landed with every commit green, recorded for real on GitHub.
+Agents have their own: wl comes with an [agent skill](skills/wl/SKILL.md) that runs a workline
+and reads each output for its next step, and the [installer](#install) can add it.
 
 Rebasing a shared branch by hand is where work gets lost: a force-push over a colleague's
 commit, a fixup left behind, a branch gone stale. `wl` makes it a few steps on `git` and `gh`,
