@@ -47,7 +47,7 @@ def run(opts):
         return 0
 
     switched = git.do("switch", "--quiet", "main")
-    if not switched or not git.do("merge", "--quiet", "--ff-only", "origin/main"):
+    if not switched or not git.fast_forward("origin/main"):
         print("main blocked")
         return 1
     if issues is None:  # GitHub closes the pull request of a landing itself

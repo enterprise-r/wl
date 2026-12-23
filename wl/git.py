@@ -29,6 +29,12 @@ def do(*args):
     return run(*args).returncode == 0
 
 
+def fast_forward(target):
+    """Fast-forward the current branch to target: True if it did, else git's error is on
+    stderr, without its advice on diverged branches."""
+    return do("-c", "advice.diverging=false", "merge", "--quiet", "--ff-only", target)
+
+
 FETCH = ("fetch", "--prune", "--quiet", "--no-auto-maintenance")
 
 

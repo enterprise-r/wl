@@ -141,6 +141,16 @@ class Up(Workline):
         self.assertEqual(self.wl("up"), (0, [said, "w on main"]))
         self.assertEqual(self.git("branch", "--show-current"), "main")
 
+    def test_a_landed_workline_stays_where_main_does_not_fast_forward(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w", "w:main")
+        self.git("push", "-q", "origin", "--delete", "w")
+        self.git("switch", "-q", "main")
+        self.commit("g", "g\n", "Main g")
+        self.git("switch", "-q", "w")
+        self.assertEqual(self.wl("up"), (1, ["main blocked"]))
+        self.assertIn("Not possible to fast-forward", self.stderr)
+
     def test_joining_says_what_keeps_it_on_main(self):
         self.git("push", "-q", "origin", "main:v")
         self.git("switch", "-q", "-c", "u")

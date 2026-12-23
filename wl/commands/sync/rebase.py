@@ -52,7 +52,7 @@ def _replay_onto_remote(b, remote, apply):
         log_lines("--format=origin %h %s", f"{base}..{remote}")
         log_lines("--format=local %h %s", f"{base}..{b}")
     elif behind:
-        if not git.do("merge", "--quiet", "--ff-only", remote):
+        if not git.fast_forward(remote):
             print(f"{b} blocked")
             return False
     elif not workline.rebase(b, "--onto", remote, base):

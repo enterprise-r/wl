@@ -117,7 +117,7 @@ def _leave(b, target, opts, report):
     if not git.tracked_clean() or not git.do("switch", "--quiet", "main"):
         return report.end(1, "blocked", f"{b} blocked")
     was = git.rev_parse("HEAD")
-    if not git.do("merge", "--quiet", "--ff-only", "origin/main"):
+    if not git.fast_forward("origin/main"):
         return report.end(1, "blocked", "main blocked")
     report.came = f"{was}..origin/main"
     return report.end(0, "on-main", f"{b} on main")
@@ -144,7 +144,7 @@ def _follow(b, target, opts, report):
     git refused to reset."""
     was = git.rev_parse(b)
     if git.is_ancestor(b, target):
-        if not git.do("merge", "--quiet", "--ff-only", target):
+        if not git.fast_forward(target):
             report.notes.append(f"{b} blocked")
             return "blocked"
         report.came = f"{was}..{target}"
