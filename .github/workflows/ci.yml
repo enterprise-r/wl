@@ -38,7 +38,7 @@ jobs:
     # Not a push of a commit this job already succeeded on.
     if: ${{ !cancelled() && needs.built.outputs.built != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 6
     permissions:
       contents: read
       checks: write
