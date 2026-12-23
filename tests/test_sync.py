@@ -87,6 +87,15 @@ class Up(Workline):
         self.assertEqual((code, out[-1]), (1, "w unmerged"))
         self.assertIn("1 file changed", out[-2])
 
+    def test_up_joins_from_main_and_says_what_blocks_it_elsewhere(self):
+        self.git("push", "-q", "origin", "main:v")
+        self.git("fetch", "-q", "origin")
+        self.assertEqual(self.wl("up", "v"), (1, ["w checked out, switch to main to join v"]))
+        self.assertEqual(self.git("branch", "--show-current"), "w")
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.wl("up", "v"), (0, ["v joined"]))
+        self.assertEqual(self.git("branch", "--show-current"), "v")
+
     def test_a_blocked_fast_forward_fails_and_says_why(self):
         self.git("push", "-q", "-u", "origin", "w")
         other = self.other()

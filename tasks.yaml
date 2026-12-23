@@ -101,9 +101,9 @@ tasks:
     desc: >-
       Fetch and fast-forward the current branch to its upstream. APPLY=1 resets a diverged
       branch to it. A branch whose upstream is gone returns to main once landed; unmerged work
-      stays. BRANCH=<w> joins <w> from a clean main where origin/<w> exists, and moves only
-      checkouts on it; elsewhere it prints nothing. up saves what it saw on origin as the lease of
-      push. BIN=1 projects are reset first
+      stays. BRANCH=<w> joins <w> from a clean main where origin/<w> exists, and says which
+      branch blocks it; it moves only checkouts on <w>, and prints nothing where origin has no <w>.
+      up saves what it saw on origin as the lease of push. BIN=1 projects are reset first
     spec: view
     env:
       BRANCH: ""

@@ -72,8 +72,8 @@ that makes no substantive change.
 ## Outputs
 
 `-` means nothing to do: on `main`, or already done. On another branch than the one asked for,
-nothing is printed, nor by `patch` with no diff. A command that fails exits non-zero and says
-why, with git's error where git refused.
+nothing is printed, nor by `patch` with no diff; `up <w>` says which branch blocks the join. A
+command that fails exits non-zero and says why, with git's error where git refused.
 
 | Output                                                                    | Next                                                                                           |
 | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -87,6 +87,7 @@ why, with git's error where git refused.
 | `<b> unsigned, sign it`                                                   | `wl sign --apply`, then `wl push --apply`                                                      |
 | `<b> ahead of origin/<b>, push it` / `<b> not pushed, push it`            | `wl push`                                                                                      |
 | `<b> blocked`, `dirty`, `main dirty`                                      | commit or `wl reset --apply`                                                                   |
+| `<b> checked out, switch to main to join <w>`                             | find out why `<b>` is checked out; with its work committed, `wl branch main` and `wl up <w>`   |
 | `fetch failed`                                                            | origin not reached or a ref refused: git's error says why, then run it again                   |
 | `worktree failed`                                                         | git or a hook refused the fold its worktree: fix it, then run `wl ready` again                 |
 | `<b> unmerged`                                                            | not landed; finish it or switch to `main`                                                      |

@@ -55,8 +55,11 @@ def run(opts):
     b = git.head_branch()
     joins = bool(opts.branch) and b != opts.branch
     if joins:
-        if b != "main" or not git.has_ref(f"refs/remotes/origin/{opts.branch}"):
+        if not git.has_ref(f"refs/remotes/origin/{opts.branch}"):
             return 0
+        if b != "main":
+            note = f"{b or 'HEAD'} checked out, switch to main to join {opts.branch}"
+            return report.end(1, "blocked", note)
         b = opts.branch
         rc = _join(b, opts, report)
         if rc is not None:

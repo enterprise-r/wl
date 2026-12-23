@@ -155,7 +155,7 @@ A CLI option takes precedence over its environment form. A command that takes no
 | `APPLY=1`        | `--apply`             | Rewrite, land or delete; without it, print the same marked `(dry-run)`. `push` and `up` always fast-forward, and `close` always deletes a landed workline. |
 | `GH=0`           | `--no-gh`             | Run on `git` alone, with no `gh` calls. `pr` and `checks` refuse.                                                                                          |
 | `LOCAL=1`        | `--local`             | Touch nothing on the network: skip fetch and push, and imply `--no-gh`.                                                                                    |
-| `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print nothing. `branch` and `up` move to `<w>`, and `news` reads `main` anyway.                             |
+| `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print nothing. `branch` and `up` move to `<w>`, `up` saying what blocks it, and `news` reads `main` anyway. |
 | `JSON=1`         | `--json`              | Print one JSON object on a single line, `null` where text prints `-`.                                                                                      |
 | `ONTO=branch`    | `--onto main\|branch` | `rebase`: stop after `origin/<w>` instead of rebasing onto `origin/main`.                                                                                  |
 | `BIN=1`          |                       | Discard uncommitted and untracked files first: `rebase`, `sign`, a resetting `up` with `APPLY=1`; `branch`, `treeat`, `close`, a switching `up`, always.   |
@@ -182,8 +182,9 @@ A CLI option takes precedence over its environment form. A command that takes no
 - `branch`: switch to `<w>`, tracking `origin/<w>` if present or creating it from
   `origin/main`.
 - `up`: fetch and fast-forward to upstream; `--apply` resets a diverged branch; a branch whose
-  upstream is gone returns to `main` once landed; `up <w>` joins `<w>` from a clean `main`.
-  Saves `origin/<w>` in `refs/mani/up/<w>` as the lease for rewrites.
+  upstream is gone returns to `main` once landed; `up <w>` joins `<w>` from a clean `main`, and
+  says which branch blocks it. Saves `origin/<w>` in `refs/mani/up/<w>` as the lease for
+  rewrites.
 - `fixup`, `amend`, `squash`: commit what `ready` folds into a commit over `origin/main`, the
   target: the staged changes as a `fixup!` or `squash!`, or a new message with any staged
   changes as an `amend!`. `<target>` is an abbreviated commit hash, alone or leading a line of
@@ -251,7 +252,8 @@ mani run --all pr APPLY=1 api=12,13 web=34
 - `mani` runs the same command in every selected repository and passes task arguments
   (`APPLY=1`, `BRANCH=login`, …) as environment variables. `BRANCH=<w>` lets you run a step
   across the whole tree: checkouts on `<w>` run it and all others print nothing (`branch` and
-  `up` move checkouts onto `<w>`). `pr` takes the issues to close by project name.
+  `up` move checkouts onto `<w>`, and `up` says which branch blocks a join). `pr` takes the
+  issues to close by project name.
 - A table lists only the checkouts and columns with something to say.
 - `mani run --all patch BRANCH=<w> > <file>` writes the workline as one patch, its paths from
   the tree root: `git apply` takes it there with the checkouts on its base, `git apply -R` with
@@ -265,9 +267,9 @@ mani run --all pr APPLY=1 api=12,13 web=34
 
 ## Outputs and recovery
 
-`-` means nothing to do; off `BRANCH=<w>`, and for an empty `patch`, nothing is printed. What
-each other output asks for next is in the [`wl` skill](skills/wl/SKILL.md#outputs), for people
-and agents alike.
+`-` means nothing to do; off `BRANCH=<w>`, but for an `up` blocked from joining, and for an
+empty `patch`, nothing is printed. What each other output asks for next is in the
+[`wl` skill](skills/wl/SKILL.md#outputs), for people and agents alike.
 
 ## Commit grammar
 
