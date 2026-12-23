@@ -210,6 +210,16 @@ class Workline(unittest.TestCase):
             f"GIT_CONFIG_VALUE_{n}": hooks,
         }
 
+    def refusing_origin(self):
+        """Make origin refuse a push of refs/heads/$REFUSE, saying $SAYS."""
+        hook = os.path.join(self.origin, "hooks", "pre-receive")
+        with open(hook, "w") as f:
+            f.write(
+                "#!/bin/sh\nwhile read old new ref; do\n"
+                '  [ "$ref" != "refs/heads/$REFUSE" ] || { echo "$SAYS"; exit 1; }\ndone\n'
+            )
+        os.chmod(hook, 0o755)
+
     def calls(self):
         """The gh calls the stub recorded."""
         with open(os.path.join(self.dir, "bin", "calls")) as f:

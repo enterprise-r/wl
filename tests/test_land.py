@@ -5,7 +5,7 @@ import os
 import time
 import unittest
 
-from tests.fixture import PullRequestFixture, Workline, check_run
+from tests.fixture import PullRequestFixture, Workline, check_run, review
 
 
 class Close(PullRequestFixture):
@@ -102,6 +102,63 @@ class Close(PullRequestFixture):
             (0, ["w fast-forwarded", "r#94 closed", "w closed"]),
         )
         self.assertEqual(self.git("rev-parse", "origin/main"), self.tip)
+
+
+class Refusals(PullRequestFixture):
+    """close says why it does not land, and what origin refused it."""
+
+    def setUp(self):
+        super().setUp()
+        self.refusing_origin()
+
+    def test_close_says_why_it_does_not_land(self):
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.wl("close"), (0, ["-"]))
+        self.git("switch", "-q", "--orphan", "v")
+        self.assertEqual(self.wl("close"), (0, ["-"]))
+        self.git("switch", "-q", "w")
+        self.prs(check_run("test"), head="0" * 40)
+        self.assertEqual(self.wl("close"), (1, [f"#5 is at 0000000, not {self.tip[:7]}"]))
+        self.prs(check_run("test"), reviews=[review("r", "CHANGES_REQUESTED", self.tip)])
+        with open(os.path.join(self.dir, "bin", "prs")) as f:
+            [pr] = json.load(f)
+        pr["isDraft"], pr["latestReviews"] = True, pr["reviews"]
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            json.dump([pr], f)
+        self.assertEqual(
+            self.wl("close"), (1, ["#5 is a draft, ready it", "#5 has changes requested"])
+        )
+        self.commit("g", "g\n", "Add g [w]")
+        self.assertEqual(self.wl("close", "--no-gh"), (1, ["w differs from origin/w"]))
+        self.git("push", "-q", "origin", "w")
+        other = self.other("main")
+        self.git("commit", "-q", "--allow-empty", "-m", "Main m", cwd=other)
+        self.git("push", "-q", "origin", "main", cwd=other)
+        self.assertEqual(self.wl("close", "--no-gh"), (1, ["w not on origin/main, rebase it"]))
+
+    def test_close_says_what_origin_refused(self):
+        env = {"GH": "0"}
+        refused = {**env, "REFUSE": "main", "SAYS": "no"}
+        self.assertEqual(self.wl("close", "--apply", env=refused), (1, []))
+        self.assertIn("pre-receive hook declined", self.stderr)
+        protected = {**env, "REFUSE": "w", "SAYS": "GH006: Protected branch update failed"}
+        self.assertEqual(
+            self.wl("close", "--apply", env=protected),
+            (0, ["w fast-forwarded", "kept origin/w (protected)", "w closed"]),
+        )
+
+    def test_prune_says_what_origin_refused(self):
+        env = {"GH": "0", "REFUSE": "w"}
+        self.git("push", "-q", "origin", "w:main")
+        self.git("switch", "-q", "main")
+        self.git("worktree", "add", "-q", os.path.join(self.dir, "wt"), "w")
+        code, out = self.wl("prune", "--apply", env={**env, "SAYS": "no"})
+        self.assertEqual((code, out[0][:28]), (0, "origin/w not deleted: error:"))
+        self.assertEqual(out[1:], [])
+        self.assertEqual(
+            self.wl("prune", "--apply", env={**env, "SAYS": "GH013: rules"}),
+            (0, ["kept origin/w (protected)"]),
+        )
 
 
 class Prune(Workline):
