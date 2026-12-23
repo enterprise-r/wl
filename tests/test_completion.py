@@ -104,7 +104,14 @@ class Completion(Workline):
             set(self._complete("wl", "up", "w", "")),
             COMMANDS["up"].OPTS | {"-h", "--help"},
         )
+        self.assertEqual(self._complete("wl", "branch", "l"), ["local-only"])
         self.assertEqual(self._complete("wl", "branch", "", cwd=self.dir), [])
+
+    def test_branch_names_are_not_expanded(self):
+        hostile = "$(touch${IFS}pwned)"
+        self.git("update-ref", f"refs/remotes/origin/{hostile}", "origin/main")
+        self.assertEqual(self._complete("wl", "up", ""), [hostile])
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "pwned")))
 
     def test_target_completion(self):
         b = self.commit("f", "b\n", "Say b [w]")

@@ -42,7 +42,7 @@ def bash(value_flags, help_flags):
                 f'      if [[ "$cur" == -* ]] || ((has_pos)); then\n'
                 f'        _wl_reply -W "{opts}" -- "$cur"\n'
                 f"      else\n"
-                f'        _wl_reply -W "$(_wl_branches {spec})" -- "$cur"\n'
+                f'        _wl_branches "$cur" {spec}\n'
                 f"      fi\n"
                 f"      ;;"
             )
@@ -68,18 +68,21 @@ def bash(value_flags, help_flags):
         [
             "# bash completion for wl",
             "",
+            "# Branches of the namespaces starting with cur, matched here: compgen -W would expand",
+            "# a ref name such as $(cmd).",
             "_wl_branches() {",
-            '  local drop_main="$1" ns b',
-            "  shift",
-            '  for ns in "$@"; do',
-            '    git for-each-ref --format="%(refname:lstrip=${ns##*:})" "${ns%%:*}" 2>/dev/null',
-            "  done | while IFS= read -r b; do",
+            '  local cur="$1" drop_main="$2" ns b',
+            "  shift 2",
+            "  COMPREPLY=()",
+            "  while IFS= read -r b; do",
             '    case "$b" in',
             '      "" | HEAD | archive/*) continue ;;',
             '      main) [[ "$drop_main" == 1 ]] && continue ;;',
             "    esac",
-            "    printf '%s\\n' \"$b\"",
-            "  done | sort -u",
+            '    [[ "$b" == "$cur"* ]] && COMPREPLY+=("$b")',
+            '  done < <(for ns in "$@"; do',
+            '    git for-each-ref --format="%(refname:lstrip=${ns##*:})" "${ns%%:*}" 2>/dev/null',
+            "  done | sort -u)",
             "}",
             "",
             "# Commits over origin/main, but folds and repeated subjects, oldest first, as",
