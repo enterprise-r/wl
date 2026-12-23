@@ -66,11 +66,13 @@ class Close(PullRequestFixture):
     def test_a_discard_is_listed_as_its_run_prints_it(self):
         self.prs()
         code, out = self.wl("close", "--no-merge")
-        self.assertEqual((code, out[1:]), (0, ["#5 closed (dry-run)", "w closed (dry-run)"]))
-        self.assertRegex(out[0], r"^lost [0-9a-f]+ Say b \[w\]$")
+        self.assertEqual(
+            (code, out[1:]), (0, ["#5 closed (dry-run)", "w discarded (dry-run)"])
+        )
+        self.assertRegex(out[0], r"^discarded [0-9a-f]+ Say b \[w\]$")
         self.assertEqual(self.git("branch", "--show-current"), "w")
         self.assertEqual(
-            self.wl("close", "--no-merge", "--apply"), (0, ["#5 closed", "w closed"])
+            self.wl("close", "--no-merge", "--apply"), (0, ["#5 closed", "w discarded"])
         )
 
     def test_close_leaves_a_forks_pull_request_of_the_same_name(self):

@@ -113,7 +113,7 @@ exit 1
         self.assertEqual(self.wl("status", "--field", "pr"), (0, ["-"]))
         self.assertEqual(self.wl("status", "--field", "pr", "--json"), (0, ['{"pr": null}']))
         self.assertEqual(self.wl("branches"), (0, ["w"]))
-        self.assertEqual(self.wl("close", "--no-merge")[1][-1], "w closed (dry-run)")
+        self.assertEqual(self.wl("close", "--no-merge")[1][-1], "w discarded (dry-run)")
 
     def test_prune_judges_landed_by_git_alone(self):
         self.commit("f", "b\n", "Say b [w]")
@@ -201,7 +201,7 @@ class EnvModes(Workline):
         )
         self.assertEqual(
             self.wl("close", env={"MERGE": "0", "GH": "0"})[1][-1],
-            "w closed (dry-run)",
+            "w discarded (dry-run)",
         )
         self.git("switch", "-q", "main")
         self.commit("m", "m\n", "Main m")

@@ -60,20 +60,20 @@ def run(opts):
     if local:
         git.run("branch", "--quiet", "-D", b)
     git.drop_lease(b)
-    print(f"{b} closed")
+    print(f"{b} discarded" if opts.no_merge else f"{b} closed")
     return 0
 
 
 def _list_close(b, tips, issues, opts):
     """Print what closing would, after the commits a discard loses."""
     if opts.no_merge:
-        log_lines("--format=lost %h %s", *tips, "--not", "origin/main")
+        log_lines("--format=discarded %h %s", *tips, "--not", "origin/main")
         n, _ = _open_pr(b, opts.gh)
         if n:
             done(f"#{n} closed", opts.apply)
     for issue in issues:
         done(f"{_short(issue)} closed", opts.apply)
-    done(f"{b} closed", opts.apply)
+    done(f"{b} discarded" if opts.no_merge else f"{b} closed", opts.apply)
 
 
 def _land(b, sha, opts):

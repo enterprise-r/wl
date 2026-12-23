@@ -92,6 +92,7 @@ command that fails exits non-zero and says why, with git's error where git refus
 | `worktree failed`                                                         | git or a hook refused the fold its worktree: fix it, then run `wl ready` again                 |
 | `<b> unmerged`                                                            | not landed; finish it or switch to `main`                                                      |
 | `kept <b> (unmerged)`                                                     | its upstream is gone with commits not landed; ask before deleting it                           |
+| `discarded <h> <subject>`                                                 | `close --no-merge` drops this commit: check it before `--apply`                                |
 | `#N is a draft, ready it`                                                 | `wl ready --apply`                                                                             |
 | `#N checks running: ...` / `#N no checks yet`                             | `wl checks --wait`                                                                             |
 | `#N no checks, its workflows have not run`                                | find out why CI has not run on the tip                                                         |
