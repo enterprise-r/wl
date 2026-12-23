@@ -158,7 +158,7 @@ A CLI option takes precedence over its environment form. A command that takes no
 | `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print nothing. `branch` and `up` move to `<w>`, and `news` reads `main` anyway.                             |
 | `JSON=1`         | `--json`              | Print one JSON object on a single line, `null` where text prints `-`.                                                                                      |
 | `ONTO=branch`    | `--onto main\|branch` | `rebase`: stop after `origin/<w>` instead of rebasing onto `origin/main`.                                                                                  |
-| `BIN=1`          |                       | Discard uncommitted and untracked files first: `rebase` and `sign` only with `APPLY=1`; `branch`, `treeat`, `close`, and `up` when it switches, always.    |
+| `BIN=1`          |                       | Discard uncommitted and untracked files first: `rebase`, `sign`, a resetting `up` with `APPLY=1`; `branch`, `treeat`, `close`, a switching `up`, always.   |
 | `MERGE=0`        | `--no-merge`          | `close`: abandon and discard the workline with its commits.                                                                                                |
 | `REMOTE=1`       |                       | `branch`: switch only where `<w>` already exists locally or on `origin`.                                                                                   |
 | `INDIVIDUAL=1`   | `--individual`        | `ready`: push and check one commit at a time; the environment form yields to `LOCAL=1` and `GH=0`.                                                         |

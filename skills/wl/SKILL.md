@@ -18,15 +18,17 @@ environment form of each.
 ## Rules
 
 - Run `wl status` first: branch, uncommitted files, ahead and behind its upstream (`line`) and
-  `origin/main` (`main`), and pull request.
-- `rebase`, `sign`, `pr`, `ready`, `close`, `prune`, `reset` and a forced `push` need
-  `--apply`. Without it they print what they would do, marked `(dry-run)`: show that, and apply
-  once it is approved.
+  `origin/main` (`main`), and pull request. `line !PUSH` means it was never pushed.
+- `rebase`, `sign`, `pr`, `ready`, `close`, `prune`, `reset`, a forced `push` and an `up` that
+  resets need `--apply`. Without it they print what they would do, marked `(dry-run)`: show
+  that, and apply once it is approved.
 - These act at once: `branch` switches; `push` and `up` fast-forward; `close` deletes a
   workline that has landed.
 - Never run `wl close` without explicit approval. `--apply` lands the workline on `main`;
   `--no-merge --apply` discards it with its commits.
 - `wl reset --apply` discards uncommitted and untracked files: look at them first.
+- `wl up --apply` resets a diverged workline to `origin/<w>`, dropping the commits its dry run
+  lists as `local`: keep them with `wl rebase` instead, unless they are to go.
 - Run `wl up` before a rewrite. It saves what is on `origin` as the lease a forced push checks,
   so nobody's commits are overwritten. Never force-push with `git`.
 - Apply `rebase` with `--local --apply`: it skips the fetch, so it does what the list showed.
@@ -36,28 +38,34 @@ environment form of each.
 1. Open: `wl branch <w>`, from `origin/main` when new. Join another's: `wl up <w>`, from a
    clean `main`.
 2. Commit, then `wl push`. Take others' commits with `wl up`.
-3. Fix a commit already made with `wl fixup <sha>`, or reword it with `wl amend <sha>`; `ready`
-   folds them.
+3. Fix a commit already made with `wl fixup <sha>` or `wl squash <sha>`, or reword it with
+   `wl amend <sha>`; `ready` folds them. With no `<sha>` they take the only commit, else list
+   the targets as `<sha>  # <subject>` and exit 1. `amend` and `squash` open the editor: set
+   `GIT_EDITOR` to a command that writes the message.
 4. Replay onto `origin/<w>`, then `origin/main`: `wl up`, `wl rebase`,
    `wl rebase --local --apply`, `wl push --apply`. A follower stops at `origin/<w>`:
    `--onto branch`.
 5. Propose: `wl pr --closes 12,13`, then with `--apply`. It opens or updates a draft whose body
    lists the commits. The workline must be pushed, on `origin/main` and signed.
 6. Mark ready: `wl ready`, then `wl ready --apply`. It folds the fixups, tags the subjects,
-   signs, pushes and takes the pull request out of draft.
+   signs, pushes and takes the pull request out of draft. Its dry run lists the commits to
+   fold, `tag <sha>` for each subject to tag and, with `--individual`, `step <subject>` for
+   each commit the pull request stops at.
 7. Follow: `wl checks`, or `wl checks --wait`. It exits 1 when a check failed.
 8. Land, once approved: `wl close --apply`. It needs the pull request at the workline's tip,
    not a draft, with no changes requested and its checks passed.
 9. Elsewhere, `wl up` returns a landed workline to `main`, and `wl prune` lists the branches
    left over.
 
-To look: `wl worklog` (commits), `wl ds` (diff stat) and `wl patch` (the whole diff,
-uncommitted changes included), all over `origin/main`.
+To look: `wl worklog` (commits), `wl ds` (diff stat), `wl files` and `wl patch` (the whole
+diff, uncommitted changes included), all over `origin/main`; `wl dirty` (uncommitted files),
+`wl branches` (live branches and their pull requests) and `wl news` (`main` since midnight).
 
 ## Commit subjects
 
 A subject ends with the workline's tag, any issues of its repository inside: `Say b [<w> #12]`.
-`wl ready` adds a missing tag, as does `wl commit-msg` where it is the git hook. `[fix]` and
+`wl ready` adds a missing tag, as does `wl commit-msg` where it is the git hook: a script, not
+a symlink, at `.git/hooks/commit-msg` that runs `exec wl commit-msg "$1"`. `[fix]` and
 `[bonus]` mark a commit that stands alone, and are kept. A `Mechanical` trailer marks a commit
 that makes no substantive change.
 
@@ -71,8 +79,8 @@ why, with git's error where git refused.
 | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `<b> pushed (dry-run)`                                                    | rewritten: review the `origin` lines, then `wl push --apply`                                   |
 | `<b> behind origin/main, rebase it` / `<b> not on origin/main, rebase it` | `wl up`, `wl rebase --local --apply`, then `wl push --apply`                                   |
-| `<b> diverged, rebase onto origin/<b> keeps both`                         | keep both with `wl rebase --apply` (`--onto branch` as follower), or drop with `wl up --apply` |
-| `<b> conflicts, rebase by hand`                                           | conflicting step aborted; rebase with `git`, resolve, then `wl push --apply`                   |
+| `<b> diverged, rebase onto origin/<b> keeps both`                         | keep both with `wl rebase` (`--onto branch` as follower), or drop `local` with `wl up --apply` |
+| `<b> conflicts, rebase by hand`                                           | step aborted; redo it with `git` (below), resolve, then run the `wl` step again                |
 | `<b> not rebased`                                                         | aborted; git's error says why                                                                  |
 | `<b> not a workline name`                                                 | rename it lowercase, with no `/`: `git branch -m <w>`                                          |
 | `<b> never up, rebase it` / `<b> moved on origin since up, rebase it`     | review the `origin` commits listed, then `wl rebase` as for `diverged`                         |
@@ -92,6 +100,15 @@ why, with git's error where git refused.
 | `#N still a draft`                                                        | `gh` could not take it out of draft: run `wl ready --apply` again                              |
 | `changed since review`                                                    | code changed since the last review; review again                                               |
 
+A step that conflicts is redone with `git`:
+
+- `rebase` onto `origin/<w>`: `git rebase --onto origin/<w> <base>`, `<base>` the parent of the
+  oldest `local` commit its dry run lists. A commit rewritten since the lease conflicts there
+  with its old version, or is dropped for it when only reworded.
+- `rebase` onto `origin/main`: `git rebase origin/main`.
+- `ready`, which prints `fold <step> <sha>` first:
+  `GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash origin/main`.
+
 ## Modes
 
 - `--no-gh` works on `git` alone; `--local` also skips fetch and push.
@@ -100,4 +117,5 @@ why, with git's error where git refused.
   `LOCAL=1`, `JSON=1`. A command that takes no `--local` or `--json` refuses `LOCAL=1` or
   `JSON=1` too. `BRANCH=<w>` acts only where `<w>` is checked out.
 - `BIN=1` is for repositories of generated files. It discards uncommitted and untracked files
-  before a step, for `branch`, `up` and `close` even without `--apply`.
+  before a step: always for `branch`, `treeat`, `close`, and `up` when it switches; for
+  `rebase`, `sign` and an `up` that resets, with `--apply`.
