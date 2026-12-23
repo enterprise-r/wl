@@ -15,8 +15,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A push to main of a commit pushed before, as by a fast-forward, may have been tested on its
+  # pull request. A new commit, as a squash, is tested.
+  built:
+    name: Built
+    if: github.event_name == 'push' && !github.event.head_commit.distinct
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    permissions:
+      checks: read
+    outputs:
+      built: ${{ steps.built.outputs.built }}
+    steps:
+      - id: built
+        uses: enterprise-r/.github/.github/actions/built@main
+        with:
+          check: Test
+
   test:
     name: Test
+    needs: built
+    # Not a push of a commit this job already succeeded on.
+    if: ${{ !cancelled() && needs.built.outputs.built != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
