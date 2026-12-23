@@ -130,6 +130,19 @@ class Ready(Workline):
         self.assertRegex(out[-2], r"^fold fixup [0-9a-f]+ amend! Say b$")
         self.assertEqual(out[-1], "w conflicts, rebase by hand")
 
+    def test_a_fold_git_cannot_start_in_place_fails_with_its_error(self):
+        first = self.commit("g", "g\n", "Add g [w]")
+        self.git("rm", "-q", "g")
+        self.git("commit", "-q", "-m", "Drop g [w]")
+        self.commit("f", "b\n", "fixup", f"--fixup={first}")
+        self.ready()
+        with open(os.path.join(self.repo, "g"), "w") as f:
+            f.write("untracked\n")
+        code, out = self.wl("ready", "--apply")
+        self.assertEqual((code, out[-1]), (1, "w not rebased"))
+        self.assertIn("untracked working tree files would be overwritten", self.stderr)
+        self.assertNotIn("no rebase in progress", self.stderr)
+
     def test_a_workline_behind_origin_main_or_unsigned_is_refused(self):
         self.commit("f", "b\n", "Say b [w]", "--no-gpg-sign")
         self.git("push", "-q", "-u", "origin", "w")

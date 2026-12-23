@@ -190,7 +190,8 @@ def _try_fold(b):
 
 def _fold_and_tag(b, trial=None):
     """Fold, tag and sign in one rebase, or in trial, a worktree, unsigned and without git's
-    errors. Returns False on conflicts, aborted and said where."""
+    errors. Returns False when it stops, aborted and said where: its conflicts, or git's
+    error."""
     worktree = trial or "."
     with tempfile.NamedTemporaryFile(
         "w", encoding="utf-8", prefix="wl-refs-", suffix=".py", delete_on_close=False
@@ -211,9 +212,10 @@ def _fold_and_tag(b, trial=None):
             show_stderr=not trial,
         )
     if not ok:
+        conflicts = git.stdout("-C", worktree, "diff", "--name-only", "--diff-filter=U")
         _print_stopped_step(worktree)
-        git.run("-C", worktree, "rebase", "--abort")
-        print(f"{b} conflicts, rebase by hand")
+        git.ok("-C", worktree, "rebase", "--abort")
+        print(f"{b} conflicts, rebase by hand" if conflicts else f"{b} not rebased")
     return ok
 
 
