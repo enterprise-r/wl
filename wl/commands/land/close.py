@@ -185,9 +185,6 @@ def _short(issue):
 
 
 def _delete_on_origin(b):
-    result, error = git.unpush(b)
-    if result == "protected":
-        print(f"kept origin/{b} (protected)")
-    elif result == "failed":
-        print(f"origin/{b} not deleted: {error}")
+    if refusal := git.unpush(b):
+        print(refusal)
     git.fetch("origin")

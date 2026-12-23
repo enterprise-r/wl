@@ -80,13 +80,11 @@ def prunable_here(on_origin, merged):
 
 def _delete_on_origin(b, apply):
     tip = git.rev_parse(f"refs/remotes/origin/{b}", "--short")
-    result, error = git.unpush(b) if apply else ("deleted", "")
-    if result == "deleted":
-        done(f"deleted origin/{b} at {tip}", apply)
-    elif result == "protected":
-        print(f"kept origin/{b} (protected)")
+    refusal = git.unpush(b) if apply else ""
+    if refusal:
+        print(refusal)
     else:
-        print(f"origin/{b} not deleted: {error}")
+        done(f"deleted origin/{b} at {tip}", apply)
 
 
 def _delete_here(b, apply):

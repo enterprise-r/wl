@@ -169,8 +169,8 @@ def own_base(branch, remote):
 
 
 def unpush(branch):
-    """Delete origin/<branch>. Returns ("deleted", ""), also when already gone, ("protected",
-    "") when GitHub's rules keep it (GH013, GH006), or ("failed", error line)."""
+    """Delete origin/<branch>, also when already gone. Returns the line saying why it is not:
+    kept when GitHub's rules keep it (GH013, GH006), else git's error; none when deleted."""
     p = subprocess.run(
         ["git", "push", "origin", "--delete", branch],
         check=False,
@@ -179,9 +179,9 @@ def unpush(branch):
         text=True,
     )
     if p.returncode == 0 or "remote ref does not exist" in p.stdout:
-        return "deleted", ""
+        return ""
     if "GH013" in p.stdout or "GH006" in p.stdout:
-        return "protected", ""
+        return f"kept origin/{branch} (protected)"
     lines = p.stdout.splitlines() or [""]
     errors = [line for line in lines if line.startswith(("error:", "fatal:"))]
-    return "failed", errors[0] if errors else lines[-1]
+    return f"origin/{branch} not deleted: {errors[0] if errors else lines[-1]}"
