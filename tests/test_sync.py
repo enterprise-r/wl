@@ -125,6 +125,48 @@ class Up(Workline):
             with self.subTest(step):
                 self.assertEqual(self.wl(step), (1, ["fetch failed"]))
                 self.assertIn("fatal:", self.stderr)
+        self.assertEqual(self.wl("status", "--field", "line"), (1, ["fetch failed"]))
+
+    def test_a_landed_workline_returns_to_main(self):
+        self.assertEqual(self.wl("up"), (0, ["no origin/w"]))
+        self.git("push", "-q", "-u", "origin", "w")
+        said = self.git("log", "-1", "--format=%h %s", self.commit("f", "b\n", "Say b [w]"))
+        self.git("push", "-q", "origin", "w:main")
+        self.assertEqual(self.wl("up"), (0, ["w ahead of origin/w, push it"]))
+        self.git("push", "-q", "origin", "--delete", "w")
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("c\n")
+        self.assertEqual(self.wl("up"), (1, ["w blocked"]))
+        self.git("checkout", "f")
+        self.assertEqual(self.wl("up"), (0, [said, "w on main"]))
+        self.assertEqual(self.git("branch", "--show-current"), "main")
+
+    def test_joining_says_what_keeps_it_on_main(self):
+        self.git("push", "-q", "origin", "main:v")
+        self.git("switch", "-q", "-c", "u")
+        self.commit("g", "g\n", "Add g [u]")
+        self.git("push", "-q", "origin", "u:v")
+        self.git("switch", "-q", "main")
+        self.git("branch", "-q", "-D", "u")
+        with open(os.path.join(self.repo, "g"), "w") as f:
+            f.write("untracked\n")
+        self.assertEqual(self.wl("up", "v"), (1, ["v blocked"]))
+        os.remove(os.path.join(self.repo, "g"))
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("c\n")
+        self.assertEqual(self.wl("up", "v"), (1, ["main dirty, commit or reset to join v"]))
+        self.git("checkout", "f")
+        self.git("branch", "-q", "v", "main")
+        self.git("switch", "-q", "v")
+        self.commit("h", "h\n", "Add h [v]")
+        self.git("switch", "-q", "main")
+        self.assertEqual(
+            self.wl("up", "v"), (0, ["v has local commits, branch switches to it"])
+        )
+
+    def test_an_unborn_branch_has_nothing_to_follow(self):
+        self.git("switch", "-q", "--orphan", "v")
+        self.assertEqual(self.wl("up"), (0, ["-"]))
 
 
 class Reset(Workline):
@@ -158,6 +200,26 @@ class Treeat(Workline):
                 self.assertEqual(self.git("rev-parse", "HEAD"), tip)
                 self.assertEqual(self.git("branch", "--show-current"), "")
 
+    def test_refuses_a_line_it_cannot_detach_at(self):
+        tip = self.commit("g", "g\n", "Add g [w]")[:10]
+        self.assertEqual(self.wl("treeat", "--tip", tip), (0, ["-"]))
+        self.git("switch", "-q", "main")
+        with open(os.path.join(self.repo, "g"), "w") as f:
+            f.write("untracked\n")
+        self.assertEqual(self.wl("treeat", "--tip", tip), (1, [f"{tip} blocked"]))
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("c\n")
+        self.assertEqual(self.wl("treeat"), (1, ["tip is required"]))
+        for line, said in (
+            (f"{tip}\n{tip}", "duplicate entry"),
+            (f"{tip} pushed", f"bad tip: {tip} pushed"),
+            ("0123456789", "0123456789 not found"),
+            (tip, "dirty"),
+        ):
+            with self.subTest(line):
+                self.assertEqual(self.wl("treeat", "--tip", line), (1, [said]))
+        self.assertEqual(self.git("branch", "--show-current"), "main")
+
 
 class Branch(Workline):
     """branch says why git would not switch."""
@@ -170,6 +232,11 @@ class Branch(Workline):
         self.assertEqual(self.wl("branch", "w"), (1, ["w blocked"]))
         self.assertIn("would be overwritten", self.stderr)
         self.assertNotIn("already exists", self.stderr)
+
+    def test_a_workline_only_origin_has_is_tracked(self):
+        self.git("push", "-q", "origin", "main:v", cwd=self.other("main"))
+        self.assertEqual(self.wl("branch", "v"), (0, ["v"]))
+        self.assertEqual(self.git("rev-parse", "--abbrev-ref", "v@{u}"), "origin/v")
 
     def test_a_failing_post_checkout_hook_is_not_silent(self):
         env = {**self.failing_hook("post-checkout"), "GH": "0"}
@@ -388,6 +455,19 @@ class Rebase(Workline):
             self.git("log", "--reverse", "--format=%s", "origin/main..HEAD").splitlines(),
             ["Say b [w]", "Origin g [w]"],
         )
+
+    def test_a_replay_onto_origin_branch_git_refuses_stops_there(self):
+        self.git("push", "-q", "-u", "origin", "w")
+        other = self.other()
+        self.commit_in(other, "g", "g\n", "Add g [w]")
+        self.git("push", "-q", "origin", "w", cwd=other)
+        self.git("fetch", "-q", "origin")
+        with open(os.path.join(self.repo, "g"), "w") as f:
+            f.write("untracked\n")
+        self.assertEqual(self.wl("rebase", "--apply"), (1, ["w blocked"]))
+        os.remove(os.path.join(self.repo, "g"))
+        self.commit("g", "h\n", "Add h [w]")
+        self.assertEqual(self.wl("rebase", "--apply"), (1, ["w conflicts, rebase by hand"]))
 
     def test_conflicts_abort_cleanly_and_dirty_refused_unless_bin(self):
         self.commit("f", "b\n", "Say b [w]")
