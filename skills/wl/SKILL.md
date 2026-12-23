@@ -75,7 +75,7 @@ why, with git's error where git refused.
 | `<b> conflicts, rebase by hand`                                           | conflicting step aborted; rebase with `git`, resolve, then `wl push --apply`                   |
 | `<b> not rebased`                                                         | aborted; git's error says why                                                                  |
 | `<b> not a workline name`                                                 | rename it lowercase, with no `/`: `git branch -m <w>`                                          |
-| `<b> never up, run up` / `<b> moved on origin since up, run up`           | run `wl up`, review remote commits, then rewrite/push again                                    |
+| `<b> never up, rebase it` / `<b> moved on origin since up, rebase it`     | review the `origin` commits listed, then `wl rebase` as for `diverged`                         |
 | `<b> unsigned, sign it`                                                   | `wl sign --apply`, then `wl push --apply`                                                      |
 | `<b> ahead of origin/<b>, push it` / `<b> not pushed, push it`            | `wl push`                                                                                      |
 | `<b> blocked`, `dirty`, `main dirty`                                      | commit or `wl reset --apply`                                                                   |

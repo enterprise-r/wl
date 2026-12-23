@@ -141,7 +141,7 @@ def lease_refusal(branch, remote):
         return []
     log = stdout("log", "--reverse", "--format=origin %h %s", f"{branch}..{remote}") or ""
     why = "moved on origin since up" if saved else "never up"
-    return [*log.splitlines(), f"{branch} {why}, run up"]
+    return [*log.splitlines(), f"{branch} {why}, rebase it"]
 
 
 def push_lease(branch, sha, commit=None):

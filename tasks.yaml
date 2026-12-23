@@ -132,8 +132,8 @@ tasks:
   push:
     desc: >-
       Push the current workline to origin and track it. APPLY=1 force-pushes a rewritten branch
-      with the lease of up or rebase; when origin moved since, or neither ran, it refuses: run up.
-      BRANCH=<w> pushes only checkouts on it
+      with the lease of up or rebase; when origin moved since, or neither ran, it refuses:
+      rebase it. BRANCH=<w> pushes only checkouts on it
     spec: view
     env:
       BRANCH: ""
