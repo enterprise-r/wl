@@ -198,7 +198,7 @@ class Ready(Workline):
         self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
         self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), folded)
         code, out = self.wl("push", "--apply")
-        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, run up"))
+        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
 
     def test_apply_saves_lease_before_fold_so_a_failed_push_can_be_retried(self):
         first = self.commit("f", "b\n", "Say b [w]")
@@ -402,13 +402,13 @@ class Push(Workline):
         self.git("commit", "-q", "--amend", "-m", "Say b2 [w]")
         for args in ((), ("--apply",)):
             code, out = self.wl("push", *args)
-            self.assertEqual((code, out[-1]), (1, "w never up, run up"))
+            self.assertEqual((code, out[-1]), (1, "w never up, rebase it"))
         self.git("update-ref", "refs/mani/up/w", first)
         other = self.other()
         self.git("commit", "-q", "--allow-empty", "-m", "Other [w]", cwd=other)
         self.git("push", "-q", "origin", "w", cwd=other)
         code, out = self.wl("push", "--apply")
-        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, run up"))
+        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
         self.assertRegex(out[-2], r"^origin [0-9a-f]+ Other \[w\]$")
 
     def test_up_to_date_push_refreshes_lease(self):
