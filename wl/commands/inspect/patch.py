@@ -27,11 +27,11 @@ def run(opts):
     diff = ("-c", "core.quotepath=off", "diff", *plain, *prefixes, base)
     if opts.json:
         p = git.run(*diff)
-        if p.returncode != 0:
+        if p.returncode != 0:  # pragma: no cover
             return _fail(opts, "diff failed")
         emit({"base": base, "patch": p.stdout or None})
         return 0
-    if git_raw(*diff):
+    if git_raw(*diff):  # pragma: no cover
         return _fail(opts, "diff failed")
     return 0
 

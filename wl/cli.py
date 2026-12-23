@@ -130,7 +130,7 @@ def _version():
     version_file = Path(__file__).resolve().parent.parent / "VERSION"
     if version_file.is_file():
         return version_file.read_text(encoding="utf-8").strip()
-    return importlib.metadata.version("wl")
+    return importlib.metadata.version("wl")  # pragma: no cover, installed only
 
 
 def _help(cmd):

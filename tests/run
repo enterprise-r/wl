@@ -1,17 +1,48 @@
 #!/usr/bin/env python3
-"""Run the suite with wl traced, print the line cover of each module of wl/, lowest first,
-and mark each missed line in its .cover file in build/coverage/."""
+"""Run the suite with wl traced, its arguments passed to unittest, then print how many lines
+of wl/ ran and, once every test passed, list each one no test ran. Exits 0 only when every test
+passed and every line ran, but those `# pragma: no cover` marks, with the blocks they open. The
+.cover files in build/coverage/ mark each line missed with >>>>>>."""
 
+import glob
 import os
 import pickle
 import shutil
 import subprocess
 import sys
+import trace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, "build", "coverage")
 COUNTS = os.path.join(OUT, "counts")
+PRAGMA = "# pragma: no cover"
+
+
+def marked(source):
+    """The numbers of the lines a pragma marks: its own, and those of the block it opens."""
+    out, block = set(), None
+    for n, line in enumerate(source, 1):
+        indent = len(line) - len(line.lstrip())
+        if block is not None and line.strip() and indent <= block:
+            block = None
+        if PRAGMA in line:
+            out.add(n)
+            if line.split("#", 1)[0].rstrip().endswith(":"):
+                block = indent
+        elif block is not None:
+            out.add(n)
+    return out
+
+
+def missed(cover, source):
+    """(executable, missed) line numbers of a .cover file, but those its source marks."""
+    skip = marked(source)
+    with open(cover) as f:
+        marks = [(n, line[:6]) for n, line in enumerate(f, 1) if n not in skip]
+    executable = [n for n, mark in marks if mark.strip()]
+    return executable, [n for n, mark in marks if mark == ">>>>>>"]
+
 
 if os.path.exists(OUT):
     shutil.rmtree(OUT)
@@ -20,27 +51,26 @@ os.makedirs(OUT)
 with open(COUNTS, "wb") as f:
     pickle.dump(({}, {}, {}), f)
 suite = subprocess.run(
-    [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+    [sys.executable, "-m", "unittest", "discover", "-s", "tests", *sys.argv[1:]],
     check=False,
     cwd=ROOT,
     env={**os.environ, "WL": os.path.join(HERE, "traced-wl")},
 )
-head, *rows = subprocess.run(
-    [sys.executable, "-m", "trace", "--report", "--missing", "--summary"]
-    + [f"--file={COUNTS}", f"--coverdir={OUT}"],
-    check=True,
-    capture_output=True,
-    text=True,
-).stdout.splitlines()
+sys.path.insert(0, ROOT)  # trace names each .cover file by its module, as sys.path has it
+trace.CoverageResults(infile=COUNTS).write_results(coverdir=OUT)
 
-
-def cover(row):
-    return float(row.split()[1].rstrip("%"))
-
-
-lines = sum(int(row.split()[0]) for row in rows)
-hit = sum(round(int(row.split()[0]) * cover(row) / 100) for row in rows)
-print(
-    head, *sorted(rows, key=cover), f"{lines:5d}   {100 * hit / lines:.1f}%   total", sep="\n"
-)
-sys.exit(suite.returncode)
+lines, ran, gaps = 0, 0, []
+for path in sorted(glob.glob("wl/**/*.py", root_dir=ROOT, recursive=True)):
+    cover = os.path.join(OUT, path.removesuffix(".py").replace("/", ".") + ".cover")
+    if not os.path.exists(cover):
+        gaps.append(f"{path}: never run")
+        continue
+    with open(os.path.join(ROOT, path)) as f:
+        source = f.read().splitlines()
+    executable, lost = missed(cover, source)
+    lines, ran = lines + len(executable), ran + len(executable) - len(lost)
+    gaps += [f"{path}:{n}: {source[n - 1].strip()}" for n in lost]
+if gaps and not suite.returncode:
+    print(*gaps, sep="\n")
+print(f"{ran} of {lines} lines of wl/ run, {100 * ran / lines:.1f}%")
+sys.exit(suite.returncode or (1 if gaps else 0))

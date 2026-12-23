@@ -36,7 +36,7 @@ def run(opts):
     elif not git.do("push", "--quiet", "origin", b):
         return 1
 
-    if not git.do("branch", "--quiet", f"--set-upstream-to=origin/{b}"):
+    if not git.do("branch", "--quiet", f"--set-upstream-to=origin/{b}"):  # pragma: no cover
         return 1
     git.save_lease(b)
     print(f"{b} pushed")

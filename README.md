@@ -467,6 +467,17 @@ Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed gram
 }
 ```
 
+## Tests
+
+`tests/run` runs the suite with `wl` traced, passing its arguments to `unittest`, and prints
+how many lines of `wl/` ran. Once every test passes, it lists each line no test ran as
+`wl/<file>.py:<n>: <line>`. It exits 0 only when every test passes and every line runs, and CI
+runs it on each pull request.
+
+`# pragma: no cover` marks a line no test can reach, with the block it opens: one that runs
+only when `git` or `gh` itself fails, or outside the traced `wl`, as `ready`'s rebase editor
+does. Any other reason follows it on the line. Review asks why for each new one.
+
 ## Layout
 
 | Path                    | Role                                                                                                 |
@@ -487,10 +498,11 @@ Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed gram
 | `wl/parse.py`           | Parsers of `git`'s machine-readable output                                                           |
 | `wl/output.py`          | Text and JSON output formatting                                                                      |
 | `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                            |
-| `tests/`                | Command-level test suite (`python3 -m unittest discover -s tests`)                                   |
-| `tests/run`             | Line cover of `wl/` under the suite, by hand                                                         |
+| `tests/`                | Command-level test suite, run with `tests/run`                                                       |
 
 <p align="center">
+  <a href="https://github.com/enterprise-r/wl/actions/workflows/ci.yml"><img src="https://github.com/enterprise-r/wl/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="#tests"><img src="https://img.shields.io/badge/coverage-100%25-brightgreen.svg" alt="Coverage: 100%"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-LGPLv3%2B-blue.svg" alt="License: LGPL-3.0-or-later"></a>
 </p>
 

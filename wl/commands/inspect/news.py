@@ -13,7 +13,7 @@ def run(opts):
         return 0
     if opts.json:
         commits = log_commits("--since=midnight", "main")
-        if commits is None:
+        if commits is None:  # pragma: no cover
             return 1
         emit({"branch": "main", "commits": commits})
         return 0

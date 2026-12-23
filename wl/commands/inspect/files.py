@@ -10,10 +10,10 @@ def run(opts):
     """Each changed file, with its letter over origin/main and over the upstream. All of a
     branch with no upstream is to push."""
     over_main = _letters("origin/main") if git.has_ref("origin/main") else {}
-    if over_main is None:
+    if over_main is None:  # pragma: no cover
         return 1
     to_push = _letters("@{u}") if git.has_ref("@{u}") else over_main
-    if to_push is None:
+    if to_push is None:  # pragma: no cover
         return 1
     files = [
         {"path": path, "main": over_main.get(path), "push": to_push.get(path)}

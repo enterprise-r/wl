@@ -22,7 +22,7 @@ def run(opts):
     if opts.json:
         log = ("log", "-z", "--reverse", "--no-renames", "--name-only", parse.LOG_FORMAT)
         commits = git_read(parse.full_commits, *log, RANGE)
-        if commits is None:
+        if commits is None:  # pragma: no cover
             return 1
         emit({"branch": b, "base": base if b else None, "commits": commits})
         return 0

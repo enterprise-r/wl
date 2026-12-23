@@ -21,7 +21,7 @@ def git_read(parser, *args):
 def git_text(*args):
     """Run git and print its output, or - when it has none."""
     p = git.run(*args)
-    if p.returncode != 0:
+    if p.returncode != 0:  # pragma: no cover
         return 1
     print(p.stdout.rstrip("\n") or "-")
     return 0
@@ -35,7 +35,7 @@ def git_raw(*args):
 def git_json(key, parser, *args):
     """Run git and print `{key: parser(stdout)}` as JSON."""
     val = git_read(parser, *args)
-    if val is None:
+    if val is None:  # pragma: no cover
         return 1
     emit({key: val})
     return 0

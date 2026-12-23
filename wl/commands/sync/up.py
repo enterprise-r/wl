@@ -31,7 +31,7 @@ class Report:
             return code
 
         commits = [] if not self.came else log_commits(self.came)
-        if commits is None:
+        if commits is None:  # pragma: no cover
             return 1
         data = {
             "branch": git.head_branch(),
@@ -41,7 +41,7 @@ class Report:
         }
         if outcome == "reset":
             dropped = log_commits(self.local)
-            if dropped is None:
+            if dropped is None:  # pragma: no cover
                 return 1
             data["dropped"] = dropped
         emit(data)
@@ -80,7 +80,7 @@ def run(opts):
         outcome = "joined" if joins else "none"
     else:
         outcome = _follow(b, target, opts, report)
-        if not outcome:
+        if not outcome:  # pragma: no cover
             return 1
     if b != "main":
         git.save_lease(b)
@@ -163,7 +163,7 @@ def _follow(b, target, opts, report):
     if not git.tracked_clean():
         report.notes.append("dirty")
         return "blocked"
-    if not git.do("reset", "--quiet", "--hard", target):
+    if not git.do("reset", "--quiet", "--hard", target):  # pragma: no cover
         return None
     report.local = f"{target}..{was}"
     report.came = f"{was}..{target}"

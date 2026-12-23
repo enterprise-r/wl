@@ -253,7 +253,7 @@ fragment rollup on Commit {
 
 def passed(shas):
     """The commits of shas whose checks passed, in one gh call, or None when gh failed."""
-    if not shas:
+    if not shas:  # pragma: no cover
         return set()
     commits = " ".join(
         f'c{i}: object(oid: "{sha}") {{ ...rollup }}' for i, sha in enumerate(shas)

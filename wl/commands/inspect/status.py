@@ -50,7 +50,7 @@ def _main(_opts):
     if not git.has_ref("origin/main"):
         return 0, None, "no main"
     counts = plus_minus("HEAD...origin/main")
-    if counts is None:
+    if counts is None:  # pragma: no cover
         return 0, None, "no main"
     return 0, counts, format_plus_minus(counts)
 

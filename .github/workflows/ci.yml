@@ -52,8 +52,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Test from checkout
-        run: python3 -m unittest discover -s tests -v
+      - name: Test from checkout, with the coverage gate
+        run: tests/run -v
       - name: Test pip install
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"

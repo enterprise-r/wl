@@ -240,7 +240,7 @@ def _autosquash(git_args, rebase_args, env, worktree=".", show_stderr=False):
             if _next_is_fold(worktree)
             else ("reset", "--quiet", "HEAD^")
         )
-        if run_git(*step).returncode != 0:
+        if run_git(*step).returncode != 0:  # pragma: no cover
             break
         p = run_git("rebase", "--continue")
     if p.returncode != 0 and show_stderr and p.stderr:
@@ -256,7 +256,7 @@ def _rebase_lines(worktree, name):
         capture_output=True,
         text=True,
     )
-    if p.returncode != 0 or not p.stdout.strip():
+    if p.returncode != 0 or not p.stdout.strip():  # pragma: no cover
         return []
     try:
         return Path(worktree, p.stdout.strip()).read_text(encoding="utf-8").splitlines()

@@ -19,7 +19,7 @@ MECHANICAL = "Mechanical"
 def _read_source():
     try:
         return Path(__file__).read_text(encoding="utf-8")
-    except OSError:
+    except OSError:  # pragma: no cover, its own file unreadable
         return ""
 
 
@@ -85,7 +85,7 @@ def todo(lines):
             and not tag(m.group(1))
         ):
             line = "reword" + line[len("pick") :]
-        elif line.startswith("fixup -C "):
+        elif line.startswith("fixup -C "):  # pragma: no cover, run as ready's rebase editor
             line = "fixup -c " + line[len("fixup -C ") :]
         out.append(line)
     return out
@@ -135,13 +135,13 @@ def commit_msg(path):
     return 0
 
 
-def rewrite_todo(path):
+def rewrite_todo(path):  # pragma: no cover, run as ready's rebase editor
     lines = Path(path).read_text(encoding="utf-8").split("\n")
     Path(path).write_text("\n".join(todo(lines)), encoding="utf-8")
     return 0
 
 
-def main(argv=None):
+def main(argv=None):  # pragma: no cover, run as ready's rebase editor
     argv = sys.argv[1:] if argv is None else list(argv)
     if len(argv) != 2 or argv[0] not in ("commit-msg", "todo"):
         print("usage: refs commit-msg <file>\n       refs todo <file>", file=sys.stderr)
@@ -151,5 +151,5 @@ def main(argv=None):
     return commit_msg(argv[1])
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # pragma: no cover, run as ready's rebase editor
     raise SystemExit(main())
