@@ -44,6 +44,25 @@ class Status(Workline):
         self.assertEqual(self.wl("status", "--field", "pr"), (0, ["-"]))
 
 
+class InspectText(Workline):
+    """Without --json, the inspect steps print git's own short forms."""
+
+    def test_each_step_prints_its_lines(self):
+        start = self.git("log", "-1", "--format=%h %s", "main")
+        self.commit("f", "b\n", "Say b [w]")
+        said = self.git("log", "-1", "--format=%h %s")
+        with open(os.path.join(self.repo, "g"), "w") as f:
+            f.write("g\n")
+        for step, out in (
+            ("dirty", ["?? g"]),
+            ("ds", ["f | 2 +-", " 1 file changed, 1 insertion(+), 1 deletion(-)"]),
+            ("worklog", [said]),
+            ("news", [start]),
+        ):
+            with self.subTest(step):
+                self.assertEqual(self.wl(step), (0, out))
+
+
 class InspectJson(Workline):
     """--json prints one JSON object, null where the text prints -."""
 
