@@ -328,6 +328,38 @@ class Rebase(Workline):
             ["Say b [w]", "Origin g [w]", "Local h [w]"],
         )
 
+    def test_a_diverged_branch_on_main_leaves_main_out_of_the_replay(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        main_clone = self.other("main")
+        self.commit_in(main_clone, "m", "m\n", "Main m")
+        self.git("push", "-q", "origin", "main", cwd=main_clone)
+        self.git("fetch", "-q")
+        self.assertEqual(self.wl("rebase", "--local", "--apply")[0], 0)
+
+        other = self.other()
+        self.commit_in(other, "g", "g\n", "Origin g [w]")
+        self.git("push", "-q", "origin", "w", cwd=other)
+
+        code, out = self.wl("rebase")
+        self.assertEqual(code, 0)
+        self.assertRegex(out[0], r"^origin [0-9a-f]+ Origin g \[w\]$")
+        self.assertRegex(out[1], r"^origin [0-9a-f]+ Say b \[w\]$")
+        self.assertRegex(out[2], r"^local [0-9a-f]+ Say b \[w\]$")
+        self.assertEqual(
+            out[3:],
+            ["w rebased onto origin/w (dry-run)", "w rebased onto origin/main (dry-run)"],
+        )
+        self.assertEqual(
+            self.wl("rebase", "--local", "--apply"),
+            (0, ["w rebased onto origin/w", "w rebased onto origin/main"]),
+        )
+        self.assertEqual(
+            self.git("log", "--reverse", "--format=%s", "origin/main..HEAD").splitlines(),
+            ["Say b [w]", "Origin g [w]"],
+        )
+
     def test_conflicts_abort_cleanly_and_dirty_refused_unless_bin(self):
         self.commit("f", "b\n", "Say b [w]")
         self.git("switch", "-q", "main")
