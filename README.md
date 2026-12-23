@@ -34,18 +34,42 @@ flowchart LR
 
 ## Install
 
-Needs `git`, `gh` (unless running in no-gh or local mode), and Python 3.12 or newer. Standard
-library only: from a checkout, put `bin` on `PATH` and run `wl` with nothing to install, or
-install it with `pip`:
+Needs `git`, `gh` (unless running in no-gh or local mode), and Python 3.12 or newer, standard
+library only; the installer also needs bash 4.4 or newer and `curl`. It asks what to check out
+(`main`, a tag or another branch), whether to add bash completion, and whether to add the agent
+skill:
 
 ```sh
-pip install git+https://github.com/enterprise-r/wl.git
+bash <(curl -fsSL https://raw.githubusercontent.com/enterprise-r/wl/main/install.sh)
 ```
 
-For bash completion, add to `~/.bashrc`:
+It clones into `$XDG_DATA_HOME/wl`, by default `~/.local/share/wl`, puts a `wl` that runs it in
+`~/.local/bin`, lists each file it writes or removes outside the checkout, and never edits
+`~/.bashrc`. To update a branch, `wl up --apply` in the checkout; to change what is installed,
+run the installer again. To uninstall, `install.sh --uninstall` in the checkout removes and
+lists what it installed, and prints the command that removes the checkout.
+
+By hand, clone and put its `bin` on `PATH`, or
+`pip install git+https://github.com/enterprise-r/wl.git`:
 
 ```sh
-eval "$(wl completion bash)"
+git clone https://github.com/enterprise-r/wl.git ~/.local/share/wl
+export PATH=~/.local/share/wl/bin:$PATH
+```
+
+Bash completion loads at the first `wl` tab, with bash-completion 2:
+
+```sh
+mkdir -p ~/.local/share/bash-completion/completions
+echo 'eval "$(wl completion bash)"' > ~/.local/share/bash-completion/completions/wl
+```
+
+The agent skill, for agents reading `~/.agents/skills` or `~/.claude/skills`:
+
+```sh
+mkdir -p ~/.agents/skills ~/.claude/skills
+ln -s ~/.local/share/wl/skills/wl ~/.agents/skills/wl
+ln -s ~/.local/share/wl/skills/wl ~/.claude/skills/wl
 ```
 
 ## Worklines
@@ -444,6 +468,7 @@ Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed gram
 | Path                    | Role                                                                                                 |
 | ----------------------- | ---------------------------------------------------------------------------------------------------- |
 | `bin/wl`                | Runs `wl` directly from a checkout without installing                                                |
+| `install.sh`            | Interactive installer and updater                                                                    |
 | `wl/cli.py`             | CLI options, environment modes, and command dispatch                                                 |
 | `tasks.yaml`            | Workline tasks for `mani`                                                                            |
 | `wl/usage.py`           | Help text, derived from each command's docstring and options                                         |
