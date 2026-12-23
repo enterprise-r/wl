@@ -1,3 +1,4 @@
+import os
 import unittest
 
 from tests.fixture import Workline
@@ -36,6 +37,18 @@ class Help(Workline):
     def test_unknown_command_fails(self):
         self.assertEqual(self.wl("bogus")[0], 2)
         self.assertEqual(self.wl("help", "bogus")[0], 2)
+
+    def test_a_line_wl_cannot_run_says_why(self):
+        for args, said in (
+            ((), "usage:"),
+            (("commit-msg",), "wl: commit-msg requires a file"),
+            (("treeat", "--tip"), "wl: --tip needs a value"),
+        ):
+            with self.subTest(args):
+                self.assertEqual(self.wl(*args), (2, []))
+                self.assertTrue(self.stderr.startswith(said), self.stderr)
+        gone = {"GIT_DIR": os.path.join(self.dir, "gone")}
+        self.assertEqual(self.wl("status", env=gone), (1, ["not in a git checkout"]))
 
     def test_version(self):
         code, out = self.wl("--version")

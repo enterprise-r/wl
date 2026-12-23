@@ -240,5 +240,88 @@ class EnvModes(Workline):
         self.assertEqual(out[-1], "w opened for review (dry-run)")
 
 
+class Unready(Workline):
+    """Where the checkout or origin is not as a step needs it, the step says so."""
+
+    def test_with_no_main_each_step_says_so(self):
+        tip = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("update-ref", "-d", "refs/heads/main", cwd=self.origin)
+        self.git("fetch", "-q", "--prune", "origin")
+        self.git("branch", "-q", "-D", "main")
+        for step, out in (
+            (("ready", "--no-gh"), (1, ["no origin/main"])),
+            (("fixup", tip), (1, ["no origin/main"])),
+            (("sign",), (1, ["no origin/main"])),
+            (("rebase",), (0, ["no origin/main"])),
+            (("status", "--field", "main"), (0, ["no main"])),
+            (("worklog",), (0, ["no main"])),
+            (("news",), (0, ["no main"])),
+        ):
+            with self.subTest(step):
+                self.assertEqual(self.wl(*step), out)
+        self.git("push", "-q", "origin", "--delete", "w")
+        self.assertEqual(self.wl("up"), (1, ["no origin/main"]))
+
+    def test_detached_steps_say_so(self):
+        self.git("switch", "-q", "--detach")
+        for step in ("checks", "up"):
+            with self.subTest(step):
+                self.assertEqual(self.wl(step), (1, ["detached"]))
+
+    def test_tips_with_no_head_says_so(self):
+        self.git("update-ref", "-d", "HEAD")
+        self.assertEqual(self.wl("tips"), (1, ["no HEAD"]))
+
+
+class GhFails(Workline):
+    """Where gh fails, each step that asks it says so: here gh fails each call holding the word
+    FAILS, prints what is not JSON for each holding GARBLES, and OUT for any other."""
+
+    gh = """#!/bin/sh
+case " $* " in
+*" ${FAILS:-#} "*) exit 1 ;;
+*" ${GARBLES:-#} "*) echo "{" ;;
+*) echo "${OUT:-[]}" ;;
+esac
+"""
+    PR = '[{"number": 5, "url": "u", "isDraft": true, "isCrossRepository": false}]'
+
+    def setUp(self):
+        super().setUp()
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+
+    def test_each_step_says_gh_failed(self):
+        for step, fails, out, said in (
+            (("branches",), "list", "", []),
+            (("prune", "--apply"), "list", "", []),
+            (("close", "--apply"), "merged", "", []),
+            (("close", "--apply"), "open", "", []),
+            (("pr", "--apply"), "list", "", []),
+            (("pr", "--apply"), "view", self.PR, []),
+            (("ready", "--apply"), "list", "", []),
+            (("ready", "--apply"), "view", self.PR, ["#5 u"]),
+        ):
+            with self.subTest(step=step, fails=fails):
+                env = {"FAILS": fails, "OUT": out}
+                self.assertEqual(self.wl(*step, env=env), (1, [*said, "gh failed"]))
+
+    def test_status_says_which_field_failed(self):
+        self.assertEqual(
+            self.wl("status", env={"FAILS": "list"}),
+            (1, ["branch w", "dirty -", "line -", "main +1", "pr gh failed"]),
+        )
+
+    def test_gh_saying_what_is_not_json_or_a_list_fails(self):
+        for env in ({"GARBLES": "list"}, {"OUT": "{}"}):
+            with self.subTest(env):
+                self.assertEqual(self.wl("branches", env=env), (1, ["gh failed"]))
+        for env in ({"GARBLES": "graphql"}, {}):
+            with self.subTest(env):
+                env = {**env, "OUT": self.PR, "INDIVIDUAL": "1"}
+                self.assertEqual(self.wl("ready", env=env), (1, ["#5 u", "gh failed"]))
+
+
 if __name__ == "__main__":
     unittest.main()
