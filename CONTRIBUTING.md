@@ -31,20 +31,27 @@ sequenceDiagram
 
 ## Contributors
 
+Work on a workline with `wl`, as [its skill](skills/wl/SKILL.md) says: an AI agent reads it
+first. `gh repo sync` brings your fork's `main` up to date, `wl branch <w>` opens the workline
+`<w>` on it, and `wl push` pushes your commits.
+
 - One change per commit: complete with its tests and docs, and making sense on its own to a
   reader of `main`.
 - Subject: one line saying what changed, imperative and in sentence case, with no type prefix
   and no trailing period. A body only for a drastic change, in a few lines. Tags in brackets
   follow the [commit grammar](README.md#commit-grammar).
 - On top of `main`, with no merge commits. Changes asked for in review go in as fixups of the
-  commits they change: `wl ready` folds them once grafted.
+  commits they change, with `wl fixup <sha>`: `wl ready` folds them once grafted.
 - Run [`tests/run`](README.md#tests) before you push: every test passes and every line of `wl/`
   runs. It is the `Test` check.
 
-`bookkeeping / bookkeeping` needs the repository's secrets, which a fork's pull request does
-not get: it fails there, and runs once your commits are grafted. It checks formatting with
-Prettier, shfmt and Ruff, configured in
-[`enterprise-r/.github`](https://github.com/enterprise-r/.github/tree/main/formatters).
+Open the pull request with `gh pr create --title <w> --body "Closes #<n>"`, until `wl pr` can
+propose from a fork ([#36](https://github.com/enterprise-r/wl/issues/36)). It carries only the
+code: anything else a reviewer needs goes in the issue it closes, opened first when there is
+none.
+
+`bookkeeping / bookkeeping` checks formatting with Prettier, shfmt, Ruff and Biome, configured
+in [`enterprise-r/.github`](https://github.com/enterprise-r/.github/tree/main/formatters).
 
 You stay the author of your commits. Your pull request shows as merged into the workline, and
 the workline's pull request lands them.
