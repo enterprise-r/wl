@@ -158,7 +158,7 @@ A CLI option takes precedence over its environment form. A command that takes no
 | Environment      | Option                | Effect                                                                                                                                                              |
 | ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APPLY=1`        | `--apply`             | Rewrite, land or delete; without it, print the same marked `(dry-run)`. `push` and `up` always fast-forward, and `close` always deletes a landed workline.          |
-| `GH=0`           | `--no-gh`             | Run on `git` alone, with no `gh` calls. `pr` and `checks` refuse.                                                                                                   |
+| `GH=0`           | `--no-gh`             | Run on `git` alone, the local branch in place of its pull request. `pr` and `checks` refuse.                                                                        |
 | `LOCAL=1`        | `--local`             | Touch nothing on the network: skip fetch and push, and imply `--no-gh`.                                                                                             |
 | `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print nothing. `branch`, `up` and `graft` move to `<w>`, `up` saying what blocks it, and `news` reads `main` anyway. |
 | `JSON=1`         | `--json`              | Print one JSON object on a single line, `null` where text prints `-`.                                                                                               |

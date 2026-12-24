@@ -255,7 +255,7 @@ class Branch(Workline):
 
 
 class Sign(Workline):
-    """sign re-signs the workline locally from its first unsigned commit."""
+    """sign re-signs the workline from its first unsigned commit, never pushing."""
 
     def test_nothing_to_sign_on_main_or_a_signed_workline_and_detached_is_refused(self):
         self.commit("f", "b\n", "Say b [w]")

@@ -25,7 +25,7 @@ esac
 
 
 class Graft(Workline):
-    """graft opens a workline on origin at main and merges a pull request into it."""
+    """graft opens a workline on origin at origin/main and merges a pull request into it."""
 
     gh = GRAFT_GH
 

@@ -8,7 +8,8 @@ from wl.commands import COMMANDS
 
 
 class NoGh(Workline):
-    """GH=0 runs the steps on git alone: gh is never called."""
+    """GH=0 runs the steps on git alone, the local branch in place of its pull request: gh is
+    never called."""
 
     gh = """#!/bin/sh
 echo "$*" >>"$(dirname "$0")/calls"
@@ -47,7 +48,7 @@ exit 1
         self.assertEqual((code, out[-1]), (0, "w ready"))
         self.assertNotIn("detached HEAD", "\n".join(out))
 
-    def test_ready_folds_unpushed_locally_without_pushing(self):
+    def test_a_branch_never_pushed_folds_and_lands(self):
         first = self.commit("f", "b\n", "Say b [#3]")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
         self.assertEqual(self.wl("ready")[1][-1], "w ready (dry-run)")

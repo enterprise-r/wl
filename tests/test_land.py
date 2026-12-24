@@ -10,7 +10,8 @@ from tests.fixture import PullRequestFixture, Workline, check_run, review
 
 
 class Close(PullRequestFixture):
-    """close lands only on passed checks, closes linked issues, and leaves PR to GitHub."""
+    """close lands a pull request at the tip that review and checks let through, closes its
+    issues, and leaves the pull request for GitHub to close."""
 
     def test_failed_or_running_checks_are_refused(self):
         self.prs(
@@ -148,7 +149,7 @@ class Refusals(PullRequestFixture):
             (0, ["w fast-forwarded", "kept origin/w (protected)", "w closed"]),
         )
 
-    def test_close_takes_origin_w_deleted_as_main_landed(self):
+    def test_close_takes_origin_w_deleted_first_as_deleted(self):
         """GitHub deletes the head branch of a merged pull request, racing close's delete."""
         with open(os.path.join(self.origin, "hooks", "pre-receive"), "w") as f:
             f.write(

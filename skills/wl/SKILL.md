@@ -121,7 +121,8 @@ A step that conflicts is redone with `git`:
 
 ## Modes
 
-- `--no-gh` works on `git` alone; `--local` also skips fetch and push.
+- `--no-gh` works on `git` alone, the local branch in place of its pull request; `--local` also
+  skips fetch and push.
 - `--json` prints one JSON object on a single line, `null` for `-`.
 - Options have environment forms, to run a step over many repositories: `APPLY=1`, `GH=0`,
   `LOCAL=1`, `JSON=1`. A command that takes no `--local` or `--json` refuses `LOCAL=1` or
