@@ -216,47 +216,6 @@ class Ready(Workline):
         code, out = self.wl("ready", "--apply")
         self.assertEqual((code, out[0], out[-1]), (0, "warning: dirty checkout!", "w ready"))
 
-    def test_local_fold_saves_lease_so_push_apply_publishes_and_never_forges_one(self):
-        first = self.commit("f", "b\n", "Say b [w]")
-        self.git("push", "-q", "-u", "origin", "w")
-        self.commit("f", "c\n", "fixup", f"--fixup={first}")
-        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
-        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), first)
-        self.assertEqual(
-            self.wl("push"),
-            (0, ["origin Say b [w]", "local Say b [w]", "w pushed (dry-run)"]),
-        )
-        self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
-        folded = self.git("rev-parse", "HEAD")
-        self.assertEqual(self.git("rev-parse", "origin/w"), folded)
-        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), folded)
-
-        # When HEAD does not contain origin/w, a local fold must not forge a lease over it.
-        other = self.other()
-        self.git("commit", "-q", "--allow-empty", "-m", "Other [w]", cwd=other)
-        self.git("push", "-q", "origin", "w", cwd=other)
-        self.git("fetch", "-q", "origin")
-        self.commit("f", "d\n", "fixup", f"--fixup={folded}")
-        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
-        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), folded)
-        code, out = self.wl("push", "--apply")
-        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
-
-    def test_apply_saves_lease_before_fold_so_a_failed_push_can_be_retried(self):
-        first = self.commit("f", "b\n", "Say b [w]")
-        self.commit("f", "c\n", "fixup", f"--fixup={first}")
-        self.git("push", "-q", "-u", "origin", "w")
-        pushed = self.git("rev-parse", "origin/w")
-        hook = os.path.join(self.origin, "hooks", "pre-receive")
-        with open(hook, "w") as f:
-            f.write("#!/bin/sh\necho not today >&2\nexit 1\n")
-        os.chmod(hook, 0o755)
-        self.assertEqual(self.wl("ready", "--apply")[0], 1)
-        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), pushed)
-        os.remove(hook)
-        self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
-        self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
-
 
 class Individual(Workline):
     """ready --individual moves the pull request through each commit not yet checked, the gh
@@ -471,50 +430,6 @@ class Push(Workline):
         self.assertEqual(self.wl("push"), (0, ["warning: dirty checkout!", "w pushed"]))
         self.assertEqual(self.wl("push"), (0, ["warning: dirty checkout!", "-"]))
 
-    def test_a_rewritten_branch_lists_then_pushes_with_lease(self):
-        first = self.commit("f", "b\n", "Say b [w]")
-        self.assertEqual(self.wl("push"), (0, ["w pushed"]))
-        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), first)
-        self.git("commit", "-q", "--amend", "-m", "Say b2 [w]")
-        rewritten = self.git("rev-parse", "HEAD")
-        self.assertEqual(
-            self.wl("push"),
-            (0, ["origin Say b [w]", "local Say b2 [w]", "w pushed (dry-run)"]),
-        )
-        self.assertEqual(self.git("rev-parse", "origin/w"), first)
-        self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
-        self.assertEqual(self.git("rev-parse", "origin/w"), rewritten)
-        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), rewritten)
-
-    def test_a_rewritten_branch_refuses_without_lease_or_when_origin_moved(self):
-        first = self.commit("f", "b\n", "Say b [w]")
-        self.git("push", "-q", "-u", "origin", "w")
-        self.git("commit", "-q", "--amend", "-m", "Say b2 [w]")
-        for args in ((), ("--apply",)):
-            code, out = self.wl("push", *args)
-            self.assertEqual((code, out[-1]), (1, "w never up, rebase it"))
-        self.git("update-ref", "refs/wl/lease/w", first)
-        other = self.other()
-        self.git("commit", "-q", "--allow-empty", "-m", "Other [w]", cwd=other)
-        self.git("push", "-q", "origin", "w", cwd=other)
-        code, out = self.wl("push", "--apply")
-        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
-        self.assertRegex(out[-2], r"^origin [0-9a-f]+ Other \[w\]$")
-
-    def test_a_refused_push_goes_through_once_rebased(self):
-        self.commit("f", "b\n", "Say b [w]")
-        self.assertEqual(self.wl("push"), (0, ["w pushed"]))
-        other = self.other()
-        self.git("commit", "-q", "--allow-empty", "-m", "Other [w]", cwd=other)
-        self.git("push", "-q", "origin", "w", cwd=other)
-        self.git("fetch", "-q", "origin")
-        self.commit("g", "c\n", "Say c [w]")
-        code, out = self.wl("push")
-        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
-        self.assertEqual(self.wl("rebase", "--local", "--apply")[0], 0)
-        self.assertEqual(self.wl("push"), (0, ["w pushed"]))
-        self.assertEqual(self.git("log", "-1", "--format=%s", "origin/w~1"), "Other [w]")
-
     def test_a_push_with_lease_origin_refuses_fails(self):
         self.refusing_origin()
         self.commit("f", "b\n", "Say b [w]")
@@ -525,12 +440,6 @@ class Push(Workline):
             self.wl("push", "--apply", env={"REFUSE": "w", "SAYS": "no"}), (1, [])
         )
         self.assertIn("pre-receive hook declined", self.stderr)
-
-    def test_up_to_date_push_refreshes_lease(self):
-        first = self.commit("f", "b\n", "Say b [w]")
-        self.git("push", "-q", "-u", "origin", "w")
-        self.assertEqual(self.wl("push"), (0, ["-"]))
-        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), first)
 
 
 class Fork(Workline):
@@ -569,6 +478,18 @@ class Pr(Workline):
             self.wl("pr"),
             (0, ["warning: dirty checkout!", "- Add g [w]", "#5 updated (dry-run)"]),
         )
+
+    def test_a_workline_not_on_origin_main_or_unsigned_is_refused(self):
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.wl("pr"), (0, ["-"]))
+        self.git("switch", "-q", "w")
+        self.commit("f", "b\n", "Say b [w]", "--no-gpg-sign")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(self.wl("pr"), (1, ["w unsigned, sign it"]))
+        other = self.other("main")
+        self.git("commit", "-q", "--allow-empty", "-m", "Main m", cwd=other)
+        self.git("push", "-q", "origin", "main", cwd=other)
+        self.assertEqual(self.wl("pr"), (1, ["w not on origin/main, rebase it"]))
 
 
 class PrOpen(Workline):
@@ -645,18 +566,6 @@ case "$1 $2" in
 "pr ready") exit 1 ;;
 esac
 """
-
-    def test_a_workline_not_on_origin_main_or_unsigned_is_refused(self):
-        self.git("switch", "-q", "main")
-        self.assertEqual(self.wl("pr"), (0, ["-"]))
-        self.git("switch", "-q", "w")
-        self.commit("f", "b\n", "Say b [w]", "--no-gpg-sign")
-        self.git("push", "-q", "-u", "origin", "w")
-        self.assertEqual(self.wl("pr"), (1, ["w unsigned, sign it"]))
-        other = self.other("main")
-        self.git("commit", "-q", "--allow-empty", "-m", "Main m", cwd=other)
-        self.git("push", "-q", "origin", "main", cwd=other)
-        self.assertEqual(self.wl("pr"), (1, ["w not on origin/main, rebase it"]))
 
     def test_it_proposes_as_the_user_logged_in(self):
         self.commit("f", "b\n", "Say b [w]")

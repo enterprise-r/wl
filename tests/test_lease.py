@@ -1,0 +1,130 @@
+"""Tests for the lease a rewrite is pushed over."""
+
+import os
+import unittest
+
+from tests.fixture import Workline
+
+
+class Lease(Workline):
+    """A rewrite goes to origin only over the lease, origin/<w> as a step last took it: each
+    step that takes origin/<w> saves it, and none saves one it did not take."""
+
+    def test_tracking_origin_branch_saves_lease(self):
+        tip = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("switch", "-q", "main")
+        self.git("branch", "-q", "-D", "w")
+        self.assertEqual(self.wl("branch", "w"), (0, ["w"]))
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
+
+    def test_a_rewritten_branch_lists_then_pushes_with_lease(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("push"), (0, ["w pushed"]))
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), first)
+        self.git("commit", "-q", "--amend", "-m", "Say b2 [w]")
+        rewritten = self.git("rev-parse", "HEAD")
+        self.assertEqual(
+            self.wl("push"),
+            (0, ["origin Say b [w]", "local Say b2 [w]", "w pushed (dry-run)"]),
+        )
+        self.assertEqual(self.git("rev-parse", "origin/w"), first)
+        self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
+        self.assertEqual(self.git("rev-parse", "origin/w"), rewritten)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), rewritten)
+
+    def test_up_to_date_push_refreshes_lease(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(self.wl("push"), (0, ["-"]))
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), first)
+
+    def test_a_rewritten_branch_refuses_without_lease_or_when_origin_moved(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("commit", "-q", "--amend", "-m", "Say b2 [w]")
+        for args in ((), ("--apply",)):
+            code, out = self.wl("push", *args)
+            self.assertEqual((code, out[-1]), (1, "w never up, rebase it"))
+        self.git("update-ref", "refs/wl/lease/w", first)
+        other = self.other()
+        self.git("commit", "-q", "--allow-empty", "-m", "Other [w]", cwd=other)
+        self.git("push", "-q", "origin", "w", cwd=other)
+        code, out = self.wl("push", "--apply")
+        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
+        self.assertRegex(out[-2], r"^origin [0-9a-f]+ Other \[w\]$")
+
+    def test_a_refused_push_goes_through_once_rebased(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("push"), (0, ["w pushed"]))
+        other = self.other()
+        self.git("commit", "-q", "--allow-empty", "-m", "Other [w]", cwd=other)
+        self.git("push", "-q", "origin", "w", cwd=other)
+        self.git("fetch", "-q", "origin")
+        self.commit("g", "c\n", "Say c [w]")
+        code, out = self.wl("push")
+        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
+        self.assertEqual(self.wl("rebase", "--local", "--apply")[0], 0)
+        self.assertEqual(self.wl("push"), (0, ["w pushed"]))
+        self.assertEqual(self.git("log", "-1", "--format=%s", "origin/w~1"), "Other [w]")
+
+    def test_rebase_onto_main_saves_lease_when_already_on_origin_branch(self):
+        tip = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("switch", "-q", "main")
+        self.commit("g", "g\n", "Main move")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "w")
+        self.assertEqual(self.wl("rebase", "--apply"), (0, ["w rebased onto origin/main"]))
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
+
+    def test_apply_saves_lease_before_resigning(self):
+        tip = self.commit("f", "b\n", "Unsigned [w]", "--no-gpg-sign")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(self.wl("sign", "--apply"), (0, ["w signed"]))
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
+
+    def test_local_fold_saves_lease_so_push_apply_publishes_and_never_forges_one(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), first)
+        self.assertEqual(
+            self.wl("push"),
+            (0, ["origin Say b [w]", "local Say b [w]", "w pushed (dry-run)"]),
+        )
+        self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
+        folded = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.git("rev-parse", "origin/w"), folded)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), folded)
+
+        # When HEAD does not contain origin/w, a local fold must not forge a lease over it.
+        other = self.other()
+        self.git("commit", "-q", "--allow-empty", "-m", "Other [w]", cwd=other)
+        self.git("push", "-q", "origin", "w", cwd=other)
+        self.git("fetch", "-q", "origin")
+        self.commit("f", "d\n", "fixup", f"--fixup={folded}")
+        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), folded)
+        code, out = self.wl("push", "--apply")
+        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
+
+    def test_apply_saves_lease_before_fold_so_a_failed_push_can_be_retried(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        self.git("push", "-q", "-u", "origin", "w")
+        pushed = self.git("rev-parse", "origin/w")
+        hook = os.path.join(self.origin, "hooks", "pre-receive")
+        with open(hook, "w") as f:
+            f.write("#!/bin/sh\necho not today >&2\nexit 1\n")
+        os.chmod(hook, 0o755)
+        self.assertEqual(self.wl("ready", "--apply")[0], 1)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), pushed)
+        os.remove(hook)
+        self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
+        self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
+
+
+if __name__ == "__main__":
+    unittest.main()

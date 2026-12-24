@@ -109,25 +109,6 @@ class Up(Workline):
         self.assertEqual(self.wl("up"), (1, ["w blocked"]))
         self.assertIn("would be overwritten", self.stderr)
 
-    def test_an_unreachable_origin_stops_every_step_that_fetches_in_the_user_locale(self):
-        self.git("remote", "set-url", "origin", os.path.join(self.dir, "gone"))
-        italian = {"LC_ALL": "en_US.UTF-8", "LANGUAGE": "it"}
-        for step in (
-            "up",
-            "rebase",
-            "sign",
-            "push",
-            "pr",
-            "ready",
-            "close",
-            "prune",
-            "branches",
-        ):
-            with self.subTest(step):
-                self.assertEqual(self.wl(step, env=italian), (1, ["fetch failed"]))
-                self.assertIn("Impossibile leggere dal repository remoto", self.stderr)
-        self.assertEqual(self.wl("status", "--field", "line"), (1, ["fetch failed"]))
-
     def test_a_landed_workline_returns_to_main(self):
         self.assertEqual(self.wl("up"), (0, ["no origin/w"]))
         self.git("push", "-q", "-u", "origin", "w")
@@ -268,14 +249,6 @@ class Branch(Workline):
             with self.subTest(step):
                 self.assertEqual(self.wl(*step), (1, ["Login not a workline name"]))
 
-    def test_tracking_origin_branch_saves_lease(self):
-        tip = self.commit("f", "b\n", "Say b [w]")
-        self.git("push", "-q", "-u", "origin", "w")
-        self.git("switch", "-q", "main")
-        self.git("branch", "-q", "-D", "w")
-        self.assertEqual(self.wl("branch", "w"), (0, ["w"]))
-        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
-
 
 class Sign(Workline):
     """sign re-signs the workline locally from its first unsigned commit."""
@@ -326,12 +299,6 @@ class Sign(Workline):
         )
         self.assertEqual(self.git("status", "--porcelain"), "")
         self.assertEqual(self.git("log", "--format=%G?", "origin/main..HEAD"), "G")
-
-    def test_apply_saves_lease_before_resigning(self):
-        tip = self.commit("f", "b\n", "Unsigned [w]", "--no-gpg-sign")
-        self.git("push", "-q", "-u", "origin", "w")
-        self.assertEqual(self.wl("sign", "--apply"), (0, ["w signed"]))
-        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
 
 
 class Rebase(Workline):
@@ -388,16 +355,6 @@ class Rebase(Workline):
             (0, ["w rebased onto origin/main"]),
         )
         self.assertEqual(self.git("rev-parse", "HEAD~"), main_tip)
-
-    def test_rebase_onto_main_saves_lease_when_already_on_origin_branch(self):
-        tip = self.commit("f", "b\n", "Say b [w]")
-        self.git("push", "-q", "-u", "origin", "w")
-        self.git("switch", "-q", "main")
-        self.commit("g", "g\n", "Main move")
-        self.git("push", "-q", "origin", "main")
-        self.git("switch", "-q", "w")
-        self.assertEqual(self.wl("rebase", "--apply"), (0, ["w rebased onto origin/main"]))
-        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
 
     def test_diverged_branch_then_main_saves_lease_and_honors_onto_branch(self):
         self.commit("f", "b\n", "Say b [w]")

@@ -141,57 +141,6 @@ class EnvModes(Workline):
 
     gh = PR_OPEN_GH
 
-    def test_branch_filters_workline_commands_and_silences_json(self):
-        self.commit("f", "b\n", "Say b [w]")
-        self.assertEqual(
-            self.wl("status", "--field", "branch", env={"BRANCH": "other"}), (0, [])
-        )
-        self.assertEqual(
-            self.wl("status", "--field", "branch", env={"BRANCH": "other", "JSON": "1"}),
-            (0, []),
-        )
-        self.assertEqual(self.wl("worklog", env={"BRANCH": "other"}), (0, []))
-        self.assertEqual(self.wl("worklog", env={"BRANCH": "other", "JSON": "1"}), (0, []))
-        self.assertEqual(
-            self.wl("status", "--field", "branch", env={"BRANCH": "w"}), (0, ["w"])
-        )
-
-    def test_no_command_acts_off_the_branch_asked_for(self):
-        with open(os.path.join(self.repo, "new"), "w") as f:
-            f.write("untracked\n")
-        for name in COMMANDS.keys() - {"branch", "up", "graft", "news"}:
-            with self.subTest(name):
-                self.assertEqual(self.wl(name, env={"BRANCH": "other", "APPLY": "1"}), (0, []))
-        self.assertEqual(self.git("status", "--porcelain"), "?? new")
-
-    def test_branch_and_remote_env_on_branch_command(self):
-        self.assertEqual(
-            self.wl("branch", env={"BRANCH": "missing", "REMOTE": "1"}),
-            (0, []),
-        )
-        self.assertEqual(self.wl("branch", env={"BRANCH": "v"}), (0, ["v"]))
-        self.assertEqual(self.git("branch", "--show-current"), "v")
-
-    def test_branch_remote_says_when_origin_cannot_be_reached(self):
-        self.git("remote", "set-url", "origin", os.path.join(self.dir, "gone"))
-        self.assertEqual(
-            self.wl("branch", env={"BRANCH": "v", "REMOTE": "1"}), (1, ["fetch failed"])
-        )
-        self.assertIn("fatal:", self.stderr)
-
-    def test_up_prints_nothing_where_it_does_not_join(self):
-        self.assertEqual(self.wl("up", env={"BRANCH": "other"}), (0, []))
-        self.assertEqual(self.wl("up", env={"BRANCH": "other", "JSON": "1"}), (0, []))
-        self.git("switch", "-q", "main")
-        self.assertEqual(self.wl("up", env={"BRANCH": "other"}), (0, []))
-        self.assertEqual(self.wl("up"), (0, ["-"]))
-
-    def test_workline_argument_is_the_option_of_branch(self):
-        self.assertEqual(self.wl("branch"), (1, ["branch needs a workline"]))
-        self.assertEqual(self.wl("branch", "v", env={"BRANCH": "other"}), (0, ["v"]))
-        self.assertEqual(self.wl("push", "v")[0], 2)
-        self.assertEqual(self.wl("branch", "v", "z")[0], 2)
-
     def test_local_json_onto_bin_and_merge_env(self):
         self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
@@ -240,6 +189,62 @@ class EnvModes(Workline):
         self.assertEqual(out[-1], "w opened for review (dry-run)")
 
 
+class OnBranch(Workline):
+    """BRANCH=<w> acts only where <w> is checked out, and elsewhere prints nothing: branch,
+    up and graft move to <w>, and news reads main anyway."""
+
+    def test_no_command_acts_off_the_branch_asked_for(self):
+        with open(os.path.join(self.repo, "new"), "w") as f:
+            f.write("untracked\n")
+        for name in COMMANDS.keys() - {"branch", "up", "graft", "news"}:
+            with self.subTest(name):
+                self.assertEqual(self.wl(name, env={"BRANCH": "other", "APPLY": "1"}), (0, []))
+        self.assertEqual(self.git("status", "--porcelain"), "?? new")
+
+    def test_branch_filters_workline_commands_and_silences_json(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(
+            self.wl("status", "--field", "branch", env={"BRANCH": "other"}), (0, [])
+        )
+        self.assertEqual(
+            self.wl("status", "--field", "branch", env={"BRANCH": "other", "JSON": "1"}),
+            (0, []),
+        )
+        self.assertEqual(self.wl("worklog", env={"BRANCH": "other"}), (0, []))
+        self.assertEqual(self.wl("worklog", env={"BRANCH": "other", "JSON": "1"}), (0, []))
+        self.assertEqual(
+            self.wl("status", "--field", "branch", env={"BRANCH": "w"}), (0, ["w"])
+        )
+
+    def test_up_prints_nothing_where_it_does_not_join(self):
+        self.assertEqual(self.wl("up", env={"BRANCH": "other"}), (0, []))
+        self.assertEqual(self.wl("up", env={"BRANCH": "other", "JSON": "1"}), (0, []))
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.wl("up", env={"BRANCH": "other"}), (0, []))
+        self.assertEqual(self.wl("up"), (0, ["-"]))
+
+    def test_workline_argument_is_the_option_of_branch(self):
+        self.assertEqual(self.wl("branch"), (1, ["branch needs a workline"]))
+        self.assertEqual(self.wl("branch", "v", env={"BRANCH": "other"}), (0, ["v"]))
+        self.assertEqual(self.wl("push", "v")[0], 2)
+        self.assertEqual(self.wl("branch", "v", "z")[0], 2)
+
+    def test_branch_and_remote_env_on_branch_command(self):
+        self.assertEqual(
+            self.wl("branch", env={"BRANCH": "missing", "REMOTE": "1"}),
+            (0, []),
+        )
+        self.assertEqual(self.wl("branch", env={"BRANCH": "v"}), (0, ["v"]))
+        self.assertEqual(self.git("branch", "--show-current"), "v")
+
+    def test_branch_remote_says_when_origin_cannot_be_reached(self):
+        self.git("remote", "set-url", "origin", os.path.join(self.dir, "gone"))
+        self.assertEqual(
+            self.wl("branch", env={"BRANCH": "v", "REMOTE": "1"}), (1, ["fetch failed"])
+        )
+        self.assertIn("fatal:", self.stderr)
+
+
 class Unready(Workline):
     """Where the checkout or origin is not as a step needs it, the step says so."""
 
@@ -272,6 +277,25 @@ class Unready(Workline):
     def test_tips_with_no_head_says_so(self):
         self.git("update-ref", "-d", "HEAD")
         self.assertEqual(self.wl("tips"), (1, ["no HEAD"]))
+
+    def test_an_unreachable_origin_stops_every_step_that_fetches_in_the_user_locale(self):
+        self.git("remote", "set-url", "origin", os.path.join(self.dir, "gone"))
+        italian = {"LC_ALL": "en_US.UTF-8", "LANGUAGE": "it"}
+        for step in (
+            "up",
+            "rebase",
+            "sign",
+            "push",
+            "pr",
+            "ready",
+            "close",
+            "prune",
+            "branches",
+        ):
+            with self.subTest(step):
+                self.assertEqual(self.wl(step, env=italian), (1, ["fetch failed"]))
+                self.assertIn("Impossibile leggere dal repository remoto", self.stderr)
+        self.assertEqual(self.wl("status", "--field", "line"), (1, ["fetch failed"]))
 
 
 class GhFails(Workline):
