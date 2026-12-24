@@ -52,14 +52,15 @@ class Completion(Workline):
     def test_wl_completes_its_commands_and_what_help_completion_and_commit_msg_take(self):
         self.assertEqual(
             set(self._complete("wl", "")),
-            {*COMMANDS, "commit-msg", "completion", "help"},
+            {*COMMANDS, "commit-msg", "help"},
         )
         self.assertEqual(self._complete("wl", "-"), ["--help", "--version", "-h"])
         self.assertEqual(
             set(self._complete("wl", "help", "")),
-            {*COMMANDS, "commit-msg", "completion"},
+            {*COMMANDS, "commit-msg"},
         )
         self.assertEqual(self._complete("wl", "completion", ""), ["bash"])
+        self.assertEqual(self._complete("wl", "comp"), [])
         os.makedirs(os.path.join(self.repo, "sub dir"))
         with open(os.path.join(self.repo, "msg.txt"), "w") as f:
             f.write("hi\n")
