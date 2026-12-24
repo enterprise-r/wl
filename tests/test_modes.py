@@ -159,7 +159,7 @@ class EnvModes(Workline):
     def test_no_command_acts_off_the_branch_asked_for(self):
         with open(os.path.join(self.repo, "new"), "w") as f:
             f.write("untracked\n")
-        for name in COMMANDS.keys() - {"branch", "up", "news"}:
+        for name in COMMANDS.keys() - {"branch", "up", "graft", "news"}:
             with self.subTest(name):
                 self.assertEqual(self.wl(name, env={"BRANCH": "other", "APPLY": "1"}), (0, []))
         self.assertEqual(self.git("status", "--porcelain"), "?? new")

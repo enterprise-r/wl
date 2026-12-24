@@ -35,7 +35,7 @@ def bash(value_flags, help_flags):
             else:
                 value_cases.append(f"      {name}:{opt}) COMPREPLY=() ;;")
 
-        if hasattr(handler, "WORKLINE"):
+        if name in _BRANCH_SPECS:
             spec = _BRANCH_SPECS[name]
             cmd_cases.append(
                 f"    {name})\n"

@@ -19,9 +19,9 @@ environment form of each.
 
 - Run `wl status` first: branch, uncommitted files, ahead and behind its upstream (`line`) and
   `origin/main` (`main`), and pull request. `line !PUSH` means it was never pushed.
-- `rebase`, `sign`, `pr`, `ready`, `close`, `prune`, `reset`, a forced `push` and an `up` that
-  resets need `--apply`. Without it they print what they would do, marked `(dry-run)`: show
-  that, and apply once it is approved.
+- `graft`, `rebase`, `sign`, `pr`, `ready`, `close`, `prune`, `reset`, a forced `push` and an
+  `up` that resets need `--apply`. Without it they print what they would do, marked
+  `(dry-run)`: show that, and apply once it is approved.
 - These act at once: `branch` switches; `push` and `up` fast-forward; `close` deletes a
   workline that has landed.
 - Never run `wl close` without explicit approval. `--apply` lands the workline on `main`;
@@ -61,6 +61,10 @@ To look: `wl worklog` (commits), `wl ds` (diff stat), `wl files` and `wl patch` 
 diff, uncommitted changes included), all over `origin/main`; `wl dirty` (uncommitted files),
 `wl branches` (live branches and their pull requests) and `wl news` (`main` since midnight).
 
+To land another's pull request, as one from a fork: `wl graft <n> <w>` names the head commit it
+would merge; once that is the one reviewed, `--apply` opens `<w>` with its commits merged in,
+unsigned; go on from step 5 after `wl sign --apply` and `wl push --apply`.
+
 ## Commit subjects
 
 A subject ends with the workline's tag, any issues of its repository inside: `Say b [<w> #12]`.
@@ -87,6 +91,9 @@ command that fails exits non-zero and says why, with git's error where git refus
 | `<b> unsigned, sign it`                                                   | `wl sign --apply`, then `wl push --apply`                                                      |
 | `<b> ahead of origin/<b>, push it` / `<b> not pushed, push it`            | `wl push`                                                                                      |
 | `<b> blocked`, `dirty`, `main dirty`                                      | commit or `wl reset --apply`                                                                   |
+| `<w> exists`                                                              | `graft` opens a new workline: pick another name                                                |
+| `#N not open` / `#N is a draft`                                           | nothing to graft yet: ask its author                                                           |
+| `#N not retargeted, <w> left on origin` / `#N not merged, ...`            | gh's error says why: fix it and finish by hand, or delete `<w>` on `origin`                    |
 | `<b> checked out, switch to main to join <w>`                             | find out why `<b>` is checked out; with its work committed, `wl branch main` and `wl up <w>`   |
 | `fetch failed`                                                            | origin not reached or a ref refused: git's error says why, then run it again                   |
 | `worktree failed`                                                         | git or a hook refused the fold its worktree: fix it, then run `wl ready` again                 |

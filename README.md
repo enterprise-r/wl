@@ -152,24 +152,24 @@ environment variables when running one command across many repositories ("Runnin
 A CLI option takes precedence over its environment form. A command that takes no `--local` or
 `--json` refuses `LOCAL=1` or `JSON=1` too.
 
-| Environment      | Option                | Effect                                                                                                                                                     |
-| ---------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APPLY=1`        | `--apply`             | Rewrite, land or delete; without it, print the same marked `(dry-run)`. `push` and `up` always fast-forward, and `close` always deletes a landed workline. |
-| `GH=0`           | `--no-gh`             | Run on `git` alone, with no `gh` calls. `pr` and `checks` refuse.                                                                                          |
-| `LOCAL=1`        | `--local`             | Touch nothing on the network: skip fetch and push, and imply `--no-gh`.                                                                                    |
-| `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print nothing. `branch` and `up` move to `<w>`, `up` saying what blocks it, and `news` reads `main` anyway. |
-| `JSON=1`         | `--json`              | Print one JSON object on a single line, `null` where text prints `-`.                                                                                      |
-| `ONTO=branch`    | `--onto main\|branch` | `rebase`: stop after `origin/<w>` instead of rebasing onto `origin/main`.                                                                                  |
-| `BIN=1`          |                       | Discard uncommitted and untracked files first: `rebase`, `sign`, a resetting `up` with `APPLY=1`; `branch`, `treeat`, `close`, a switching `up`, always.   |
-| `MERGE=0`        | `--no-merge`          | `close`: abandon and discard the workline with its commits.                                                                                                |
-| `REMOTE=1`       |                       | `branch`: switch only where `<w>` already exists locally or on `origin`.                                                                                   |
-| `INDIVIDUAL=1`   | `--individual`        | `ready`: push and check one commit at a time; the environment form yields to `LOCAL=1` and `GH=0`.                                                         |
-| `WAIT=1`         | `--wait`              | `checks`: wait until running or pending checks finish.                                                                                                     |
-| `ALL=1`          | `--replace-closes`    | `pr`: replace existing `Closes` lines instead of keeping them.                                                                                             |
-| `DRAFT=1`        | `--draft`             | `pr`: return an open PR to draft.                                                                                                                          |
-| `DRAFT=0`        |                       | `pr`: open a folded workline ready for review.                                                                                                             |
-| `GH_PR_USER=<u>` |                       | `pr`: open or edit pull requests using `gh auth token --user <u>`.                                                                                         |
-|                  | `--closes <list>`     | `pr`: comma- or space-separated issues to add as `Closes` lines.                                                                                           |
+| Environment      | Option                | Effect                                                                                                                                                              |
+| ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APPLY=1`        | `--apply`             | Rewrite, land or delete; without it, print the same marked `(dry-run)`. `push` and `up` always fast-forward, and `close` always deletes a landed workline.          |
+| `GH=0`           | `--no-gh`             | Run on `git` alone, with no `gh` calls. `pr` and `checks` refuse.                                                                                                   |
+| `LOCAL=1`        | `--local`             | Touch nothing on the network: skip fetch and push, and imply `--no-gh`.                                                                                             |
+| `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print nothing. `branch`, `up` and `graft` move to `<w>`, `up` saying what blocks it, and `news` reads `main` anyway. |
+| `JSON=1`         | `--json`              | Print one JSON object on a single line, `null` where text prints `-`.                                                                                               |
+| `ONTO=branch`    | `--onto main\|branch` | `rebase`: stop after `origin/<w>` instead of rebasing onto `origin/main`.                                                                                           |
+| `BIN=1`          |                       | Discard uncommitted and untracked files first: `rebase`, `sign`, `graft`, a resetting `up` with `APPLY=1`; `branch`, `treeat`, `close`, a switching `up`, always.   |
+| `MERGE=0`        | `--no-merge`          | `close`: abandon and discard the workline with its commits.                                                                                                         |
+| `REMOTE=1`       |                       | `branch`: switch only where `<w>` already exists locally or on `origin`.                                                                                            |
+| `INDIVIDUAL=1`   | `--individual`        | `ready`: push and check one commit at a time; the environment form yields to `LOCAL=1` and `GH=0`.                                                                  |
+| `WAIT=1`         | `--wait`              | `checks`: wait until running or pending checks finish.                                                                                                              |
+| `ALL=1`          | `--replace-closes`    | `pr`: replace existing `Closes` lines instead of keeping them.                                                                                                      |
+| `DRAFT=1`        | `--draft`             | `pr`: return an open PR to draft.                                                                                                                                   |
+| `DRAFT=0`        |                       | `pr`: open a folded workline ready for review.                                                                                                                      |
+| `GH_PR_USER=<u>` |                       | `pr`: open or edit pull requests using `gh auth token --user <u>`.                                                                                                  |
+|                  | `--closes <list>`     | `pr`: comma- or space-separated issues to add as `Closes` lines.                                                                                                    |
 
 ## Commands
 
@@ -187,6 +187,10 @@ A CLI option takes precedence over its environment form. A command that takes no
   upstream is gone returns to `main` once landed; `up <w>` joins `<w>` from a clean `main`, and
   says which branch blocks it. Saves `origin/<w>` in `refs/mani/up/<w>` as the lease for
   rewrites.
+- `graft`: take pull request `<n>`, as one from a fork, onto the new workline `<w>`: open `<w>`
+  on `origin` at `origin/main`, retarget `<n>` onto it, rebase-merge it there at the head
+  commit it names, and switch to `<w>`. Its commits come unsigned, for the maintainer to sign
+  before `pr` and `ready`.
 - `fixup`, `amend`, `squash`: commit what `ready` folds into a commit over `origin/main`, the
   target: the staged changes as a `fixup!` or `squash!`, or a new message with any staged
   changes as an `amend!`. `<target>` is an abbreviated commit hash, alone or leading a line of
@@ -480,29 +484,30 @@ does. Any other reason follows it on the line. Review asks why for each new one.
 
 ## Layout
 
-| Path                    | Role                                                                                                 |
-| ----------------------- | ---------------------------------------------------------------------------------------------------- |
-| `bin/wl`                | Runs `wl` directly from a checkout without installing                                                |
-| `install.sh`            | Interactive installer and updater                                                                    |
-| `wl/cli.py`             | CLI options, environment modes, and command dispatch                                                 |
-| `tasks.yaml`            | Workline tasks for `mani`                                                                            |
-| `wl/usage.py`           | Help text, derived from each command's docstring and options                                         |
-| `wl/completion.py`      | Shell completion script generator (`wl completion`)                                                  |
-| `wl/commands/inspect/`  | Read-only commands (`status`, `dirty`, `files`, `ds`, `news`, `tips`, `worklog`, `history`, `patch`) |
-| `wl/commands/sync/`     | Local commands (`branch`, `up`, `fixup`, `amend`, `squash`, `rebase`, `reset`, `sign`, `treeat`)     |
-| `wl/commands/publish/`  | Publishing and review (`push`, `pr`, `ready`, `checks`)                                              |
-| `wl/commands/land/`     | Landing and cleanup (`close`, `prune`, `branches`)                                                   |
-| `wl/refs.py`            | Commit grammar, `commit-msg` hook, and rebase todo rewriter                                          |
-| `wl/git.py`, `wl/gh.py` | `git` and `gh` wrappers, leases and pull request state                                               |
-| `wl/workline.py`        | The checked-out workline and what its commits still need                                             |
-| `wl/parse.py`           | Parsers of `git`'s machine-readable output                                                           |
-| `wl/output.py`          | Text and JSON output formatting                                                                      |
-| `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                            |
-| `tests/`                | Command-level test suite, run with `tests/run`                                                       |
+| Path                    | Role                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| `bin/wl`                | Runs `wl` directly from a checkout without installing                                                     |
+| `install.sh`            | Interactive installer and updater                                                                         |
+| `wl/cli.py`             | CLI options, environment modes, and command dispatch                                                      |
+| `tasks.yaml`            | Workline tasks for `mani`                                                                                 |
+| `wl/usage.py`           | Help text, derived from each command's docstring and options                                              |
+| `wl/completion.py`      | Shell completion script generator (`wl completion`)                                                       |
+| `wl/commands/inspect/`  | Read-only commands (`status`, `dirty`, `files`, `ds`, `news`, `tips`, `worklog`, `history`, `patch`)      |
+| `wl/commands/sync/`     | Local commands (`branch`, `up`, `graft`, `fixup`, `amend`, `squash`, `rebase`, `reset`, `sign`, `treeat`) |
+| `wl/commands/publish/`  | Publishing and review (`push`, `pr`, `ready`, `checks`)                                                   |
+| `wl/commands/land/`     | Landing and cleanup (`close`, `prune`, `branches`)                                                        |
+| `wl/refs.py`            | Commit grammar, `commit-msg` hook, and rebase todo rewriter                                               |
+| `wl/git.py`, `wl/gh.py` | `git` and `gh` wrappers, leases and pull request state                                                    |
+| `wl/workline.py`        | The checked-out workline and what its commits still need                                                  |
+| `wl/parse.py`           | Parsers of `git`'s machine-readable output                                                                |
+| `wl/output.py`          | Text and JSON output formatting                                                                           |
+| `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                                 |
+| `tests/`                | Command-level test suite, run with `tests/run`                                                            |
 
 ## Contributing
 
-Pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says what one needs to land.
+[CONTRIBUTING.md](CONTRIBUTING.md) is for contributors and maintainers alike: what a pull
+request needs, and how one from a fork is grafted onto a workline and lands.
 
 <p align="center">
   <a href="https://github.com/enterprise-r/wl/actions/workflows/ci.yml"><img src="https://github.com/enterprise-r/wl/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>

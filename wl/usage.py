@@ -50,6 +50,7 @@ def overview():
 def command(name):
     handler = COMMANDS[name]
     args = [
+        getattr(handler, "PULL", ""),
         getattr(handler, "WORKLINE", ""),
         getattr(handler, "TARGET", ""),
         "[options]" if handler.OPTS else "",

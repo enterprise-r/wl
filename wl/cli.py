@@ -48,6 +48,8 @@ class Options:
     bin: bool = False
     # branch
     remote: bool = False
+    # graft
+    pull: str = ""
     # fixup, amend, squash
     target: str = ""
     # rebase
@@ -170,6 +172,9 @@ def _apply_args(cmd, handler, args, opts):
     given = set()
     args = iter(args)
     for arg in args:
+        if not arg.startswith("-") and not opts.pull and hasattr(handler, "PULL"):
+            opts.pull = arg
+            continue
         if not arg.startswith("-") and not opts.branch and hasattr(handler, "WORKLINE"):
             opts.branch = arg
             continue

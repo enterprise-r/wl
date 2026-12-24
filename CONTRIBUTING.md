@@ -1,34 +1,63 @@
 # Contributing
 
-Pull requests are welcome. `main` is a linear history of signed commits, each of which passed
-the checks, and it moves only by fast-forward: no merge, squash or rebase button lands here.
-GitHub enforces the history, the signatures and the checks of the commit that lands. A
-maintainer sees to the rest in review.
+Pull requests are welcome. `main` is a linear history of commits signed by a maintainer, each
+of which passed the checks, and it moves only by fast-forward: no merge, squash or rebase
+button lands here. GitHub enforces the history, the signatures and the checks of the commit
+that lands when an approving review whose body is `/ff` fast-forwards `main`; `wl close` holds
+itself to the checks. A maintainer sees to the rest in review.
 
-## Commits
+## The flow
+
+A pull request from a fork lands through a [workline](README.md#worklines) on this repository,
+where its checks run with the repository's secrets and a maintainer signs each commit:
+
+```mermaid
+sequenceDiagram
+    participant C as Contributor
+    participant P as Pull request n
+    participant M as Maintainer
+    participant W as Workline w
+    participant main as main
+    C->>P: open from a fork
+    M->>P: review, with Test passing
+    Note over M,P: once it looks good
+    M->>W: wl graft n w --apply
+    P-->>W: rebase-merged, n shows merged into w
+    M->>W: wl sign --apply, wl push --apply
+    M->>W: wl pr --apply, wl ready --individual --apply
+    Note over W: Test and bookkeeping pass on each commit
+    M->>main: fast-forward to w
+```
+
+## Contributors
 
 - One change per commit: complete with its tests and docs, and making sense on its own to a
   reader of `main`.
 - Subject: one line saying what changed, imperative and in sentence case, with no type prefix
   and no trailing period. A body only for a drastic change, in a few lines. Tags in brackets
   follow the [commit grammar](README.md#commit-grammar).
-- Signed, with a GPG or SSH key on your GitHub account, so that GitHub shows each commit as
-  Verified.
-- On top of `main`, with no merge commits. Fold fixups before review.
+- On top of `main`, with no merge commits. Changes asked for in review go in as fixups of the
+  commits they change: `wl ready` folds them once grafted.
+- Run [`tests/run`](README.md#tests) before you push: every test passes and every line of `wl/`
+  runs. It is the `Test` check.
 
-## Checks
+`bookkeeping / bookkeeping` needs the repository's secrets, which a fork's pull request does
+not get: it fails there, and runs once your commits are grafted. It checks formatting with
+Prettier, shfmt and Ruff, configured in
+[`enterprise-r/.github`](https://github.com/enterprise-r/.github/tree/main/formatters).
 
-Each pull request runs two checks, and each commit must pass them, not only the last:
+You stay the author of your commits. Your pull request shows as merged into the workline, and
+the workline's pull request lands them.
 
-- `Test` runs [`tests/run`](README.md#tests): every test passes and every line of `wl/` runs.
-- `bookkeeping / bookkeeping` checks formatting with Prettier, shfmt and Ruff, configured in
-  [`enterprise-r/.github`](https://github.com/enterprise-r/.github/tree/main/formatters).
+## Maintainers
 
-`wl` does it for you: `wl ready --individual` folds fixups, signs, and moves the pull request
-through each commit until all of them pass.
+Review the pull request. Once it looks good, graft it onto a new workline `<w>`:
+`wl graft <n> <w>` names the head commit it would merge: check it is the one you reviewed, then
+run it with `--apply`. It opens `<w>` at `main`, retargets `#<n>` onto it and rebase-merges it
+there at the head it names. Its commits arrive unsigned.
 
-## Review and landing
+Then, as for any workline: `wl sign --apply`, `wl push --apply`, `wl pr --apply` with the
+issues `#<n>` closes, and `wl ready --individual --apply`, so that each commit passes the
+checks. Land with an approving `/ff` review or `wl close --apply`.
 
-A maintainer reviews the pull request, approves it and lands it by fast-forwarding `main` to
-its last commit, which passed the checks. Changes asked for in review go in as fixups of the
-commits they change, folded again before landing.
+A maintainer's own work is a workline from the start, with no graft.
