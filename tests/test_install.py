@@ -19,7 +19,6 @@ class Install(Workline):
                 os.path.join(self.repo, part),
                 ignore=shutil.ignore_patterns("__pycache__"),
             )
-        shutil.copy(os.path.join(ROOT, "VERSION"), self.repo)
         self.git("add", ".")
         self.git("commit", "-q", "-m", "Add wl")
         self.git("tag", "v0.2.0")

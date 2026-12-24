@@ -37,7 +37,10 @@ include-package-data = false
 include = ["wl*"]
 
 [tool.setuptools.dynamic]
-version = {file = "VERSION"}
+version = {file = "wl/VERSION"}
+
+[tool.setuptools.package-data]
+wl = ["VERSION"]
 
 [tool.ruff]
 line-length = 95

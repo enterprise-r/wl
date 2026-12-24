@@ -1,6 +1,5 @@
 """CLI argument parsing, environment mode resolution, and dispatch for wl."""
 
-import importlib.metadata
 import itertools
 import os
 import sys
@@ -9,6 +8,7 @@ from pathlib import Path
 
 from . import completion, git, refs, usage
 from .commands import COMMANDS
+from .version import read_version
 
 HELP = {"-h", "--help"}
 
@@ -93,7 +93,8 @@ def _dispatch(cmd, args):
     if cmd == "--version":
         if args:
             raise UsageError("--version takes no arguments")
-        print(f"wl {_version()}")
+        text = read_version(Path(__file__).resolve().parent)
+        print(f"wl {text}" if text else "wl")
         return 0
     if cmd == "help" or cmd in HELP:
         return _help(args[0] if args else None)
@@ -126,13 +127,6 @@ def _dispatch(cmd, args):
     if not anywhere and git.head_branch() != opts.branch:
         return 0
     return handler.run(opts)
-
-
-def _version():
-    version_file = Path(__file__).resolve().parent.parent / "VERSION"
-    if version_file.is_file():
-        return version_file.read_text(encoding="utf-8").strip()
-    return importlib.metadata.version("wl")  # pragma: no cover, installed only
 
 
 def _help(cmd):

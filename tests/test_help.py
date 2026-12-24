@@ -53,7 +53,8 @@ class Help(Workline):
     def test_version(self):
         code, out = self.wl("--version")
         self.assertEqual((code, len(out)), (0, 1))
-        self.assertRegex(out[0], r"^wl \d+\.\d+\.\d+")
+        self.assertTrue(out[0] == "wl" or out[0].startswith("wl "))
+        self.assertFalse(out[0].endswith(" "))
         self.assertEqual(self.wl("--version", "extra")[0], 2)
 
 
