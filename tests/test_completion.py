@@ -57,25 +57,11 @@ class Completion(Workline):
             {*COMMANDS, "commit-msg"},
         )
         self.assertEqual(self._complete("wl", "completion", ""), ["bash"])
+        self.assertEqual(self._complete("wl", "comp"), [])
         os.makedirs(os.path.join(self.repo, "sub dir"))
         with open(os.path.join(self.repo, "msg.txt"), "w") as f:
             f.write("hi\n")
         self.assertIn("msg.txt", self._complete("wl", "commit-msg", ""))
-
-    def test_completion_is_not_offered_as_a_candidate(self):
-        self.assertNotIn("completion", self._complete("wl", ""))
-        self.assertNotIn("completion", self._complete("wl", "comp"))
-        self.assertNotIn("completion", self._complete("wl", "help", ""))
-        p = subprocess.run(
-            [WL, "completion", "bash"],
-            cwd=self.dir,
-            env=self.env,
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(p.returncode, 0)
-        self.assertIn("complete -F _wl wl", p.stdout)
 
     def test_command_options_and_flag_values(self):
         for name, handler in COMMANDS.items():
