@@ -188,7 +188,7 @@ A CLI option takes precedence over its environment form. A command that takes no
   `origin/main`.
 - `up`: fetch and fast-forward to upstream; `--apply` resets a diverged branch; a branch whose
   upstream is gone returns to `main` once landed; `up <w>` joins `<w>` from a clean `main`, and
-  says which branch blocks it. Saves `origin/<w>` in `refs/mani/up/<w>` as the lease for
+  says which branch blocks it. Saves `origin/<w>` in `refs/wl/lease/<w>` as the lease for
   rewrites.
 - `graft`: take pull request `<n>`, as one from a fork, onto the new workline `<w>`: open `<w>`
   on `origin` at `origin/main`, retarget `<n>` onto it, rebase-merge it there at the head

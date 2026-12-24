@@ -123,7 +123,7 @@ def wipe(enabled):
 
 
 def _lease_ref(branch):
-    return f"refs/mani/up/{branch}"
+    return f"refs/wl/lease/{branch}"
 
 
 def save_lease(branch):

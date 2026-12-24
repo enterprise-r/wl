@@ -54,7 +54,7 @@ class Ready(Workline):
         self.commit("g", "g\n", "Add g")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
         self.git("push", "-q", "-u", "origin", "w")
-        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
         code, out = self.wl("ready", "--apply")
         self.assertEqual((code, out[-1]), (0, "w ready"))
         self.assertEqual(
@@ -69,7 +69,7 @@ class Ready(Workline):
         self.commit("f", "b\n", "Say b")
         self.git("commit", "-q", "--allow-empty", "-m", "amend! Say b", "-m", "Say b better")
         self.git("push", "-q", "-u", "origin", "w")
-        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
         self.assertFalse([line for line in self.ready()[1] if line.startswith("tag ")])
         self.assertEqual(self.wl("ready", "--apply")[1][-1], "w ready")
         self.assertEqual(
@@ -93,7 +93,7 @@ class Ready(Workline):
         self.git("rm", "-q", "g")
         self.git("commit", "-q", f"--fixup={second}")
         self.assertEqual(self.ready()[1][-1], "w ready (dry-run)")
-        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
         code, out = self.wl("ready", "--apply")
         self.assertEqual((code, out[-1]), (0, "w ready"), self.stderr)
         self.assertEqual(
@@ -107,7 +107,7 @@ class Ready(Workline):
         self.commit("f", "a\n", "fixup", f"--fixup={target}")
         self.commit("f", "c\n", "fixup", f"--fixup={target}")
         self.assertEqual(self.ready()[1][-1], "w ready (dry-run)")
-        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
         code, out = self.wl("ready", "--apply")
         self.assertEqual((code, out[-1]), (0, "w ready"), self.stderr)
         self.assertEqual(
@@ -189,7 +189,7 @@ class Ready(Workline):
     def test_apply_runs_no_hook_and_takes_a_temp_path_with_a_space(self):
         self.commit("f", "b\n", "Say b")
         self.git("push", "-q", "-u", "origin", "w")
-        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
         hooks, tmp = os.path.join(self.dir, "hooks"), os.path.join(self.dir, "a b")
         os.makedirs(hooks)
         os.makedirs(tmp)
@@ -208,7 +208,7 @@ class Ready(Workline):
         self.assertEqual(self.wl("ready"), (0, ["warning: dirty checkout!", "-"]))
         self.commit("f", "b\n", "Say b")
         self.git("push", "-q", "-u", "origin", "w")
-        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
         code, out = self.wl("ready")
         self.assertEqual(
             (code, out[0], out[-1]), (0, "warning: dirty checkout!", "w ready (dry-run)")
@@ -221,7 +221,7 @@ class Ready(Workline):
         self.git("push", "-q", "-u", "origin", "w")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
         self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
-        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), first)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), first)
         self.assertEqual(
             self.wl("push"),
             (0, ["origin Say b [w]", "local Say b [w]", "w pushed (dry-run)"]),
@@ -229,7 +229,7 @@ class Ready(Workline):
         self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
         folded = self.git("rev-parse", "HEAD")
         self.assertEqual(self.git("rev-parse", "origin/w"), folded)
-        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), folded)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), folded)
 
         # When HEAD does not contain origin/w, a local fold must not forge a lease over it.
         other = self.other()
@@ -238,7 +238,7 @@ class Ready(Workline):
         self.git("fetch", "-q", "origin")
         self.commit("f", "d\n", "fixup", f"--fixup={folded}")
         self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
-        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), folded)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), folded)
         code, out = self.wl("push", "--apply")
         self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
 
@@ -252,7 +252,7 @@ class Ready(Workline):
             f.write("#!/bin/sh\necho not today >&2\nexit 1\n")
         os.chmod(hook, 0o755)
         self.assertEqual(self.wl("ready", "--apply")[0], 1)
-        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), pushed)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), pushed)
         os.remove(hook)
         self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
         self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
@@ -267,7 +267,7 @@ class Individual(Workline):
     def push(self, at="w", checked=()):
         """Push at as w, saving the lease. GitHub has checked the commits checked, and at."""
         self.git("push", "-q", "origin", f"{at}:refs/heads/w")
-        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
         with open(os.path.join(self.dir, "bin", "checked"), "w") as f:
             f.writelines(f"{sha}\n" for sha in [*checked, self.git("rev-parse", at)])
 
@@ -309,7 +309,7 @@ class Individual(Workline):
         )
         self.assertEqual(self.checked(), [tip, first, second])
         self.assertEqual(self.git("rev-parse", "origin/w"), tip)
-        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), tip)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
         self.assertIn("pr ready 5", self.calls())
 
     def test_it_stops_at_the_first_failing_commit(self):
@@ -474,7 +474,7 @@ class Push(Workline):
     def test_a_rewritten_branch_lists_then_pushes_with_lease(self):
         first = self.commit("f", "b\n", "Say b [w]")
         self.assertEqual(self.wl("push"), (0, ["w pushed"]))
-        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), first)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), first)
         self.git("commit", "-q", "--amend", "-m", "Say b2 [w]")
         rewritten = self.git("rev-parse", "HEAD")
         self.assertEqual(
@@ -484,7 +484,7 @@ class Push(Workline):
         self.assertEqual(self.git("rev-parse", "origin/w"), first)
         self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
         self.assertEqual(self.git("rev-parse", "origin/w"), rewritten)
-        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), rewritten)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), rewritten)
 
     def test_a_rewritten_branch_refuses_without_lease_or_when_origin_moved(self):
         first = self.commit("f", "b\n", "Say b [w]")
@@ -493,7 +493,7 @@ class Push(Workline):
         for args in ((), ("--apply",)):
             code, out = self.wl("push", *args)
             self.assertEqual((code, out[-1]), (1, "w never up, rebase it"))
-        self.git("update-ref", "refs/mani/up/w", first)
+        self.git("update-ref", "refs/wl/lease/w", first)
         other = self.other()
         self.git("commit", "-q", "--allow-empty", "-m", "Other [w]", cwd=other)
         self.git("push", "-q", "origin", "w", cwd=other)
@@ -519,7 +519,7 @@ class Push(Workline):
         self.refusing_origin()
         self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
-        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
         self.git("commit", "-q", "--amend", "-m", "Say c [w]")
         self.assertEqual(
             self.wl("push", "--apply", env={"REFUSE": "w", "SAYS": "no"}), (1, [])
@@ -530,7 +530,7 @@ class Push(Workline):
         first = self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
         self.assertEqual(self.wl("push"), (0, ["-"]))
-        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), first)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), first)
 
 
 class Fork(Workline):

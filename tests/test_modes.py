@@ -26,7 +26,7 @@ exit 1
 
     def push(self):
         self.git("push", "-q", "-u", "origin", "w")
-        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
 
     def test_ready_folds_tags_and_pushes(self):
         first = self.commit("f", "b\n", "Say b [#3]")

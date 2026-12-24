@@ -273,7 +273,7 @@ class Branch(Workline):
         self.git("switch", "-q", "main")
         self.git("branch", "-q", "-D", "w")
         self.assertEqual(self.wl("branch", "w"), (0, ["w"]))
-        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), tip)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
 
 
 class Sign(Workline):
@@ -330,7 +330,7 @@ class Sign(Workline):
         tip = self.commit("f", "b\n", "Unsigned [w]", "--no-gpg-sign")
         self.git("push", "-q", "-u", "origin", "w")
         self.assertEqual(self.wl("sign", "--apply"), (0, ["w signed"]))
-        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), tip)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
 
 
 class Rebase(Workline):
@@ -368,7 +368,7 @@ class Rebase(Workline):
             (0, ["w up"]),
         )
         self.assertEqual(self.git("rev-parse", "HEAD"), tip)
-        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), tip)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
 
     def test_rebases_onto_origin_main_and_local_skips_fetch(self):
         self.commit("f", "b\n", "Say b [w]")
@@ -396,12 +396,12 @@ class Rebase(Workline):
         self.git("push", "-q", "origin", "main")
         self.git("switch", "-q", "w")
         self.assertEqual(self.wl("rebase", "--apply"), (0, ["w rebased onto origin/main"]))
-        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), tip)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
 
     def test_diverged_branch_then_main_saves_lease_and_honors_onto_branch(self):
         self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
-        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
 
         other = self.other()
         origin_tip = self.commit_in(other, "g", "g\n", "Origin g [w]")
@@ -428,7 +428,7 @@ class Rebase(Workline):
             self.wl("rebase", "--local", "--apply"),
             (0, ["w rebased onto origin/w", "w rebased onto origin/main"]),
         )
-        self.assertEqual(self.git("rev-parse", "refs/mani/up/w"), origin_tip)
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), origin_tip)
         self.assertEqual(
             self.git("log", "--reverse", "--format=%s", "origin/main..HEAD").splitlines(),
             ["Say b [w]", "Origin g [w]", "Local h [w]"],
@@ -437,7 +437,7 @@ class Rebase(Workline):
     def test_a_diverged_branch_on_main_leaves_main_out_of_the_replay(self):
         self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
-        self.git("update-ref", "refs/mani/up/w", "origin/w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
         main_clone = self.other("main")
         self.commit_in(main_clone, "m", "m\n", "Main m")
         self.git("push", "-q", "origin", "main", cwd=main_clone)
