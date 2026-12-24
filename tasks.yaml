@@ -283,7 +283,7 @@ tasks:
     env:
       BRANCH: ""
       TIPS: ""
-      _CWD: '$(pwd)'
+      _CWD: "$(pwd)"
     cmd: |
       [ -n "${TIPS:-}" ] || { echo "TIPS is required"; exit 1; }
       case $TIPS in /*) _f=$TIPS ;; *) _f=$_CWD/$TIPS ;; esac
