@@ -10,7 +10,7 @@ class Up(Workline):
     """up fast-forwards, resets a diverged workline on --apply, joins one from main, and returns
     one that landed to main."""
 
-    def test_the_commits_that_came_in_are_listed(self):
+    def test_the_commits_that_came_in_are_listed_and_saved_as_the_lease(self):
         self.git("push", "-q", "-u", "origin", "w")
         other = self.other()
         self.git(
@@ -43,6 +43,9 @@ class Up(Workline):
                     }
                 ],
             },
+        )
+        self.assertEqual(
+            self.git("rev-parse", "refs/wl/lease/w"), self.git("rev-parse", "HEAD", cwd=other)
         )
         self.assertEqual(self.members("up")["outcome"], "none")
 
