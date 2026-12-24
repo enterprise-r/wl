@@ -23,7 +23,7 @@ classifiers = [
 dynamic = ["version"]
 
 [project.urls]
-Homepage = "https://github.com/enterprise-r/wl"
+Homepage = "https://www.enterprise-r.com/blog/wl-dojo/"
 Repository = "https://github.com/enterprise-r/wl"
 Issues = "https://github.com/enterprise-r/wl/issues"
 
