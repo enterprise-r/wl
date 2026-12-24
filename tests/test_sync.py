@@ -109,8 +109,9 @@ class Up(Workline):
         self.assertEqual(self.wl("up"), (1, ["w blocked"]))
         self.assertIn("would be overwritten", self.stderr)
 
-    def test_an_unreachable_origin_stops_every_step_that_fetches(self):
+    def test_an_unreachable_origin_stops_every_step_that_fetches_in_the_user_locale(self):
         self.git("remote", "set-url", "origin", os.path.join(self.dir, "gone"))
+        italian = {"LC_ALL": "en_US.UTF-8", "LANGUAGE": "it"}
         for step in (
             "up",
             "rebase",
@@ -123,8 +124,8 @@ class Up(Workline):
             "branches",
         ):
             with self.subTest(step):
-                self.assertEqual(self.wl(step), (1, ["fetch failed"]))
-                self.assertIn("fatal:", self.stderr)
+                self.assertEqual(self.wl(step, env=italian), (1, ["fetch failed"]))
+                self.assertIn("Impossibile leggere dal repository remoto", self.stderr)
         self.assertEqual(self.wl("status", "--field", "line"), (1, ["fetch failed"]))
 
     def test_a_landed_workline_returns_to_main(self):

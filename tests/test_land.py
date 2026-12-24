@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 import time
 import unittest
 
@@ -170,6 +171,34 @@ class Refusals(PullRequestFixture):
         self.assertEqual(
             self.wl("prune", "--apply", env={**env, "SAYS": "GH013: rules"}),
             (0, ["kept origin/w (protected)"]),
+        )
+
+    def test_prune_says_what_git_refused_in_english_under_any_locale(self):
+        """German, unlike Italian, translates the fatal: that marks the reason."""
+        self.git("push", "-q", "origin", "w:main")
+        self.git("switch", "-q", "main")
+        nowhere = os.path.join(self.dir, "nowhere")
+        n = int(self.env["GIT_CONFIG_COUNT"])
+        env = {
+            "GH": "0",
+            "LC_ALL": "en_US.UTF-8",
+            "LANGUAGE": "de",
+            "GIT_CONFIG_COUNT": str(n + 1),
+            f"GIT_CONFIG_KEY_{n}": "remote.origin.pushurl",
+            f"GIT_CONFIG_VALUE_{n}": nowhere,
+        }
+        german = subprocess.run(
+            ["git", "push", "origin", "--delete", "w"],
+            cwd=self.repo,
+            env={**self.env, **env},
+            capture_output=True,
+            text=True,
+        )
+        self.assertTrue(german.stderr.startswith("Schwerwiegend:"), german.stderr)
+        refused = f"fatal: '{nowhere}' does not appear to be a git repository"
+        self.assertEqual(
+            self.wl("prune", "--apply", env=env),
+            (0, [f"origin/w not deleted: {refused}", f"deleted w at {self.tip[:7]}"]),
         )
 
 

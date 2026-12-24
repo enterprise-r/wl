@@ -1,5 +1,6 @@
 """Git operations for wl: running git, refs, the working tree, and the lease of a rewrite."""
 
+import os
 import subprocess
 
 
@@ -177,9 +178,10 @@ def own_base(branch, remote):
 def unpush(branch):
     """Delete origin/<branch>. Returns the line saying why it is still there: kept when GitHub's
     rules keep it (GH013, GH006), else origin's reason; none when it is gone, also when another
-    deleted it first, as GitHub does on merge."""
+    deleted it first, as GitHub does on merge. Git speaks English, its reasons read by prefix."""
     p = subprocess.run(
         ["git", "push", "origin", "--delete", branch],
+        env={**os.environ, "LC_ALL": "C"},
         check=False,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
