@@ -13,6 +13,8 @@ from wl import refs
 
 
 class Subject(unittest.TestCase):
+    """A subject: an autosquash prefix, its text, and a tag in brackets with its issues."""
+
     def test_tag_examples(self):
         for subject, want in [
             ("Group dir cites in the diff [docs-review #44]", "docs-review"),
@@ -25,7 +27,7 @@ class Subject(unittest.TestCase):
     def test_a_tag_is_lowercase(self):
         self.assertIsNone(refs.tag("Name it [Read]"))
 
-    def test_parse_splits_fixup_subject_tag_issues_and_workline(self):
+    def test_a_subject_parses_into_prefix_subject_tag_issues_and_workline(self):
         cases = [
             (
                 "Group dir cites in the diff [docs-review #44 #45]",
@@ -99,6 +101,9 @@ class Subject(unittest.TestCase):
 
 
 class Hooks(unittest.TestCase):
+    """commit-msg, as git's hook, tags a workline's subjects, leaving main, merges, picks and
+    folds alone."""
+
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="refs-")
         self.addCleanup(shutil.rmtree, self.dir)

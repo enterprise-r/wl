@@ -8,6 +8,9 @@ from wl.commands import COMMANDS
 
 
 class Completion(Workline):
+    """Bash completion offers what each command takes: commands, options and their values,
+    worklines and targets, never expanding a name."""
+
     def _complete(self, *words, cwd=None):
         cword = len(words) - 1
         words_lit = " ".join(shlex.quote(w) for w in words)
@@ -28,7 +31,7 @@ class Completion(Workline):
         )
         return p.stdout.splitlines()
 
-    def test_cli_validation_and_outside_git_repo(self):
+    def test_bash_alone_prints_a_valid_script_even_outside_a_checkout(self):
         p = subprocess.run(
             [WL, "completion", "bash"],
             cwd=self.dir,
@@ -46,7 +49,7 @@ class Completion(Workline):
         self.assertEqual(self.wl("completion", "zsh")[0], 2)
         self.assertEqual(self.wl("completion", "bash", "extra")[0], 2)
 
-    def test_top_level_and_special_commands(self):
+    def test_wl_completes_its_commands_and_what_help_completion_and_commit_msg_take(self):
         self.assertEqual(
             set(self._complete("wl", "")),
             {*COMMANDS, "commit-msg", "completion", "help"},
@@ -62,7 +65,7 @@ class Completion(Workline):
             f.write("hi\n")
         self.assertIn("msg.txt", self._complete("wl", "commit-msg", ""))
 
-    def test_command_options_and_flag_values(self):
+    def test_each_command_completes_its_options_and_their_values(self):
         for name, handler in COMMANDS.items():
             if hasattr(handler, "WORKLINE") or hasattr(handler, "TARGET"):
                 got = self._complete("wl", name, "-")
@@ -84,7 +87,7 @@ class Completion(Workline):
         self.assertEqual(self._complete("wl", "pr", "--closes", ""), [])
         self.assertEqual(self._complete("wl", "treeat", "--tip", ""), [])
 
-    def test_workline_branch_completion(self):
+    def test_each_command_completes_the_worklines_it_takes(self):
         self.git("push", "-q", "-u", "origin", "w")
         self.git("branch", "local-only", "origin/main")
         self.git("update-ref", "refs/remotes/origin/remote-only", "origin/main")
@@ -113,7 +116,7 @@ class Completion(Workline):
         self.assertEqual(self._complete("wl", "up", ""), [hostile])
         self.assertFalse(os.path.exists(os.path.join(self.repo, "pwned")))
 
-    def test_target_completion(self):
+    def test_fixup_amend_and_squash_complete_their_targets(self):
         b = self.commit("f", "b\n", "Say b [w]")
         g = self.commit("g", "g\n", "Add g [w]")
         self.commit("f", "c\n", "fixup! Say b [w]")

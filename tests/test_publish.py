@@ -172,7 +172,7 @@ class Ready(Workline):
         code, out = self.wl("ready", "--no-gh", "--apply")
         self.assertEqual((code, out[0], out[-1]), (1, "warning: dirty checkout!", "dirty"))
 
-    def test_unpushed_branch_is_refused(self):
+    def test_an_unpushed_workline_is_refused(self):
         first = self.commit("f", "b\n", "Say b [w]")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
         code, out = self.wl("ready")
@@ -411,7 +411,7 @@ class IndividualStops(Workline):
 
 
 class Push(Workline):
-    """push publishes to origin, with lease when rewritten."""
+    """push publishes to origin, warns of a dirty checkout, and says what origin refused."""
 
     def test_a_rejected_push_says_why(self):
         hook = os.path.join(self.origin, "hooks", "pre-receive")
@@ -458,7 +458,8 @@ class Fork(Workline):
 
 
 class Pr(Workline):
-    """pr lists the body it would write over the open pull request's."""
+    """pr lists the body it would write over the open pull request's, and says why it does
+    not propose."""
 
     def test_the_listing_holds_the_body_alone(self):
         self.commit("g", "g\n", "Add g [w]")
@@ -555,8 +556,8 @@ class PrOpen(Workline):
 
 
 class PrAs(Workline):
-    """pr says why it does not propose, and proposes as GH_PR_USER: gh knows the user t, and
-    pr create and edit print the token they ran with."""
+    """pr proposes as GH_PR_USER, and says when gh will not return it to draft: gh knows the
+    user t, pr create and edit print the token they ran with, and pr ready fails."""
 
     gh = """#!/bin/sh
 case "$1 $2" in
@@ -652,7 +653,7 @@ class Checks(PullRequestFixture):
         self.prs(check_run("test"), check_run("test", None, "QUEUED", None))
         self.assertEqual(self.checks(), (0, "closes o/r#94, checks running: test"))
 
-    def test_checks_prints_the_pull_request_in_one_gh_call(self):
+    def test_the_pull_request_prints_from_one_gh_call(self):
         self.prs(check_run("test", "FAILURE"), reviews=[review("a", "APPROVED", self.tip)])
         self.assertEqual(
             self.wl("checks"),
@@ -693,7 +694,7 @@ class Checks(PullRequestFixture):
         self.assertEqual((got["branch"], got["number"]), ("main", None))
         self.assertFalse(os.path.exists(os.path.join(self.dir, "bin", "calls")))
 
-    def test_a_failing_checks_prints_no_partial_json(self):
+    def test_a_gh_failure_prints_no_partial_json(self):
         self.assertEqual(self.wl("checks", "--json"), (1, ["gh failed"]))
 
     def test_the_review_is_githubs_or_each_reviewers_latest(self):
@@ -749,14 +750,14 @@ class Checks(PullRequestFixture):
         self.assertEqual(self.checks()[1], "approved, closes o/r#94, no checks")
         self.assertEqual(self.git("cat-file", "-t", gone), "commit")
 
-    def test_checks_waits_until_they_finish(self):
+    def test_wait_waits_until_they_finish(self):
         self.prs(check_run("test", None, "IN_PROGRESS"))
         self.prs(check_run("test", "FAILURE"), name="finished")
         self.assertEqual(self.checks(), (0, "closes o/r#94, checks running: test"))
         self.assertEqual(self.checks("--wait"), (1, "closes o/r#94, checks failed: test"))
         self.assertIn("pr checks 5 --watch", self.calls())
 
-    def test_checks_waits_between_watches_gh_sees_done(self):
+    def test_wait_waits_between_watches_gh_sees_done(self):
         stuck = (
             check_run("test", None, "QUEUED"),
             check_run("test", started="2026-01-02T00:00:00Z"),
@@ -783,7 +784,7 @@ class Checks(PullRequestFixture):
             )
         os.chmod(gh, 0o755)
 
-    def test_checks_wait_waits_for_pr_head_to_match_origin(self):
+    def test_wait_waits_for_the_pull_request_head_to_match_origin(self):
         old = self.git("rev-parse", "HEAD^")
         self.prs(check_run("test", "SUCCESS"), head=old)
         self.prs(check_run("test", "FAILURE"), name="next")
@@ -791,14 +792,14 @@ class Checks(PullRequestFixture):
         self.assertEqual(self.checks("--wait"), (1, "closes o/r#94, checks failed: test"))
         self.assertEqual(len(self.calls()), 2)
 
-    def test_checks_wait_says_gh_failed_where_the_pull_request_is_gone(self):
+    def test_wait_says_gh_failed_where_the_pull_request_is_gone(self):
         self.prs(check_run("test", "SUCCESS"), head=self.git("rev-parse", "HEAD^"))
         with open(os.path.join(self.dir, "bin", "next"), "w") as f:
             f.write("[]")
         self.serve_next()
         self.assertEqual(self.wl("checks", "--wait"), (1, ["gh failed"]))
 
-    def test_checks_wait_watches_again_where_gh_saw_them_done_too_soon(self):
+    def test_wait_watches_again_where_gh_saw_them_done_too_soon(self):
         running = check_run("test", None, "IN_PROGRESS")
         self.prs(running)
         self.prs(running, name="finished")
@@ -806,7 +807,7 @@ class Checks(PullRequestFixture):
         self.assertEqual(self.checks("--wait"), (0, "closes o/r#94, checks passed"))
         self.assertEqual(self.calls().count("pr checks 5 --watch"), 2)
 
-    def test_checks_wait_fetches_when_origin_moved(self):
+    def test_wait_fetches_when_origin_moved(self):
         other = self.other()
         with open(os.path.join(other, "g"), "w") as f:
             f.write("g\n")

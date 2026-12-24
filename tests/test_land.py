@@ -12,7 +12,7 @@ from tests.fixture import PullRequestFixture, Workline, check_run, review
 class Close(PullRequestFixture):
     """close lands only on passed checks, closes linked issues, and leaves PR to GitHub."""
 
-    def test_close_refuses_failed_or_running_checks(self):
+    def test_failed_or_running_checks_are_refused(self):
         self.prs(
             check_run("lint"),
             check_run("test", "FAILURE"),
@@ -24,7 +24,7 @@ class Close(PullRequestFixture):
         self.assertEqual(self.wl("close", "--apply"), (1, ["#5 checks running: build"]))
         self.assertNotEqual(self.git("rev-parse", "origin/main"), self.tip)
 
-    def test_close_refuses_no_checks_yet_or_where_workflows_run_and_lands_once_settled(self):
+    def test_no_checks_are_refused_while_due_or_where_workflows_run_until_settled(self):
         self.prs(updated=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
         self.assertEqual(self.wl("close", "--apply"), (1, ["#5 no checks yet"]))
         os.makedirs(os.path.join(self.repo, ".github", "workflows"))
@@ -37,7 +37,7 @@ class Close(PullRequestFixture):
         self.prs(check_run("test"))
         self.assertEqual(self.wl("close", "--apply")[1][0], "w fast-forwarded")
 
-    def test_close_apply_closes_a_squashed_workline(self):
+    def test_a_workline_squashed_onto_main_is_closed(self):
         self.prs()
         squash = self.git("commit-tree", "w^{tree}", "-p", "main", "-m", "Say b (#5)")
         self.git("push", "-q", "origin", f"{squash}:main")
@@ -46,7 +46,7 @@ class Close(PullRequestFixture):
         )
         self.assertEqual(self.git("rev-parse", "origin/main"), squash)
 
-    def test_close_lands_closes_the_issues_and_leaves_the_pull_request(self):
+    def test_landing_closes_the_issues_and_leaves_the_pull_request(self):
         self.prs(
             check_run("test"),
             {"__typename": "StatusContext", "context": "ci", "state": "SUCCESS"},
@@ -59,7 +59,7 @@ class Close(PullRequestFixture):
         self.assertIn("issue close 94 --repo o/r --reason completed", self.calls())
         self.assertFalse([c for c in self.calls() if c.startswith("pr close")])
 
-    def test_close_of_a_landed_workline_closes_its_pull_request_and_issues(self):
+    def test_a_landed_workline_closes_its_pull_request_and_issues(self):
         self.prs()
         self.git("push", "-q", "origin", "w:main")
         self.assertEqual(self.wl("close"), (0, ["#5 closed", "r#94 closed", "w closed"]))
@@ -76,7 +76,7 @@ class Close(PullRequestFixture):
             self.wl("close", "--no-merge", "--apply"), (0, ["#5 closed", "w discarded"])
         )
 
-    def test_close_leaves_a_forks_pull_request_of_the_same_name(self):
+    def test_a_forks_pull_request_of_the_same_name_is_left(self):
         self.prs()
         path = os.path.join(self.dir, "bin", "prs")
         with open(path) as f:
@@ -87,7 +87,7 @@ class Close(PullRequestFixture):
         self.git("push", "-q", "origin", "w:main")
         self.assertEqual(self.wl("close"), (0, ["w closed"]))
 
-    def test_close_warns_on_dry_run_and_refuses_dirty_before_landing(self):
+    def test_a_dirty_checkout_warns_on_dry_run_and_is_refused_before_landing(self):
         self.prs(check_run("test"))
         with open(os.path.join(self.repo, "f"), "w") as f:
             f.write("dirty\n")
@@ -106,7 +106,7 @@ class Close(PullRequestFixture):
 
 
 class Refusals(PullRequestFixture):
-    """close says why it does not land, and what origin refused it."""
+    """close says why it does not land, and close and prune say what origin refused."""
 
     def setUp(self):
         super().setUp()

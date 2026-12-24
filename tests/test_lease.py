@@ -10,7 +10,7 @@ class Lease(Workline):
     """A rewrite goes to origin only over the lease, origin/<w> as a step last took it: each
     step that takes origin/<w> saves it, and none saves one it did not take."""
 
-    def test_tracking_origin_branch_saves_lease(self):
+    def test_branch_saves_the_lease_of_the_origin_branch_it_tracks(self):
         tip = self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
         self.git("switch", "-q", "main")
@@ -18,7 +18,7 @@ class Lease(Workline):
         self.assertEqual(self.wl("branch", "w"), (0, ["w"]))
         self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
 
-    def test_a_rewritten_branch_lists_then_pushes_with_lease(self):
+    def test_push_lists_a_rewrite_then_pushes_it_over_the_lease(self):
         first = self.commit("f", "b\n", "Say b [w]")
         self.assertEqual(self.wl("push"), (0, ["w pushed"]))
         self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), first)
@@ -33,13 +33,13 @@ class Lease(Workline):
         self.assertEqual(self.git("rev-parse", "origin/w"), rewritten)
         self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), rewritten)
 
-    def test_up_to_date_push_refreshes_lease(self):
+    def test_push_with_nothing_to_push_saves_the_lease(self):
         first = self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
         self.assertEqual(self.wl("push"), (0, ["-"]))
         self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), first)
 
-    def test_a_rewritten_branch_refuses_without_lease_or_when_origin_moved(self):
+    def test_push_refuses_a_rewrite_with_no_lease_or_when_origin_moved(self):
         first = self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
         self.git("commit", "-q", "--amend", "-m", "Say b2 [w]")
@@ -54,7 +54,7 @@ class Lease(Workline):
         self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
         self.assertRegex(out[-2], r"^origin [0-9a-f]+ Other \[w\]$")
 
-    def test_a_refused_push_goes_through_once_rebased(self):
+    def test_push_refused_over_a_moved_origin_goes_through_once_rebased(self):
         self.commit("f", "b\n", "Say b [w]")
         self.assertEqual(self.wl("push"), (0, ["w pushed"]))
         other = self.other()
@@ -68,7 +68,7 @@ class Lease(Workline):
         self.assertEqual(self.wl("push"), (0, ["w pushed"]))
         self.assertEqual(self.git("log", "-1", "--format=%s", "origin/w~1"), "Other [w]")
 
-    def test_rebase_onto_main_saves_lease_when_already_on_origin_branch(self):
+    def test_rebase_onto_main_saves_the_lease_with_nothing_to_take_from_origin(self):
         tip = self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
         self.git("switch", "-q", "main")
@@ -78,13 +78,13 @@ class Lease(Workline):
         self.assertEqual(self.wl("rebase", "--apply"), (0, ["w rebased onto origin/main"]))
         self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
 
-    def test_apply_saves_lease_before_resigning(self):
+    def test_sign_saves_the_lease_before_it_rewrites(self):
         tip = self.commit("f", "b\n", "Unsigned [w]", "--no-gpg-sign")
         self.git("push", "-q", "-u", "origin", "w")
         self.assertEqual(self.wl("sign", "--apply"), (0, ["w signed"]))
         self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), tip)
 
-    def test_local_fold_saves_lease_so_push_apply_publishes_and_never_forges_one(self):
+    def test_a_local_ready_saves_the_lease_it_took_and_never_forges_one(self):
         first = self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
@@ -110,7 +110,7 @@ class Lease(Workline):
         code, out = self.wl("push", "--apply")
         self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
 
-    def test_apply_saves_lease_before_fold_so_a_failed_push_can_be_retried(self):
+    def test_ready_saves_the_lease_before_it_folds_so_a_failed_push_can_be_retried(self):
         first = self.commit("f", "b\n", "Say b [w]")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
         self.git("push", "-q", "-u", "origin", "w")

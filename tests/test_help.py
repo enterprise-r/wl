@@ -6,6 +6,9 @@ from wl.commands import COMMANDS
 
 
 class Help(Workline):
+    """--help and help <command> print usage within 80 columns, never running the command, and
+    a line wl cannot run says why."""
+
     def test_overview_lists_every_command_on_one_screen(self):
         code, out = self.wl("--help")
         self.assertEqual(code, 0)

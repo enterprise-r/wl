@@ -7,9 +7,10 @@ from tests.fixture import Workline
 
 
 class Up(Workline):
-    """up fast-forwards, resets diverged branches on --apply, and reports commits in --json."""
+    """up fast-forwards, resets a diverged workline on --apply, joins one from main, and returns
+    one that landed to main."""
 
-    def test_up_lists_the_commits_that_came_in(self):
+    def test_the_commits_that_came_in_are_listed(self):
         self.git("push", "-q", "-u", "origin", "w")
         other = self.other()
         self.git(
@@ -87,7 +88,7 @@ class Up(Workline):
         self.assertEqual((code, out[-1]), (1, "w unmerged"))
         self.assertIn("1 file changed", out[-2])
 
-    def test_up_joins_from_main_and_says_what_blocks_it_elsewhere(self):
+    def test_joining_goes_from_main_and_says_what_blocks_it_elsewhere(self):
         self.git("push", "-q", "origin", "main:v")
         self.git("fetch", "-q", "origin")
         self.assertEqual(self.wl("up", "v"), (1, ["w checked out, switch to main to join v"]))
@@ -214,7 +215,7 @@ class Treeat(Workline):
 
 
 class Branch(Workline):
-    """branch says why git would not switch."""
+    """branch switches to a workline, tracking origin's, and says why it would not."""
 
     def test_a_blocked_switch_says_why(self):
         self.commit("f", "b\n", "Say b")
@@ -253,7 +254,7 @@ class Branch(Workline):
 class Sign(Workline):
     """sign re-signs the workline locally from its first unsigned commit."""
 
-    def test_nothing_to_sign_on_main_or_signed_workline(self):
+    def test_nothing_to_sign_on_main_or_a_signed_workline_and_detached_is_refused(self):
         self.commit("f", "b\n", "Say b [w]")
         self.assertEqual(self.wl("sign"), (0, ["-"]))
         self.git("switch", "-q", "main")
@@ -311,7 +312,7 @@ class Rebase(Workline):
         self.git("commit", "-q", "-m", message, cwd=repo)
         return self.git("rev-parse", "HEAD", cwd=repo)
 
-    def test_noop_on_main_detached_or_up_to_date(self):
+    def test_nothing_to_do_on_main_or_up_to_date_and_detached_is_refused(self):
         self.commit("f", "b\n", "Say b [w]")
         self.assertEqual(self.wl("rebase"), (0, ["-"]))
         self.assertEqual(self.wl("rebase", "--onto", "branch"), (0, ["no origin/w"]))

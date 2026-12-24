@@ -141,7 +141,7 @@ class EnvModes(Workline):
 
     gh = PR_OPEN_GH
 
-    def test_local_json_onto_bin_and_merge_env(self):
+    def test_local_json_onto_bin_and_merge_have_their_environment_form(self):
         self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
         self.assertEqual(
@@ -174,7 +174,7 @@ class EnvModes(Workline):
             self.assertIn(f"push takes no {mode}=1", self.stderr)
         self.assertEqual(self.git("ls-remote", "origin", "refs/heads/w"), "")
 
-    def test_pr_env_modes_draft_and_all(self):
+    def test_the_modes_of_pr_have_their_environment_form(self):
         self.commit("g", "g\n", "Add g [w]")
         self.git("push", "-q", "-u", "origin", "w")
         code, out = self.wl(
@@ -201,7 +201,7 @@ class OnBranch(Workline):
                 self.assertEqual(self.wl(name, env={"BRANCH": "other", "APPLY": "1"}), (0, []))
         self.assertEqual(self.git("status", "--porcelain"), "?? new")
 
-    def test_branch_filters_workline_commands_and_silences_json(self):
+    def test_off_the_branch_text_and_json_print_nothing(self):
         self.commit("f", "b\n", "Say b [w]")
         self.assertEqual(
             self.wl("status", "--field", "branch", env={"BRANCH": "other"}), (0, [])
@@ -229,7 +229,7 @@ class OnBranch(Workline):
         self.assertEqual(self.wl("push", "v")[0], 2)
         self.assertEqual(self.wl("branch", "v", "z")[0], 2)
 
-    def test_branch_and_remote_env_on_branch_command(self):
+    def test_branch_moves_to_the_workline_or_with_remote_only_to_one_that_exists(self):
         self.assertEqual(
             self.wl("branch", env={"BRANCH": "missing", "REMOTE": "1"}),
             (0, []),
