@@ -516,7 +516,7 @@ request needs, and how one from a fork is grafted onto a workline and lands.
 <p align="center">
   <a href="https://github.com/enterprise-r/wl/actions/workflows/ci.yml"><img src="https://github.com/enterprise-r/wl/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="#tests"><img src="https://img.shields.io/badge/coverage-100%25-brightgreen.svg" alt="Coverage: 100%"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-LGPLv3%2B-blue.svg" alt="License: LGPL-3.0-or-later"></a>
+  <a href="COPYING.LESSER"><img src="https://img.shields.io/badge/license-LGPLv3%2B-blue.svg" alt="License: LGPL-3.0-or-later"></a>
 </p>
 
 ## Notice for enterprise-R members and bots
