@@ -147,14 +147,26 @@ class Refusals(PullRequestFixture):
             (0, ["w fast-forwarded", "kept origin/w (protected)", "w closed"]),
         )
 
+    def test_close_takes_origin_w_deleted_as_main_landed(self):
+        """GitHub deletes the head branch of a merged pull request, racing close's delete."""
+        with open(os.path.join(self.origin, "hooks", "pre-receive"), "w") as f:
+            f.write(
+                "#!/bin/sh\nwhile read old new ref; do\n"
+                '  [ "$ref" != refs/heads/w ] || { git update-ref -d "$ref"; exit 1; }\ndone\n'
+            )
+        self.assertEqual(
+            self.wl("close", "--apply", env={"GH": "0"}), (0, ["w fast-forwarded", "w closed"])
+        )
+
     def test_prune_says_what_origin_refused(self):
         env = {"GH": "0", "REFUSE": "w"}
         self.git("push", "-q", "origin", "w:main")
         self.git("switch", "-q", "main")
         self.git("worktree", "add", "-q", os.path.join(self.dir, "wt"), "w")
-        code, out = self.wl("prune", "--apply", env={**env, "SAYS": "no"})
-        self.assertEqual((code, out[0][:28]), (0, "origin/w not deleted: error:"))
-        self.assertEqual(out[1:], [])
+        self.assertEqual(
+            self.wl("prune", "--apply", env={**env, "SAYS": "no"}),
+            (0, ["origin/w not deleted: ! [remote rejected] w (pre-receive hook declined)"]),
+        )
         self.assertEqual(
             self.wl("prune", "--apply", env={**env, "SAYS": "GH013: rules"}),
             (0, ["kept origin/w (protected)"]),
