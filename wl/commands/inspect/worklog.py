@@ -13,7 +13,9 @@ def run(opts):
         emit({"branch": b, "base": None, "commits": []}) if opts.json else print("-")
         return 0
     if not git.has_ref("origin/main"):
-        emit({"branch": b, "base": None, "commits": []}) if opts.json else print("no main")
+        emit({"branch": b, "base": None, "commits": []}) if opts.json else print(
+            "no origin/main"
+        )
         return 0
     base = git.stdout("merge-base", "origin/main", "HEAD")
     if not base:

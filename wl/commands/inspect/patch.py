@@ -15,7 +15,7 @@ def run(opts):
             emit({"base": None, "patch": None})
         return 0
     if not git.has_ref("origin/main"):
-        return _fail(opts, "no main")
+        return _fail(opts, "no origin/main")
     base = git.stdout("merge-base", "origin/main", "HEAD")
     if not base:
         return _fail(opts, "no merge base")

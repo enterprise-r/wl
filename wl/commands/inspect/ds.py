@@ -9,7 +9,7 @@ RANGE = "origin/main...HEAD"
 
 def run(opts):
     if not git.has_ref("origin/main"):
-        emit({"files": None}) if opts.json else print("no main")
+        emit({"files": None}) if opts.json else print("no origin/main")
         return 0
     target = git.stdout("merge-base", "origin/main", "HEAD") if opts.worktree else RANGE
     if not target:

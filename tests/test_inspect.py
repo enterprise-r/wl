@@ -335,11 +335,11 @@ class InspectJson(Workline):
             self.assertEqual(self.wl("patch", "--prefix", "sub", *mode), (1, []))
             self.assertEqual(self.stderr, "sub: no merge base\n")
 
-    def test_patch_with_no_main_fails_on_stderr(self):
+    def test_patch_with_no_origin_main_fails_on_stderr(self):
         self.git("update-ref", "-d", "refs/remotes/origin/main")
         for mode in ([], ["--json"]):
             self.assertEqual(self.wl("patch", "--prefix", "sub", *mode), (1, []))
-            self.assertEqual(self.stderr, "sub: no main\n")
+            self.assertEqual(self.stderr, "sub: no origin/main\n")
 
 
 if __name__ == "__main__":

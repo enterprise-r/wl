@@ -33,7 +33,7 @@ def run(opts):
         print("-")
         return 0
     if not git.is_ancestor("origin/main", "HEAD"):
-        print(f"{b} behind origin/main, rebase it")
+        print(f"{b} not on origin/main, rebase it")
         return 1
     if workline.has_unsigned("origin/main..HEAD"):
         print(f"{b} unsigned, sign it")
@@ -92,7 +92,7 @@ def _apply(b, n, draft, rewrites, remote, individual):
         git.save_lease(b)
         if not _fold_and_tag(b):
             return False
-        if remote and not individual and not git.push_lease(b, remote):
+        if remote and not individual and not workline.push_lease(b, remote):
             return False
     if individual:
         draft = _step(b, n, remote, draft)
@@ -145,7 +145,7 @@ def _step(b, n, at, draft):
     for sha, subject in steps:
         print(f"step {subject}", flush=True)
         if sha != at:
-            if not git.push_lease(b, at, sha):
+            if not workline.push_lease(b, at, sha):
                 return None
             at = sha
         pr = _settled(b)
@@ -161,7 +161,7 @@ def _step(b, n, at, draft):
         if gh.checks(pr) is None and git.has_workflows(sha):
             print(f"{b} stopped at {short}, no checks, its workflows have not run")
             return None
-    return draft if at == head or git.push_lease(b, at, head) else None
+    return draft if at == head or workline.push_lease(b, at, head) else None
 
 
 def _settled(b):

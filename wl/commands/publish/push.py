@@ -31,9 +31,9 @@ def run(opts):
             log_lines("--format=local %s", f"{remote}..HEAD")
             done(f"{b} pushed", opts.apply)
             return 0
-        if not git.push_lease(b, remote):
+        if not workline.push_lease(b, remote):
             return 1
-    elif not git.do("push", "--quiet", "origin", b):
+    elif not workline.push(b):
         return 1
 
     if not git.do("branch", "--quiet", f"--set-upstream-to=origin/{b}"):  # pragma: no cover

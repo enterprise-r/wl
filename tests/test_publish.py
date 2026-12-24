@@ -143,14 +143,14 @@ class Ready(Workline):
         self.assertIn("untracked working tree files would be overwritten", self.stderr)
         self.assertNotIn("no rebase in progress", self.stderr)
 
-    def test_a_workline_behind_origin_main_or_unsigned_is_refused(self):
+    def test_a_workline_not_on_origin_main_or_unsigned_is_refused(self):
         self.commit("f", "b\n", "Say b [w]", "--no-gpg-sign")
         self.git("push", "-q", "-u", "origin", "w")
         self.assertEqual(self.wl("ready"), (1, ["w unsigned, sign it"]))
         other = self.other("main")
         self.git("commit", "-q", "--allow-empty", "-m", "Main m", cwd=other)
         self.git("push", "-q", "origin", "main", cwd=other)
-        self.assertEqual(self.wl("ready"), (1, ["w behind origin/main, rebase it"]))
+        self.assertEqual(self.wl("ready"), (1, ["w not on origin/main, rebase it"]))
 
     def test_a_fold_over_what_origin_has_that_it_lacks_is_refused(self):
         first = self.commit("f", "b\n", "Say b [w]")
@@ -405,7 +405,7 @@ class IndividualStops(Workline):
     def test_it_stops_where_origin_refuses_a_step(self):
         self.refusing_origin()
         code, out = self.ready(env={"REFUSE": "w", "SAYS": "no"})
-        self.assertEqual((code, out[-1]), (1, "step Add g [w]"))
+        self.assertEqual((code, out[-2:]), (1, ["step Add g [w]", "push failed"]))
         self.assertIn("pre-receive hook declined", self.stderr)
         self.assertEqual(self.git("rev-parse", "origin/w"), self.first)
 
@@ -419,7 +419,7 @@ class Push(Workline):
             f.write("#!/bin/sh\necho not today >&2\nexit 1\n")
         os.chmod(hook, 0o755)
         self.commit("f", "b\n", "Say b [w]")
-        self.assertEqual(self.wl("push"), (1, []))
+        self.assertEqual(self.wl("push"), (1, ["push failed"]))
         self.assertIn("not today", self.stderr)
 
     def test_dirty_checkout_warns_even_with_nothing_to_push(self):
@@ -437,7 +437,7 @@ class Push(Workline):
         self.git("update-ref", "refs/wl/lease/w", "origin/w")
         self.git("commit", "-q", "--amend", "-m", "Say c [w]")
         self.assertEqual(
-            self.wl("push", "--apply", env={"REFUSE": "w", "SAYS": "no"}), (1, [])
+            self.wl("push", "--apply", env={"REFUSE": "w", "SAYS": "no"}), (1, ["push failed"])
         )
         self.assertIn("pre-receive hook declined", self.stderr)
 

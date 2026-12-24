@@ -248,7 +248,7 @@ class OnBranch(Workline):
 class Unready(Workline):
     """Where the checkout or origin is not as a step needs it, the step says so."""
 
-    def test_with_no_main_each_step_says_so(self):
+    def test_with_no_origin_main_each_step_says_so(self):
         tip = self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
         self.git("update-ref", "-d", "refs/heads/main", cwd=self.origin)
@@ -259,8 +259,8 @@ class Unready(Workline):
             (("fixup", tip), (1, ["no origin/main"])),
             (("sign",), (1, ["no origin/main"])),
             (("rebase",), (0, ["no origin/main"])),
-            (("status", "--field", "main"), (0, ["no main"])),
-            (("worklog",), (0, ["no main"])),
+            (("status", "--field", "main"), (0, ["no origin/main"])),
+            (("worklog",), (0, ["no origin/main"])),
             (("news",), (0, ["no main"])),
         ):
             with self.subTest(step):

@@ -86,7 +86,7 @@ def _land(b, sha, opts):
     if issues is None:
         return None
     if opts.apply:
-        if not git.do("push", "--quiet", "origin", f"{sha}:main"):
+        if not workline.push(f"{sha}:main"):
             return None
         git.fetch("origin")
     done(f"{b} fast-forwarded", opts.apply)

@@ -33,6 +33,23 @@ def fetch(*args):
     return False
 
 
+def push(*args):
+    """Push to origin, or print push failed under git's error. Returns True on success."""
+    if git.do("push", "--quiet", "origin", *args):
+        return True
+    print("push failed")
+    return False
+
+
+def push_lease(branch, sha, commit=None):
+    """Force-push with lease, or print push failed under git's error.
+    Returns True on success."""
+    if git.push_lease(branch, sha, commit):
+        return True
+    print("push failed")
+    return False
+
+
 def has_commits():
     """True if HEAD has commits over origin/main."""
     return int(git.stdout("rev-list", "--count", "origin/main..HEAD") or "0") > 0

@@ -140,7 +140,7 @@ class Refusals(PullRequestFixture):
     def test_close_says_what_origin_refused(self):
         env = {"GH": "0"}
         refused = {**env, "REFUSE": "main", "SAYS": "no"}
-        self.assertEqual(self.wl("close", "--apply", env=refused), (1, []))
+        self.assertEqual(self.wl("close", "--apply", env=refused), (1, ["push failed"]))
         self.assertIn("pre-receive hook declined", self.stderr)
         protected = {**env, "REFUSE": "w", "SAYS": "GH006: Protected branch update failed"}
         self.assertEqual(

@@ -79,35 +79,36 @@ that makes no substantive change.
 nothing is printed, nor by `patch` with no diff; `up <w>` says which branch blocks the join. A
 command that fails exits non-zero and says why, with git's error where git refused.
 
-| Output                                                                    | Next                                                                                           |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `<b> pushed (dry-run)`                                                    | rewritten: review the `origin` lines, then `wl push --apply`                                   |
-| `<b> behind origin/main, rebase it` / `<b> not on origin/main, rebase it` | `wl up`, `wl rebase --local --apply`, then `wl push --apply`                                   |
-| `<b> diverged, rebase onto origin/<b> keeps both`                         | keep both with `wl rebase` (`--onto branch` as follower), or drop `local` with `wl up --apply` |
-| `<b> conflicts, rebase by hand`                                           | step aborted; redo it with `git` (below), resolve, then run the `wl` step again                |
-| `<b> not rebased`                                                         | aborted; git's error says why                                                                  |
-| `<b> not a workline name`                                                 | rename it lowercase, with no `/`: `git branch -m <w>`                                          |
-| `<b> never up, rebase it` / `<b> moved on origin since up, rebase it`     | review the `origin` commits listed, then `wl rebase` as for `diverged`                         |
-| `<b> unsigned, sign it`                                                   | `wl sign --apply`, then `wl push --apply`                                                      |
-| `<b> ahead of origin/<b>, push it` / `<b> not pushed, push it`            | `wl push`                                                                                      |
-| `<b> blocked`, `dirty`, `main dirty`                                      | commit or `wl reset --apply`                                                                   |
-| `<w> exists`                                                              | `graft` opens a new workline: pick another name                                                |
-| `#N not open` / `#N is a draft`                                           | nothing to graft yet: ask its author                                                           |
-| `#N not retargeted, <w> left on origin` / `#N not merged, ...`            | gh's error says why: fix it and finish by hand, or delete `<w>` on `origin`                    |
-| `<b> checked out, switch to main to join <w>`                             | find out why `<b>` is checked out; with its work committed, `wl branch main` and `wl up <w>`   |
-| `fetch failed`                                                            | origin not reached or a ref refused: git's error says why, then run it again                   |
-| `worktree failed`                                                         | git or a hook refused the fold its worktree: fix it, then run `wl ready` again                 |
-| `<b> unmerged`                                                            | not landed; finish it or switch to `main`                                                      |
-| `kept <b> (unmerged)`                                                     | its upstream is gone with commits not landed; ask before deleting it                           |
-| `discarded <h> <subject>`                                                 | `close --no-merge` drops this commit: check it before `--apply`                                |
-| `#N is a draft, ready it`                                                 | `wl ready --apply`                                                                             |
-| `#N checks running: ...` / `#N no checks yet`                             | `wl checks --wait`                                                                             |
-| `#N no checks, its workflows have not run`                                | find out why CI has not run on the tip                                                         |
-| `#N checks failed: ...`                                                   | fix the failing checks                                                                         |
-| `<b> stopped at <h>, checks failed: ...` / `..., no checks, ...`          | fix `<h>` with a fixup, or why CI has not run, then `wl ready --individual --apply` again      |
-| `#N head not at <h>`                                                      | GitHub has not taken the push yet: run `wl ready --individual --apply` again                   |
-| `#N still a draft`                                                        | `gh` could not take it out of draft: run `wl ready --apply` again                              |
-| `changed since review`                                                    | code changed since the last review; review again                                               |
+| Output                                                                | Next                                                                                           |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `<b> pushed (dry-run)`                                                | rewritten: review the `origin` lines, then `wl push --apply`                                   |
+| `<b> not on origin/main, rebase it`                                   | `wl up`, `wl rebase --local --apply`, then `wl push --apply`                                   |
+| `<b> diverged, rebase onto origin/<b> keeps both`                     | keep both with `wl rebase` (`--onto branch` as follower), or drop `local` with `wl up --apply` |
+| `<b> conflicts, rebase by hand`                                       | step aborted; redo it with `git` (below), resolve, then run the `wl` step again                |
+| `<b> not rebased`                                                     | aborted; git's error says why                                                                  |
+| `<b> not a workline name`                                             | rename it lowercase, with no `/`: `git branch -m <w>`                                          |
+| `<b> never up, rebase it` / `<b> moved on origin since up, rebase it` | review the `origin` commits listed, then `wl rebase` as for `diverged`                         |
+| `<b> unsigned, sign it`                                               | `wl sign --apply`, then `wl push --apply`                                                      |
+| `<b> ahead of origin/<b>, push it` / `<b> not pushed, push it`        | `wl push`                                                                                      |
+| `<b> blocked`, `dirty`, `main dirty`                                  | commit or `wl reset --apply`                                                                   |
+| `<w> exists`                                                          | `graft` opens a new workline: pick another name                                                |
+| `#N not open` / `#N is a draft`                                       | nothing to graft yet: ask its author                                                           |
+| `#N not retargeted, <w> left on origin` / `#N not merged, ...`        | gh's error says why: fix it and finish by hand, or delete `<w>` on `origin`                    |
+| `<b> checked out, switch to main to join <w>`                         | find out why `<b>` is checked out; with its work committed, `wl branch main` and `wl up <w>`   |
+| `push failed`                                                         | origin or a hook refused: git's error says why, then run it again                              |
+| `fetch failed`                                                        | origin not reached or a ref refused: git's error says why, then run it again                   |
+| `worktree failed`                                                     | git or a hook refused the fold its worktree: fix it, then run `wl ready` again                 |
+| `<b> unmerged`                                                        | not landed; finish it or switch to `main`                                                      |
+| `kept <b> (unmerged)`                                                 | its upstream is gone with commits not landed; ask before deleting it                           |
+| `discarded <h> <subject>`                                             | `close --no-merge` drops this commit: check it before `--apply`                                |
+| `#N is a draft, ready it`                                             | `wl ready --apply`                                                                             |
+| `#N checks running: ...` / `#N no checks yet`                         | `wl checks --wait`                                                                             |
+| `#N no checks, its workflows have not run`                            | find out why CI has not run on the tip                                                         |
+| `#N checks failed: ...`                                               | fix the failing checks                                                                         |
+| `<b> stopped at <h>, checks failed: ...` / `..., no checks, ...`      | fix `<h>` with a fixup, or why CI has not run, then `wl ready --individual --apply` again      |
+| `#N head not at <h>`                                                  | GitHub has not taken the push yet: run `wl ready --individual --apply` again                   |
+| `#N still a draft`                                                    | `gh` could not take it out of draft: run `wl ready --apply` again                              |
+| `changed since review`                                                | code changed since the last review; review again                                               |
 
 A step that conflicts is redone with `git`:
 
