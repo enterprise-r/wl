@@ -11,8 +11,8 @@ _BRANCH_SPECS = {
 
 
 def bash(value_flags, help_flags):
-    all_cmds = " ".join(sorted([*COMMANDS, "commit-msg", "completion", "help"]))
-    help_targets = " ".join(sorted([*COMMANDS, "commit-msg", "completion"]))
+    all_cmds = " ".join(sorted([*COMMANDS, "commit-msg", "help"]))
+    help_targets = " ".join(sorted([*COMMANDS, "commit-msg"]))
     value_patterns = []
     value_cases = []
     cmd_cases = []
