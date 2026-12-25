@@ -235,6 +235,14 @@ class Individual(Workline):
         with open(os.path.join(self.dir, "bin", "checked")) as f:
             return f.read().split()
 
+    def edits(self):
+        """The bodies pr edit wrote, and the origin commit each one saw."""
+        path = os.path.join(self.dir, "bin", "edits")
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(line) for line in f]
+
     def ready(self, *args):
         return self.wl("ready", "--individual", *args)
 
@@ -257,6 +265,7 @@ class Individual(Workline):
         self.push(checked=[first])
         self.assertEqual(self.ready(), (0, ["#5 u", "step Add g [w]", "w ready (dry-run)"]))
         self.assertEqual(self.git("rev-parse", "origin/w"), tip)
+        self.assertEqual(self.edits(), [])
 
     def test_apply_checks_each_commit_then_returns_to_the_tip(self):
         first = self.commit("f", "b\n", "Say b [w]")
@@ -339,8 +348,12 @@ class Individual(Workline):
         self.push()
         open(os.path.join(self.dir, "bin", "ready"), "w").close()
         self.assertEqual(self.ready("--apply")[0], 0)
-        readies = [c for c in self.calls() if c.startswith("pr ready")]
+        calls = self.calls()
+        readies = [c for c in calls if c.startswith("pr ready")]
         self.assertEqual(readies, ["pr ready 5 --undo", "pr ready 5"])
+        undo = calls.index("pr ready 5 --undo")
+        edit = next(i for i, c in enumerate(calls) if c.startswith("pr edit"))
+        self.assertLess(undo, edit)
 
     def test_a_fold_keeps_the_checks_of_the_commits_before_it(self):
         first = self.commit("f", "b\n", "Say b [w]")
@@ -361,12 +374,64 @@ class Individual(Workline):
             self.ready()[1][-3:], ["step Say b", "step Add g [w]", "w ready (dry-run)"]
         )
 
+    def test_a_walk_writes_the_task_list_once_then_the_plain_list(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.commit("g", "g\n", "Add g [w]")
+        tip = self.commit("h", "h\n", "Add h [w]")
+        self.push(at=first, checked=[first])
+        with open(os.path.join(self.dir, "bin", "body"), "w") as f:
+            f.write("Seen already\nCloses #37\n")
+        task = "- [x] Say b [w]\n- [ ] Add g [w]\n- [ ] Add h [w]\nCloses #37"
+        plain = "- Say b [w]\n- Add g [w]\n- Add h [w]\nCloses #37"
+        self.assertEqual(
+            self.ready("--apply")[1],
+            ["#5 u", "step Add g [w]", "step Add h [w]", "w ready"],
+        )
+        self.assertEqual(
+            self.edits(),
+            [{"at": first, "body": task}, {"at": tip, "body": plain}],
+        )
+
+    def test_a_walk_that_stops_leaves_the_task_list(self):
+        self.commit("f", "b\n", "Say b [w]")
+        broken = self.commit("g", "g\n", "Add g, breaks [w]")
+        tip = self.commit("h", "h\n", "Add h [w]")
+        self.push()
+        task = "- [ ] Say b [w]\n- [ ] Add g, breaks [w]\n- [x] Add h [w]"
+        self.assertEqual(self.ready("--apply")[0], 1)
+        self.assertEqual(self.edits(), [{"at": tip, "body": task}])
+        self.assertEqual(self.git("rev-parse", "origin/w"), broken)
+        self.assertNotIn("pr ready 5", self.calls())
+
+    def test_the_next_walk_rewrites_the_list_from_what_is_unchecked(self):
+        self.commit("f", "b\n", "Say b [w]")
+        broken = self.commit("g", "g\n", "Add g, breaks [w]")
+        tip = self.commit("h", "h\n", "Add h [w]")
+        self.push()
+        started = "- [ ] Say b [w]\n- [ ] Add g, breaks [w]\n- [x] Add h [w]"
+        later = "- [x] Say b [w]\n- [ ] Add g, breaks [w]\n- [x] Add h [w]"
+        self.assertEqual(self.ready("--apply")[0], 1)
+        self.assertEqual(self.ready("--apply")[0], 1)
+        self.assertEqual(
+            self.edits(), [{"at": tip, "body": started}, {"at": broken, "body": later}]
+        )
+        self.assertEqual(self.git("rev-parse", "origin/w"), broken)
+
+    def test_nothing_unchecked_skips_the_task_list(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        tip = self.commit("g", "g\n", "Add g [w]")
+        self.push(at=first, checked=[first, tip])
+        plain = "- Say b [w]\n- Add g [w]"
+        self.assertEqual(self.ready("--apply"), (0, ["#5 u", "w ready"]))
+        self.assertEqual(self.edits(), [{"at": tip, "body": plain}])
+
 
 class IndividualStops(Workline):
     """ready --individual stops where gh or origin fails it, and says so."""
 
     gh = STEP_GH
     push = Individual.push
+    edits = Individual.edits
 
     def setUp(self):
         super().setUp()
@@ -401,12 +466,20 @@ class IndividualStops(Workline):
         open(os.path.join(self.dir, "bin", "ready"), "w").close()
         code, out = self.ready(env={"FAILS": "pr ready 1"})
         self.assertEqual((code, out[-1]), (1, "#5 not a draft"))
+        self.assertEqual(self.edits(), [])
 
     def test_it_stops_where_origin_refuses_a_step(self):
         self.refusing_origin()
         code, out = self.ready(env={"REFUSE": "w", "SAYS": "no"})
         self.assertEqual((code, out[-2:]), (1, ["step Add g [w]", "push failed"]))
         self.assertIn("pre-receive hook declined", self.stderr)
+        self.assertEqual(self.git("rev-parse", "origin/w"), self.first)
+
+    def test_an_edit_that_fails_leaves_origin_where_it_was(self):
+        code, out = self.ready(env={"FAILS": "pr edit 1"})
+        self.assertEqual((code, out[-1]), (1, "gh failed"))
+        self.assertNotIn("step Add g [w]", out)
+        self.assertEqual(self.edits(), [])
         self.assertEqual(self.git("rev-parse", "origin/w"), self.first)
 
 

@@ -213,8 +213,14 @@ A CLI option takes precedence over its environment form. A command that takes no
   autosquash rebase on `origin/main`, sign, push with lease, update the PR body, and mark
   ready. The dry run tries the fold and tags in a throwaway worktree. `--individual` moves the
   pull request through each commit whose checks have not passed, waiting for them, then to the
-  tip, so each commit lands checked, and the dry run lists them as `step <subject>`. It stops
-  at the first that fails or has no checks where it has workflows, leaving the pull request
+  tip, so each commit lands checked, and the dry run lists them as `step <subject>`. When one
+  is still unchecked, the body lists every commit as a task once, after the pull request is
+  back in draft and before the first push: `[x]` where checks had already passed, `[ ]` where
+  they had not. `Closes` lines stay. The walk leaves that list when it stops, and the next run
+  rewrites it from what is unchecked then; when the walk finishes, the plain subject lines
+  replace it and the pull request comes out of draft. With nothing unchecked, that edit is
+  skipped. An edit `gh` refuses stops the walk before the branch moves. The walk stops at the
+  first commit that fails or has no checks where it has workflows, leaving the pull request
   there, not marked ready; run again, it goes on from there. A pull request already ready
   returns to draft while short of its tip. A commit before the first one a fold or tag rewrites
   stays as it is, with its checks.

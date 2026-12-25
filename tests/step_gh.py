@@ -6,6 +6,8 @@
 - The checks of a commit in bin/running are in progress, until pr checks --watch.
 - It is a draft while bin/ready is missing; pr ready makes it, pr ready --undo removes it.
 - api graphql gives the checks of each commit the query asks for, from bin/checked.
+- pr view prints bin/body. pr edit replaces it and appends one JSON object to bin/edits: the
+  origin commit it saw, and the body.
 - FAILS, as "<call> <n>", fails the nth call that starts with call; HEADLESS, as "<n>", makes
   the nth pr list report no head.
 
@@ -104,5 +106,17 @@ elif args[:2] == ["pr", "ready"]:
         open(READY, "w").close()
 elif args[:2] == ["pr", "list"]:
     print(json.dumps(pr_list(os.environ.get("HEADLESS") == str(nth("pr list")))))
+elif args[:2] == ["pr", "view"]:
+    body = os.path.join(BIN, "body")
+    if os.path.exists(body):
+        with open(body) as f:
+            sys.stdout.write(f.read())
+elif args[:2] == ["pr", "edit"]:
+    body = args[args.index("--body") + 1]
+    with open(os.path.join(BIN, "body"), "w") as f:
+        f.write(body)
+    edit = {"at": git("rev-parse", "refs/heads/w"), "body": body}
+    with open(os.path.join(BIN, "edits"), "a") as f:
+        f.write(json.dumps(edit) + "\n")
 elif args[:2] == ["api", "graphql"]:
     print(json.dumps(graphql(next(a[6:] for a in args if a.startswith("query=")))))

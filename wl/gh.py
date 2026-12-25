@@ -292,10 +292,20 @@ def open_pr(branch, fields):
     return None if found is None else next(iter(found), {})
 
 
-def new_body(existing, issues):
+def new_body(existing, issues, pending=None):
     """Build a pull request body: the commit subjects over origin/main, then a Closes line for
-    each issue, those of the existing body first."""
-    commits = git.stdout("log", "--reverse", "--format=- %s", "origin/main..HEAD")
+    each issue, those of the existing body first. pending, the shas whose checks have not
+    passed, lists each subject as a task, checked where its checks passed. With none, each
+    subject keeps its dash."""
+    if pending is None:
+        commits = git.stdout("log", "--reverse", "--format=- %s", "origin/main..HEAD")
+    else:
+        log = git.stdout("log", "--reverse", "--format=%H %s", "origin/main..HEAD") or ""
+        lines = []
+        for line in log.splitlines():
+            sha, subject = line.partition(" ")[::2]
+            lines.append(f"- [{' ' if sha in pending else 'x'}] {subject}")
+        commits = "\n".join(lines)
     kept = [
         line for line in existing.splitlines() if re.match(r"closes[: ]", line, re.IGNORECASE)
     ]

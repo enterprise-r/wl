@@ -127,10 +127,11 @@ def _list_steps(tip):
 
 def _step(b, n, at, draft):
     """Move origin/<b> from at through each commit over origin/main whose checks have not
-    passed, waiting for them to pass on pull request n, then to HEAD. Pull request n goes back
-    to draft before it is at a commit short of HEAD. Waits first for the checks of at, when HEAD
-    has it, so that moving it cancels none. Returns whether it is a draft, or None once said
-    where it stopped."""
+    passed, waiting for them to pass on pull request n, then to HEAD. When one is unchecked,
+    the body lists every commit as a task first, after n is back in draft and before the first
+    push. Pull request n goes back to draft before it is at a commit short of HEAD. Waits first
+    for the checks of at, when HEAD has it, so that moving it cancels none. Returns whether it
+    is a draft, or None once said where it stopped."""
     if git.is_ancestor(at, "HEAD") and not _settled(b):
         return None
     head = git.rev_parse("HEAD")
@@ -142,6 +143,8 @@ def _step(b, n, at, draft):
             print(f"#{n} not a draft")
             return None
         draft = True
+    if not _note_pending(n, steps):
+        return None
     for sha, subject in steps:
         print(f"step {subject}", flush=True)
         if sha != at:
@@ -296,6 +299,23 @@ def _print_stopped_step(worktree="."):
     step = r"([a-z]+)(?: -[Cc])? ([0-9a-f]{7})[0-9a-f]* (?:# )?(.*)$"
     if done and (m := re.match(step, done[-1])):
         print("fold", *m.groups())
+
+
+def _note_pending(n, steps):
+    """List each commit as a task on pull request n, checked where its checks passed, the
+    commits in steps unchecked. Returns False once said gh failed. Skips the edit when steps
+    is empty."""
+    if not steps:
+        return True
+    body = gh.pr_body(n)
+    pending = {sha for sha, _ in steps}
+    edited = body is not None and gh.hushed(
+        "pr", "edit", n, "--body", gh.new_body(body, [], pending)
+    )
+    if not edited or edited.returncode != 0:
+        print("gh failed")
+        return False
+    return True
 
 
 def _mark_ready(n, draft):
