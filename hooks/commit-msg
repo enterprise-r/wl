@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ends the subject of a workline commit with its tag.
+exec wl commit-msg "$1"

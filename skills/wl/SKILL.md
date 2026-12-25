@@ -78,10 +78,12 @@ repository `gh` runs on.
 ## Commit subjects
 
 A subject ends with the workline's tag, any issues of its repository inside: `Say b [<w> #12]`.
-`wl ready` adds a missing tag, as does `wl commit-msg` where it is the git hook: a script, not
-a symlink, at `.git/hooks/commit-msg` that runs `exec wl commit-msg "$1"`. `[fix]` and
-`[bonus]` mark a commit that stands alone, and are kept. A `Mechanical` trailer marks a commit
-that makes no substantive change.
+[`hooks/commit-msg`](../../hooks/commit-msg) runs `wl commit-msg` as git's hook:
+`git config core.hooksPath hooks` in this repository, or a copy in any other's hooks. Without
+it, `wl ready` adds the tag. Under `UPSTREAM=1`, `ready` refuses, and the maintainer's
+`wl ready` adds it once the workline is grafted. `[fix]` and `[bonus]` mark a commit that
+stands alone, and are kept. A `Mechanical` trailer marks a commit that makes no substantive
+change.
 
 ## Outputs
 

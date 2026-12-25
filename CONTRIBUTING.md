@@ -40,7 +40,10 @@ it, and `wl push` pushes your commits.
   reader of `main`.
 - Subject: one line saying what changed, imperative and in sentence case, with no type prefix
   and no trailing period. A body only for a drastic change, in a few lines. Tags in brackets
-  follow the [commit grammar](README.md#commit-grammar).
+  follow the [commit grammar](README.md#commit-grammar). [`hooks/commit-msg`](hooks/commit-msg)
+  adds the workline's tag when `git config core.hooksPath hooks` makes it git's hook, in this
+  repository or copied into any other's. Without it, `wl ready` adds the tag once the workline
+  is grafted.
 - On top of `main`, with no merge commits. Changes asked for in review go in as fixups of the
   commits they change, with `wl fixup <sha>`: `wl ready` folds them once grafted.
 - Run [`tests/run`](README.md#tests) before you push: every test passes and every line of `wl/`

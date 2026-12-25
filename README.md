@@ -304,6 +304,10 @@ are plain text.
 - `wl commit-msg <file>` appends `[<branch>]` to a commit subject on a workline branch (turning
   a trailing `[#12]` into `[<branch> #12]`), leaving `main`, merges,
   `fixup!`/`squash!`/`amend!` commits, and already-tagged subjects alone.
+  [`hooks/commit-msg`](hooks/commit-msg) runs it as git's hook:
+  `git config core.hooksPath hooks` in this repository, or a copy in any other's hooks. Without
+  it, `wl ready` adds the tags. Under `UPSTREAM=1`, `ready` refuses, and the maintainer's
+  `wl ready` adds them once the workline is grafted.
 - Standalone single-commit tags `[fix]` and `[bonus]` are kept as-is and do not form a
   workline: in `--json`, they set `tag` while `workline` is `null`.
 - A `Mechanical` trailer (`Mechanical: <reason>`) marks a commit that makes no substantive
@@ -514,6 +518,7 @@ does. Any other reason follows it on the line. Review asks why for each new one.
 | Path                    | Role                                                                                                      |
 | ----------------------- | --------------------------------------------------------------------------------------------------------- |
 | `bin/wl`                | Runs `wl` directly from a checkout without installing                                                     |
+| `hooks/commit-msg`      | The `commit-msg` hook, for this repository or any other                                                   |
 | `install.sh`            | Interactive installer and updater                                                                         |
 | `wl/cli.py`             | CLI options, environment modes, and command dispatch                                                      |
 | `wl/version.py`         | Version `wl --version` prints, from `git describe`                                                        |

@@ -101,19 +101,18 @@ class Subject(unittest.TestCase):
 
 
 class Hooks(unittest.TestCase):
-    """commit-msg, as git's hook, tags a workline's subjects, leaving main, merges, picks and
-    folds alone."""
+    """hooks/commit-msg, with wl on PATH, tags a workline's subjects, leaving main, merges, picks
+    and folds alone."""
 
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="refs-")
         self.addCleanup(shutil.rmtree, self.dir)
-        hooks = os.path.join(self.dir, "hooks")
-        os.makedirs(hooks)
+        shim = os.path.join(self.dir, "bin")
+        os.makedirs(shim)
         wl_exe = os.environ.get("WL") or os.path.join(ROOT, "bin", "wl")
-        hook = os.path.join(hooks, "commit-msg")
-        with open(hook, "w", encoding="utf-8") as f:
-            f.write(f'#!/bin/sh\nexec "{wl_exe}" commit-msg "$@"\n')
-        os.chmod(hook, 0o755)
+        with open(os.path.join(shim, "wl"), "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\nexec "{wl_exe}" "$@"\n')
+        os.chmod(os.path.join(shim, "wl"), 0o755)
         self.repo = os.path.join(self.dir, "repo")
         os.makedirs(self.repo)
         outer = ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE")
@@ -123,7 +122,8 @@ class Hooks(unittest.TestCase):
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_COUNT": "1",
             "GIT_CONFIG_KEY_0": "core.hooksPath",
-            "GIT_CONFIG_VALUE_0": hooks,
+            "GIT_CONFIG_VALUE_0": os.path.join(ROOT, "hooks"),
+            "PATH": shim + os.pathsep + os.environ["PATH"],
             "GIT_EDITOR": "true",
         }
         self.git("init", "-q", "-b", "main")
