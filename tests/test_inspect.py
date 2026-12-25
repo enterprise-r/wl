@@ -89,6 +89,18 @@ class Status(Workline):
                 self.assertIn(f"pr {line}", self.wl("status")[1])
 
 
+class GhRepo(Workline):
+    """gh runs on origin, as its URL names it, whatever its default repository: the stub records
+    the GH_REPO of each call."""
+
+    gh = '#!/bin/sh\necho "$GH_REPO" >>"$(dirname "$0")/repos"\necho "[]"\n'
+
+    def test_gh_runs_on_origin(self):
+        self.assertEqual(self.wl("status", env={"GH_REPO": "o/parent"})[0], 0)
+        with open(os.path.join(self.dir, "bin", "repos")) as f:
+            self.assertEqual(f.read().split(), [f"{os.path.basename(self.dir)}/origin"])
+
+
 class InspectText(Workline):
     """Without --json, the inspect steps print git's own short forms."""
 

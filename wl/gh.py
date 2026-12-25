@@ -1,7 +1,9 @@
 """GitHub CLI (gh) wrappers and pull-request state logic for wl."""
 
 import datetime
+import functools
 import json
+import os
 import re
 import subprocess
 import sys
@@ -11,13 +13,23 @@ from . import git
 
 
 def run(*args, env=None):
+    """Run gh, in env or wl's, on origin whatever gh's default repository: in a clone made with
+    gh repo fork, that is the parent."""
     return subprocess.run(
         ["gh", *args],
-        env=env,
+        env={**(os.environ if env is None else env), "GH_REPO": origin()},
         check=False,
         capture_output=True,
         text=True,
     )
+
+
+@functools.cache
+def origin():
+    """The owner/name of origin, as its URL names it."""
+    url = git.stdout("remote", "get-url", "origin")
+    owner, name = re.split(r"[:/]", url.rstrip("/").removesuffix(".git"))[-2:]
+    return f"{owner}/{name}"
 
 
 def hushed(*args, env=None):
