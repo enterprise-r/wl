@@ -145,5 +145,9 @@ if __name__ == "__main__":  # each worker imports this file
         gaps += [f"{path}:{n}: {source[n - 1].strip()}" for n in lost]
     if gaps and passed:
         print(*gaps, sep="\n")
-    print(f"{ran} of {lines} lines of wl/ run, {100 * ran / lines:.1f}%")
+    print(
+        f"{ran} of {lines} lines of wl/ run, {100 * ran / lines:.1f}%"
+        if lines
+        else "wl/ never run"
+    )
     sys.exit(0 if passed and not gaps else 1)
