@@ -17,6 +17,7 @@ BOOL_FLAGS = {
     "--local": ("local", True),
     "--replace-closes": ("replace_closes", True),
     "--draft": ("draft", True),
+    "--upstream": ("upstream", True),
     "--no-merge": ("no_merge", True),
     "--no-gh": ("gh", False),
     "--wait": ("wait", True),
@@ -59,6 +60,7 @@ class Options:
     replace_closes: bool = False
     draft: bool = False
     no_draft: bool = False
+    upstream: bool = False
     user: str = ""
     # ready
     individual: bool = False

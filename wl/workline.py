@@ -67,17 +67,17 @@ def has_unsigned(rev_range):
     return any(mark not in SIGNED for mark in marks.splitlines())
 
 
-def fixups():
-    """List `<sha> <subject>` of fixup!, squash!, and amend! commits over origin/main."""
-    log = git.stdout("log", "--reverse", "--format=%h %s", "origin/main..HEAD") or ""
+def fixups(base="origin/main"):
+    """List `<sha> <subject>` of fixup!, squash!, and amend! commits over base."""
+    log = git.stdout("log", "--reverse", "--format=%h %s", f"{base}..HEAD") or ""
     return [
         line for line in log.splitlines() if re.match(r"[0-9a-f]+ (fixup|squash|amend)!", line)
     ]
 
 
-def untagged():
-    """List `tag <sha> <subject>` of commits over origin/main missing a workline tag."""
-    log = git.stdout("log", "--reverse", "--format=pick %h %s", "origin/main..HEAD") or ""
+def untagged(base="origin/main"):
+    """List `tag <sha> <subject>` of commits over base missing a workline tag."""
+    log = git.stdout("log", "--reverse", "--format=pick %h %s", f"{base}..HEAD") or ""
     return [
         "tag " + line.removeprefix("reword ")
         for line in refs.todo(log.splitlines())

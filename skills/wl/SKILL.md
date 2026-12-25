@@ -67,7 +67,8 @@ diff, uncommitted changes included), all over `origin/main`; `wl dirty` (uncommi
 To land another's pull request, as one from a fork: `wl graft <n> <w>` names the head commit it
 would merge; once that is the one reviewed, `--apply` opens `<w>` with its commits merged in,
 where they branched from `main`; go on from step 5 after `wl rebase --apply` (when it says
-`<w> not on origin/main`), `wl sign --apply` and `wl push --apply`.
+`<w> not on origin/main`), `wl sign --apply` and `wl push --apply`. To propose your own from a
+fork, `wl pr --upstream --apply` opens or updates its draft on the fork's parent.
 
 ## Commit subjects
 
@@ -93,6 +94,8 @@ command that fails exits non-zero and says why, with git's error where git refus
 | `<b> not a workline name`                                             | rename it lowercase, with no `/`: `git branch -m <w>`                                          |
 | `<b> never up, rebase it` / `<b> moved on origin since up, rebase it` | review the `origin` commits listed, then `wl rebase` as for `diverged`                         |
 | `<b> unsigned, sign it`                                               | `wl sign --apply`, then `wl push --apply`                                                      |
+| `<b> not on <o/r> main, sync and rebase it`                           | `gh repo sync`, `wl rebase --apply`, then `wl push --apply`                                    |
+| `origin not a fork`                                                   | `--upstream` is for a fork: drop it                                                            |
 | `<b> ahead of origin/<b>, push it` / `<b> not pushed, push it`        | `wl push`                                                                                      |
 | `<b> blocked`, `dirty`, `main dirty`                                  | commit or `wl reset --apply`                                                                   |
 | `<w> exists`                                                          | `graft` opens a new workline: pick another name                                                |

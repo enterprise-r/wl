@@ -697,6 +697,92 @@ esac
         )
 
 
+class PrUpstream(Workline):
+    """pr --upstream proposes from a fork on its parent o/r, as gh's api graphql says from
+    bin/repo, where its owner c's pull request is the one gh lists from bin/prs with c as head
+    owner. FAILS fails the gh call it names."""
+
+    gh = """#!/bin/sh
+d=$(dirname "$0")
+echo "$*" >>"$d/calls"
+[ "$1 $2" != "$FAILS" ] || exit 1
+case "$1 $2" in
+"api graphql") cat "$d/repo" ;;
+"pr list") cat "$d/prs" 2>/dev/null || echo '[]' ;;
+"pr view") echo "Closes #3" ;;
+"pr create") echo https://github.com/o/r/pull/6 ;;
+esac
+exit 0
+"""
+
+    def fork(self, main, parent="o/r"):
+        """Make origin, owned by c, a fork of parent, its main at main."""
+        found = parent and {"nameWithOwner": parent, "ref": {"target": {"oid": main}}}
+        with open(os.path.join(self.dir, "bin", "repo"), "w") as f:
+            json.dump({"owner": {"login": "c"}, "parent": found}, f)
+
+    def pushed(self):
+        self.commit("f", "b\n", "Say b [w]", "--no-gpg-sign")
+        self.git("push", "-q", "-u", "origin", "w")
+
+    def test_it_opens_an_unsigned_draft_on_the_parent(self):
+        self.fork(self.git("rev-parse", "origin/main"))
+        self.pushed()
+        self.assertEqual(
+            self.wl("pr", "--upstream"), (0, ["- Say b [w]", "w opened as a draft (dry-run)"])
+        )
+        self.assertEqual(
+            self.wl("pr", "--upstream", "--apply"),
+            (0, ["https://github.com/o/r/pull/6", "w opened as a draft"]),
+        )
+        owner = os.path.basename(self.dir)
+        self.assertIn(f"api graphql -f owner={owner} -f repo=origin", self.calls()[0])
+        listed = "pr list --state open --repo o/r --head w --json number,isDraft,headRepositoryOwner"
+        self.assertIn(f"{listed} -q .", self.calls())
+        self.assertIn(
+            "pr create --repo o/r --draft --base main --head c:w --title w --body - Say b [w]",
+            self.calls(),
+        )
+
+    def test_its_body_lists_the_commits_over_the_parents_main(self):
+        self.fork(self.commit("m", "m\n", "Main m [m]"))
+        self.pushed()
+        self.assertEqual(self.wl("pr", "--upstream")[1][0], "- Say b [w]")
+
+    def test_a_workline_not_on_the_parents_main_is_refused(self):
+        self.fork("1" * 40)
+        self.pushed()
+        self.assertEqual(
+            self.wl("pr", "--upstream"), (1, ["w not on o/r main, sync and rebase it"])
+        )
+
+    def test_it_updates_the_pull_request_of_the_fork_alone(self):
+        self.fork(self.git("rev-parse", "origin/main"))
+        prs = [
+            {"number": n, "isDraft": False, "headRepositoryOwner": {"login": owner}}
+            for n, owner in ((7, "x"), (8, "c"))
+        ]
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            json.dump(prs, f)
+        self.pushed()
+        self.assertEqual(
+            self.wl("pr", "--upstream", "--draft", "--apply"),
+            (0, ["#8 updated, returned to draft"]),
+        )
+        self.assertIn("pr view 8 --repo o/r --json body -q .body", self.calls())
+        self.assertIn("pr edit 8 --repo o/r --body - Say b [w]", self.calls())
+        self.assertIn("pr ready 8 --repo o/r --undo", self.calls())
+
+    def test_origin_not_a_fork_or_gh_failing_says_so(self):
+        self.pushed()
+        self.fork("", parent=None)
+        self.assertEqual(self.wl("pr", "--upstream"), (1, ["origin not a fork"]))
+        self.fork(self.git("rev-parse", "origin/main"))
+        for call in ("api graphql", "pr list"):
+            got = self.wl("pr", "--upstream", env={"FAILS": call})
+            self.assertEqual(got, (1, ["gh failed"]))
+
+
 class SilentGh(Workline):
     """A gh that fails without a word still leaves a reason."""
 

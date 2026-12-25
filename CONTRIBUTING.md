@@ -45,10 +45,10 @@ first. `gh repo sync` brings your fork's `main` up to date, `wl branch <w>` open
 - Run [`tests/run`](README.md#tests) before you push: every test passes and every line of `wl/`
   runs. It is the `Test` check.
 
-Open the pull request with `gh pr create --title <w> --body "Closes #<n>"`, until `wl pr` can
-propose from a fork ([#36](https://github.com/enterprise-r/wl/issues/36)). It carries only the
-code: anything else a reviewer needs goes in the issue it closes, opened first when there is
-none.
+Open the pull request with `wl pr --upstream --closes <n> --apply`: a draft on this repository,
+titled `<w>`, that `wl pr --upstream --apply` updates after each push. Mark it ready for review
+with `gh pr ready <n> --repo enterprise-r/wl` once it is. It carries only the code: anything
+else a reviewer needs goes in the issue it closes, opened first when there is none.
 
 `bookkeeping / bookkeeping` checks formatting with Prettier, shfmt, Ruff and Biome, configured
 in [`enterprise-r/.github`](https://github.com/enterprise-r/.github/tree/main/formatters).

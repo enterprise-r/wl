@@ -37,10 +37,8 @@ def hushed(*args, env=None):
     return p
 
 
-def prs(state, fields, *args):
-    """List the repository's pull requests in state, leaving out those from forks. Returns None
-    when gh failed."""
-    fields += ",isCrossRepository"
+def _list(state, fields, *args):
+    """The pull requests gh lists in state, or None when gh failed."""
     p = hushed("pr", "list", "--state", state, *args, "--json", fields, "-q", ".")
     if p.returncode != 0:
         return None
@@ -48,14 +46,57 @@ def prs(state, fields, *args):
         found = json.loads(p.stdout.strip() or "[]")
     except ValueError:
         return None
-    if not isinstance(found, list):
+    return found if isinstance(found, list) else None
+
+
+def prs(state, fields, *args):
+    """List the repository's pull requests in state, leaving out those from forks. Returns None
+    when gh failed."""
+    found = _list(state, fields + ",isCrossRepository", *args)
+    return None if found is None else [pr for pr in found if not pr.get("isCrossRepository")]
+
+
+FORK = """
+query($owner: String!, $repo: String!) {
+  repository(owner: $owner, name: $repo) {
+    owner { login }
+    parent { nameWithOwner ref(qualifiedName: "refs/heads/main") { target { oid } } }
+  }
+}"""
+
+
+def fork_of(url):
+    """The repository at url as a fork: {owner, parent, main}, its owner's login, its parent's
+    owner/name and the commit of the parent's main. {} when it is not a fork, None when gh
+    failed."""
+    owner, name = re.split(r"[:/]", url.removesuffix(".git"))[-2:]
+    fields = ("-f", f"owner={owner}", "-f", f"repo={name}", "-f", f"query={FORK}")
+    p = hushed("api", "graphql", *fields, "--jq", ".data.repository")
+    if p.returncode != 0:
         return None
-    return [pr for pr in found if not pr.get("isCrossRepository")]
+    repo = json.loads(p.stdout)
+    parent = repo["parent"]
+    if not parent:
+        return {}
+    main = parent["ref"]["target"]["oid"] if parent["ref"] else ""
+    return {"owner": repo["owner"]["login"], "parent": parent["nameWithOwner"], "main": main}
 
 
-def pr_body(number):
-    """The body of a pull request, or None when gh failed."""
-    p = hushed("pr", "view", number, "--json", "body", "-q", ".body")
+def fork_pr(fork, branch, fields):
+    """The fields of the open pull request on the parent of fork, of fork_of, from its branch,
+    {} when there is none, or None when gh failed."""
+    found = _list(
+        "open", fields + ",headRepositoryOwner", "--repo", fork["parent"], "--head", branch
+    )
+    if found is None:
+        return None
+    owner = (pr for pr in found if pr["headRepositoryOwner"]["login"] == fork["owner"])
+    return next(owner, {})
+
+
+def pr_body(number, *repo):
+    """The body of a pull request, on repo as gh's --repo names it, or None when gh failed."""
+    p = hushed("pr", "view", number, *repo, "--json", "body", "-q", ".body")
     return p.stdout if p.returncode == 0 else None
 
 
@@ -307,15 +348,15 @@ def open_pr(branch, fields):
     return None if found is None else next(iter(found), {})
 
 
-def new_body(existing, issues, pending=None):
-    """Build a pull request body: the commit subjects over origin/main, then a Closes line for
+def new_body(existing, issues, pending=None, base="origin/main"):
+    """Build a pull request body: the commit subjects over base, then a Closes line for
     each issue, those of the existing body first. pending, the shas whose checks have not
     passed, lists each subject as a task, checked where its checks passed. With none, each
     subject keeps its dash."""
     if pending is None:
-        commits = git.stdout("log", "--reverse", "--format=- %s", "origin/main..HEAD")
+        commits = git.stdout("log", "--reverse", "--format=- %s", f"{base}..HEAD")
     else:
-        log = git.stdout("log", "--reverse", "--format=%H %s", "origin/main..HEAD") or ""
+        log = git.stdout("log", "--reverse", "--format=%H %s", f"{base}..HEAD") or ""
         lines = []
         for line in log.splitlines():
             sha, subject = line.partition(" ")[::2]

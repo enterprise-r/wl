@@ -171,6 +171,7 @@ A CLI option takes precedence over its environment form. A command that takes no
 | `DRAFT=1`        | `--draft`             | `pr`: return an open PR to draft.                                                                                                                                   |
 | `DRAFT=0`        |                       | `pr`: open a folded workline ready for review.                                                                                                                      |
 | `GH_PR_USER=<u>` |                       | `pr`: open or edit pull requests using `gh auth token --user <u>`.                                                                                                  |
+|                  | `--upstream`          | `pr`: propose on the parent of `origin`, a fork, without signatures.                                                                                                |
 |                  | `--closes <list>`     | `pr`: comma- or space-separated issues to add as `Closes` lines.                                                                                                    |
 
 ## Commands
@@ -208,7 +209,9 @@ A CLI option takes precedence over its environment form. A command that takes no
 - `push`: push the workline to `origin` and track it; `--apply` force-pushes a rewritten branch
   with the saved lease.
 - `pr`: open or update the workline's pull request (draft by default). Requires the branch to
-  be pushed, on `origin/main`, and signed.
+  be pushed, on `origin/main`, and signed. `--upstream` opens or updates it on the parent of
+  `origin`, a fork, from the fork's `<w>`, its body listing the commits over the parent's
+  `main`. It requires the branch pushed and on the parent's `main`, not signed.
 - `ready`: fold `fixup!`/`squash!`/`amend!` commits and add missing workline tags in one
   autosquash rebase on `origin/main`, sign, push with lease, update the PR body, and mark
   ready. The dry run tries the fold and tags in a throwaway worktree. `--individual` moves the
