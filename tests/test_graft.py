@@ -6,26 +6,22 @@ import unittest
 
 from tests.fixture import Workline
 
-# gh for pull request 3: pr view prints bin/pr; pr merge, refusing a head other than the
-# pull request's, moves the base pr edit set to that head, as a rebase merge onto a base at it
-# does. FAIL names a call that fails.
+# gh for pull request 3: pr view prints bin/pr, then takes bin/next in its place when there is
+# one; pr edit records the base it sets. FAIL names a call that fails.
 GRAFT_GH = """#!/bin/sh
 d=$(dirname "$0")
-o="$d/../origin"
 echo "$*" >>"$d/calls"
 [ "$2" != "$FAIL" ] || exit 1
 case "$2" in
-view) cat "$d/pr" ;;
+view) cat "$d/pr"; [ ! -f "$d/next" ] || mv "$d/next" "$d/pr" ;;
 edit) echo "$5" >"$d/base" ;;
-merge)
-  [ "$6" = "$(git --git-dir "$o" rev-parse refs/pull/3/head)" ] || exit 1
-  git --git-dir "$o" update-ref "refs/heads/$(cat "$d/base")" refs/pull/3/head ;;
 esac
 """
 
 
 class Graft(Workline):
-    """graft opens a workline on origin at origin/main and merges a pull request into it."""
+    """graft opens a workline on origin at a pull request's merge-base with origin/main and
+    fast-forwards it to the pull request's head."""
 
     gh = GRAFT_GH
 
@@ -42,9 +38,14 @@ class Graft(Workline):
         self.git("switch", "-q", "main")
         self.git("branch", "-q", "-D", "w")
 
-    def pull(self, state="OPEN", draft=False, head=None):
-        pr = {"state": state, "isDraft": draft, "headRefOid": head or self.head}
-        with open(os.path.join(self.dir, "bin", "pr"), "w") as f:
+    def pull(self, state="OPEN", draft=False, base="main", head=None, to="pr"):
+        pr = {
+            "state": state,
+            "isDraft": draft,
+            "baseRefName": base,
+            "headRefOid": head or self.head,
+        }
+        with open(os.path.join(self.dir, "bin", to), "w") as f:
             json.dump(pr, f)
 
     def calls(self):
@@ -52,15 +53,21 @@ class Graft(Workline):
             return [line.split()[1] for line in f]
 
     def test_lists_then_grafts_onto_a_workline_tracking_origin(self):
+        main = self.git("rev-parse", "main")
         dry = [
-            "x opened on origin (dry-run)",
+            f"x opened on origin at {main[:7]} (dry-run)",
             f"#3 at {self.head[:7]} merged into x (dry-run)",
         ]
         self.assertEqual(self.wl("graft", "3", "x"), (0, dry))
         self.assertEqual(self.calls(), ["view"])
         self.assertEqual(self.wl("graft", "3", "x", "--apply"), (0, [s[:-10] for s in dry]))
-        self.assertEqual(self.calls(), ["view", "view", "edit", "merge"])
+        self.assertEqual(self.calls(), ["view", "view", "edit", "view"])
+        with open(os.path.join(self.dir, "bin", "base")) as f:
+            self.assertEqual(f.read(), "x\n")
         self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD@{u}"), "origin/x")
+        self.assertEqual(
+            self.git("rev-parse", "HEAD", "origin/x"), f"{self.head}\n{self.head}"
+        )
         self.assertEqual(self.git("log", "-1", "--format=%s %G?"), "Add g N")
         self.assertEqual(
             self.wl("sign"),
@@ -88,9 +95,19 @@ class Graft(Workline):
         for pull, out in [
             ({"state": "MERGED"}, "#3 not open"),
             ({"draft": True}, "#3 is a draft"),
+            ({"base": "w"}, "#3 not based on main"),
+            ({"head": self.git("rev-parse", "main")}, "#3 moved since gh read it"),
         ]:
             self.pull(**pull)
             self.assertEqual(self.wl("graft", "3", "x"), (1, [out]))
+        self.git("switch", "-q", "--orphan", "alone")
+        self.commit("a", "a\n", "Begin elsewhere")
+        self.git("push", "-q", "-f", "origin", "HEAD:refs/pull/3/head")
+        self.pull(head=self.git("rev-parse", "HEAD"))
+        self.assertEqual(self.wl("graft", "3", "x"), (1, ["#3 shares no history with main"]))
+        self.assertEqual(self.calls(), ["view"] * 5)
+        self.git("push", "-q", "origin", ":refs/pull/3/head")
+        self.assertEqual(self.wl("graft", "3", "x"), (1, ["fetch failed"]))
         self.assertEqual(self.wl("graft", "3", "x", env={"FAIL": "view"}), (1, ["gh failed"]))
         self.git("remote", "set-url", "origin", os.path.join(self.dir, "gone"))
         self.assertEqual(self.wl("graft", "3", "x"), (1, ["fetch failed"]))
@@ -101,23 +118,47 @@ class Graft(Workline):
         self.assertEqual(self.wl("graft", "3", "x", "--apply"), (1, ["dirty"]))
         self.assertEqual(self.git("ls-remote", "origin", "x"), "")
         self.git("checkout", "f")
+        main = self.git("rev-parse", "main")
         self.assertEqual(
             self.wl("graft", "3", "x", "--apply", env={"FAIL": "edit"}),
-            (1, ["x opened on origin", "#3 not retargeted, x left on origin"]),
+            (1, [f"x opened on origin at {main[:7]}", "#3 not retargeted, x left on origin"]),
         )
-        self.pull(head=self.git("rev-parse", "main"))  # the head moved after gh read it
+        hook = os.path.join(self.origin, "hooks", "pre-receive")
+        with open(hook, "w") as f:  # origin takes only new branches
+            f.write(
+                "#!/bin/sh\nwhile read old new ref; do case $old in *[!0]*) exit 1 ;; esac; done\n"
+            )
+        os.chmod(hook, 0o755)
         self.assertEqual(
             self.wl("graft", "3", "y", "--apply"),
-            (1, ["y opened on origin", "#3 not merged, left retargeted onto y"]),
+            (
+                1,
+                [f"y opened on origin at {main[:7]}", "#3 not merged, left retargeted onto y"],
+            ),
         )
+        os.remove(hook)
         for b in "xy":
-            self.assertEqual(
-                self.git("ls-remote", "origin", b).split()[0], self.git("rev-parse", "main")
-            )
+            self.assertEqual(self.git("ls-remote", "origin", b).split()[0], main)
+        self.pull(head=main, to="next")  # the head moved after the fast-forward
+        self.assertEqual(
+            self.wl("graft", "3", "t", "--apply"),
+            (
+                1,
+                [
+                    f"t opened on origin at {main[:7]}",
+                    f"#3 not at {self.head[:7]}, left retargeted onto t",
+                ],
+            ),
+        )
+        self.assertEqual(self.git("ls-remote", "origin", "t").split()[0], self.head)
         self.pull()
         with open(os.path.join(self.repo, "g"), "w") as f:
             f.write("mine\n")
-        out = ["v opened on origin", f"#3 at {self.head[:7]} merged into v", "v blocked"]
+        out = [
+            f"v opened on origin at {main[:7]}",
+            f"#3 at {self.head[:7]} merged into v",
+            "v blocked",
+        ]
         self.assertEqual(self.wl("graft", "3", "v", "--apply"), (1, out))
         self.assertIn("would be overwritten", self.stderr)
         hooks = os.path.join(self.origin, "hooks")
@@ -127,6 +168,27 @@ class Graft(Workline):
         self.assertEqual(
             self.wl("graft", "3", "z", "--apply"), (1, ["z not opened on origin"])
         )
+
+    def test_grafts_at_the_merge_base_when_main_conflicts(self):
+        start = self.git("rev-parse", "main")
+        self.git("switch", "-q", "main")
+        self.commit("g", "main's\n", "Add g on main")
+        self.git("push", "-q", "origin", "main")
+        self.assertEqual(
+            self.wl("graft", "3", "x", "--apply"),
+            (
+                0,
+                [
+                    f"x opened on origin at {start[:7]}",
+                    f"#3 at {self.head[:7]} merged into x",
+                    "x not on origin/main, rebase it",
+                ],
+            ),
+        )
+        self.assertEqual(
+            self.git("rev-parse", "HEAD", "origin/x"), f"{self.head}\n{self.head}"
+        )
+        self.assertEqual(self.wl("rebase", "--apply"), (1, ["x conflicts, rebase by hand"]))
 
 
 if __name__ == "__main__":

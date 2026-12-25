@@ -22,8 +22,8 @@ sequenceDiagram
     M->>P: review, with Test passing
     Note over M,P: once it looks good
     M->>W: wl graft n w --apply
-    P-->>W: rebase-merged, n shows merged into w
-    M->>W: wl sign --apply, wl push --apply
+    P-->>W: fast-forwarded, n shows merged into w
+    M->>W: wl rebase --apply, wl sign --apply, wl push --apply
     M->>W: wl pr --apply, wl ready --individual --apply
     Note over W: Test and bookkeeping pass on each commit
     M->>main: fast-forward to w
@@ -60,11 +60,12 @@ the workline's pull request lands them.
 
 Review the pull request. Once it looks good, graft it onto a new workline `<w>`:
 `wl graft <n> <w>` names the head commit it would merge: check it is the one you reviewed, then
-run it with `--apply`. It opens `<w>` at `main`, retargets `#<n>` onto it and rebase-merges it
-there at the head it names. Its commits arrive unsigned.
+run it with `--apply`. It opens `<w>` where `#<n>` branched from `main`, retargets `#<n>` onto
+it and fast-forwards `<w>` to the head it names.
 
-Then, as for any workline: `wl sign --apply`, `wl push --apply`, `wl pr --apply` with the
-issues `#<n>` closes, and `wl ready --individual --apply`, so that each commit passes the
-checks. Land with an approving `/ff` review or `wl close --apply`.
+Then, as for any workline: `wl rebase --apply` when `graft` says `<w> not on origin/main`,
+`wl sign --apply`, `wl push --apply`, `wl pr --apply` with the issues `#<n>` closes, and
+`wl ready --individual --apply`, so that each commit passes the checks. Land with an approving
+`/ff` review or `wl close --apply`.
 
 A maintainer's own work is a workline from the start, with no graft.

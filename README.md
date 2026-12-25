@@ -190,10 +190,11 @@ A CLI option takes precedence over its environment form. A command that takes no
   upstream is gone returns to `main` once landed; `up <w>` joins `<w>` from a clean `main`, and
   says which branch blocks it. Saves `origin/<w>` in `refs/wl/lease/<w>` as the lease for
   rewrites.
-- `graft`: take pull request `<n>`, as one from a fork, onto the new workline `<w>`: open `<w>`
-  on `origin` at `origin/main`, retarget `<n>` onto it, rebase-merge it there at the head
-  commit it names, and switch to `<w>`. Its commits come unsigned, for the maintainer to sign
-  before `pr` and `ready`.
+- `graft`: take pull request `<n>` on `main`, as one from a fork, onto the new workline `<w>`:
+  open `<w>` on `origin` at the merge-base of `origin/main` and the head commit it names,
+  retarget `<n>` onto it, fast-forward `<w>` to that head, which marks `<n>` merged, and switch
+  to `<w>`. A `<w>` behind `origin/main` is left for `rebase`. Its commits come as their author
+  made them, for `sign` to re-sign those the maintainer cannot verify before `pr` and `ready`.
 - `fixup`, `amend`, `squash`: commit what `ready` folds into a commit over `origin/main`, the
   target: the staged changes as a `fixup!` or `squash!`, or a new message with any staged
   changes as an `amend!`. `<target>` is an abbreviated commit hash, alone or leading a line of

@@ -66,7 +66,8 @@ diff, uncommitted changes included), all over `origin/main`; `wl dirty` (uncommi
 
 To land another's pull request, as one from a fork: `wl graft <n> <w>` names the head commit it
 would merge; once that is the one reviewed, `--apply` opens `<w>` with its commits merged in,
-unsigned; go on from step 5 after `wl sign --apply` and `wl push --apply`.
+where they branched from `main`; go on from step 5 after `wl rebase --apply` (when it says
+`<w> not on origin/main`), `wl sign --apply` and `wl push --apply`.
 
 ## Commit subjects
 
@@ -95,8 +96,11 @@ command that fails exits non-zero and says why, with git's error where git refus
 | `<b> ahead of origin/<b>, push it` / `<b> not pushed, push it`        | `wl push`                                                                                      |
 | `<b> blocked`, `dirty`, `main dirty`                                  | commit or `wl reset --apply`                                                                   |
 | `<w> exists`                                                          | `graft` opens a new workline: pick another name                                                |
-| `#N not open` / `#N is a draft`                                       | nothing to graft yet: ask its author                                                           |
-| `#N not retargeted, <w> left on origin` / `#N not merged, ...`        | gh's error says why: fix it and finish by hand, or delete `<w>` on `origin`                    |
+| `#N not open` / `#N is a draft` / `#N not based on main`              | nothing to graft yet: ask its author                                                           |
+| `#N moved since gh read it`                                           | review its new head, then `wl graft` again                                                     |
+| `#N shares no history with main`                                      | not grafted: ask its author to branch from `main`                                              |
+| `#N not retargeted, <w> left on origin` / `#N not merged, ...`        | gh's or git's error says why: fix it and finish by hand, or delete `<w>` on `origin`           |
+| `#N not at <h>, left retargeted onto <w>`                             | `#N` moved or gh failed: `<w>` holds `<h>`; review the new head, or delete `<w>` on `origin`   |
 | `<b> checked out, switch to main to join <w>`                         | find out why `<b>` is checked out; with its work committed, `wl branch main` and `wl up <w>`   |
 | `push failed`                                                         | origin or a hook refused: git's error says why, then run it again                              |
 | `fetch failed`                                                        | origin not reached or a ref refused: git's error says why, then run it again                   |
