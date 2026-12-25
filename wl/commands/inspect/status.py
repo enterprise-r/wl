@@ -59,14 +59,20 @@ def _pr(opts):
     b = git.head_branch() if opts.gh else None
     if not b or b == "main":
         return 0, None, "-"
-    prs = gh.prs("open", "number", "--head", b)
-    if prs is None:
+    pr = gh.open_pr(b, "number,isDraft,reviewDecision,reviews")
+    if pr is None:
         return 1, None, "gh failed"
-    if not prs:
+    if not pr:
         return 0, None, "-"
     url = (git.stdout("remote", "get-url", "origin") or "").removesuffix(".git")
-    ref = f"{url.rsplit('/', 1)[-1]}#{prs[0]['number']}"
-    return 0, ref, ref
+    review = gh.review_state(pr)
+    val = {
+        "name": f"{url.rsplit('/', 1)[-1]}#{pr['number']}",
+        "draft": bool(pr.get("isDraft")),
+        "review": review if review in ("approved", "changes requested") else None,
+    }
+    words = (val["name"], "draft" if val["draft"] else None, val["review"])
+    return 0, val, " ".join(w for w in words if w)
 
 
 FIELDS = {

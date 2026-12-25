@@ -65,4 +65,6 @@ def _line(item):
     if "pr" in item:
         pr = item["pr"]
         words.append(f"{pr['state']} #{pr['number']}" if pr else "no PR")
+        if pr and pr["draft"]:
+            words.append("draft")
     return " ".join(words)

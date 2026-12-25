@@ -43,6 +43,51 @@ class Status(Workline):
         self.git("switch", "-q", "--detach", "HEAD")
         self.assertEqual(self.wl("status", "--field", "pr"), (0, ["-"]))
 
+    def test_pr_adds_draft_and_review_when_there_is_one_to_act_on(self):
+        bare = {"headRefName": "w", "number": 5, "isCrossRepository": False}
+        review = {
+            "author": {"login": "a"},
+            "state": "APPROVED",
+            "submittedAt": "2026-01-01T00:00:00Z",
+        }
+        changes = "changes requested"
+        cases = (
+            ({}, "origin#5", False, None),
+            ({"isDraft": True}, "origin#5 draft", True, None),
+            ({"reviewDecision": "APPROVED"}, "origin#5 approved", False, "approved"),
+            ({"reviewDecision": "CHANGES_REQUESTED"}, f"origin#5 {changes}", False, changes),
+            (
+                {"isDraft": True, "reviewDecision": "APPROVED"},
+                "origin#5 draft approved",
+                True,
+                "approved",
+            ),
+            (
+                {"isDraft": True, "reviewDecision": "CHANGES_REQUESTED"},
+                f"origin#5 draft {changes}",
+                True,
+                changes,
+            ),
+            ({"reviewDecision": "REVIEW_REQUIRED"}, "origin#5", False, None),
+            (
+                {"isDraft": True, "reviewDecision": "REVIEW_REQUIRED"},
+                "origin#5 draft",
+                True,
+                None,
+            ),
+            ({"reviews": [review]}, "origin#5 approved", False, "approved"),
+        )
+        for extra, line, draft, decision in cases:
+            with self.subTest(line=line):
+                with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+                    json.dump([{**bare, **extra}], f)
+                self.assertEqual(self.wl("status", "--field", "pr"), (0, [line]))
+                self.assertEqual(
+                    self.members("status", "--field", "pr"),
+                    {"pr": {"name": "origin#5", "draft": draft, "review": decision}},
+                )
+                self.assertIn(f"pr {line}", self.wl("status")[1])
+
 
 class InspectText(Workline):
     """Without --json, the inspect steps print git's own short forms."""
@@ -79,10 +124,13 @@ class InspectJson(Workline):
                 "dirty": 0,
                 "line": None,
                 "main": [1, 0],
-                "pr": "origin#6",
+                "pr": {"name": "origin#6", "draft": False, "review": None},
             },
         )
-        self.assertEqual(self.members("status", "--field", "pr"), {"pr": "origin#6"})
+        self.assertEqual(
+            self.members("status", "--field", "pr"),
+            {"pr": {"name": "origin#6", "draft": False, "review": None}},
+        )
         os.remove(os.path.join(self.dir, "bin", "prs"))  # gh would fail if called
         self.assertEqual(self.members("status", "--no-gh")["pr"], None)
         self.git("push", "-q", "-u", "origin", "w")

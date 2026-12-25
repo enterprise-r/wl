@@ -236,9 +236,16 @@ class Branches(Workline):
 
     gh = """#!/bin/sh
 while [ $# -gt 0 ]; do case $1 in -q) q=$2 ;; esac; shift; done
-echo '[{"headRefName": "v", "headRefOid": "0", "number": 7, "state": "OPEN", "isDraft": true,
+echo '[
+ {"headRefName": "open", "headRefOid": "0", "number": 12, "state": "OPEN", "isDraft": false,
+  "isCrossRepository": false},
+ {"headRefName": "v", "headRefOid": "0", "number": 7, "state": "OPEN", "isDraft": true,
   "isCrossRepository": false},
  {"headRefName": "v", "headRefOid": "0", "number": 3, "state": "CLOSED", "isDraft": false,
+  "isCrossRepository": false},
+ {"headRefName": "here", "headRefOid": "0", "number": 8, "state": "OPEN", "isDraft": false,
+  "isCrossRepository": false},
+ {"headRefName": "ink", "headRefOid": "0", "number": 4, "state": "OPEN", "isDraft": true,
   "isCrossRepository": false},
  {"headRefName": "w", "headRefOid": "0", "number": 9, "state": "OPEN", "isDraft": false,
   "isCrossRepository": true}]' | jq -r "$q"
@@ -246,15 +253,35 @@ echo '[{"headRefName": "v", "headRefOid": "0", "number": 7, "state": "OPEN", "is
 
     def test_each_live_branch_says_where_it_is_and_its_latest_pull_request(self):
         self.commit("f", "b\n", "Say b [w]")
-        for ref in ("w:v", "w:archive/v", "main:landed"):
+        for ref in ("w:v", "w:open", "w:archive/v", "main:landed"):
             self.git("push", "-q", "origin", ref)
+        self.git("branch", "here")
+        self.git("branch", "ink")
         code, out = self.wl("branches", "--json")
         self.assertEqual(code, 0, out)
         self.assertEqual(len(out), 1, out)
         self.assertEqual(
             json.loads(out[0])["branches"],
             [
+                {
+                    "name": "here",
+                    "local": True,
+                    "origin": False,
+                    "pr": {"number": 8, "state": "OPEN", "draft": False},
+                },
+                {
+                    "name": "ink",
+                    "local": True,
+                    "origin": False,
+                    "pr": {"number": 4, "state": "OPEN", "draft": True},
+                },
                 {"name": "landed", "local": False, "origin": True, "pr": None},
+                {
+                    "name": "open",
+                    "local": False,
+                    "origin": True,
+                    "pr": {"number": 12, "state": "OPEN", "draft": False},
+                },
                 {
                     "name": "v",
                     "local": False,
@@ -265,9 +292,23 @@ echo '[{"headRefName": "v", "headRefOid": "0", "number": 7, "state": "OPEN", "is
             ],
         )
         self.assertEqual(
-            self.wl("branches"), (0, ["landed no PR", "v OPEN #7", "w local no PR"])
+            self.wl("branches"),
+            (
+                0,
+                [
+                    "here local OPEN #8",
+                    "ink local OPEN #4 draft",
+                    "landed no PR",
+                    "open OPEN #12",
+                    "v OPEN #7 draft",
+                    "w local no PR",
+                ],
+            ),
         )
-        self.assertEqual(self.wl("branches", "--no-gh"), (0, ["v", "w local"]))
+        self.assertEqual(
+            self.wl("branches", "--no-gh"),
+            (0, ["here local", "ink local", "open", "v", "w local"]),
+        )
 
 
 if __name__ == "__main__":

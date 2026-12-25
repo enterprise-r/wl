@@ -18,7 +18,9 @@ environment form of each.
 ## Rules
 
 - Run `wl status` first: branch, uncommitted files, ahead and behind its upstream (`line`) and
-  `origin/main` (`main`), and pull request. `line !PUSH` means it was never pushed.
+  `origin/main` (`main`), and pull request. The `pr` line adds `draft`, and `approved` or
+  `changes requested`, when the pull request is a draft or has that review. `line !PUSH` means
+  it was never pushed.
 - `graft`, `rebase`, `sign`, `pr`, `ready`, `close`, `prune`, `reset`, a forced `push` and an
   `up` that resets need `--apply`. Without it they print what they would do, marked
   `(dry-run)`: show that, and apply once it is approved.
@@ -59,7 +61,8 @@ environment form of each.
 
 To look: `wl worklog` (commits), `wl ds` (diff stat), `wl files` and `wl patch` (the whole
 diff, uncommitted changes included), all over `origin/main`; `wl dirty` (uncommitted files),
-`wl branches` (live branches and their pull requests) and `wl news` (`main` since midnight).
+`wl branches` (live branches and their pull requests, a draft marked `draft`) and `wl news`
+(`main` since midnight).
 
 To land another's pull request, as one from a fork: `wl graft <n> <w>` names the head commit it
 would merge; once that is the one reviewed, `--apply` opens `<w>` with its commits merged in,

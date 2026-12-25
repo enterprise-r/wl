@@ -179,7 +179,8 @@ A CLI option takes precedence over its environment form. A command that takes no
 `wl --help` lists the commands and `wl <command> --help` the options of one.
 
 - `status`: branch, dirty count, ahead/behind upstream (`line`) and `origin/main` (`main`), and
-  open pull request (`pr`).
+  open pull request (`pr`). The `pr` line adds `draft`, and `approved` or `changes requested`,
+  when the pull request is a draft or has that review (`pr wl#12 draft approved`).
 - `dirty`: short status of the working tree.
 - `files`: files changed over `origin/main` and not yet pushed, with their git status letters.
 - `ds`: diff stat of the branch against `origin/main` (`--worktree` includes uncommitted
@@ -228,7 +229,7 @@ A CLI option takes precedence over its environment form. A command that takes no
   landed), never `archive/*`, and local branches that are landed. A local branch gone upstream
   with commits not landed is kept.
 - `branches`: list live branches (excluding `main`, `archive/*`, and prunable branches) with
-  their latest PR.
+  their latest PR, adding `draft` when it is one.
 - `news`: commits on `main` since local midnight.
 - `tips`: print `<head>` or `<base>..<tip>` (10-char SHAs) with `dirty` and `unpushed` markers.
 - `treeat`: detach `HEAD` at the commit named in a `tips` line.
@@ -327,7 +328,11 @@ Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed gram
   "dirty": int,
   "line": [ahead, -behind]|null,
   "main": [ahead, -behind]|null,
-  "pr": str|null
+  "pr": {
+    "name": str,
+    "draft": bool,
+    "review": "approved"|"changes requested"|null
+  }|null
 }
 ```
 
