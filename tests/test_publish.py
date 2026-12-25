@@ -745,15 +745,6 @@ class PrUpstream(Workline):
         self.assertIn("o/r pr edit 8 --body - Say b [w] Closes #3", self.calls())
         self.assertIn("o/r pr ready 8 --undo", self.calls())
 
-    def test_no_draft_leaves_a_fork_draft_to_gh_pr_ready(self):
-        prs = [{"number": 8, "isDraft": True, "headRepositoryOwner": {"login": "c"}}]
-        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
-            json.dump(prs, f)
-        self.assertEqual(
-            self.wl("pr", "--upstream", env={"DRAFT": "0"}),
-            (1, ["#8 is a draft, gh pr ready 8 --repo o/r"]),
-        )
-
 
 class SilentGh(Workline):
     """A gh that fails without a word still leaves a reason."""

@@ -11,13 +11,15 @@ from pathlib import Path
 from ... import gh, git, refs, workline
 from ...output import done
 
-OPTS = {"--apply", "--local", "--no-gh", "--individual"}
-MAINTAINER = True  # it refuses UPSTREAM=1
+OPTS = {"--apply", "--local", "--no-gh", "--individual", "--upstream"}
 AUTOSQUASH = ("rebase", "--quiet", "-i", "--autosquash")
 FOLD_STEP = re.compile(r"^(?:fixup|squash|f|s)\b")
 
 
 def run(opts):
+    if opts.individual and opts.upstream:
+        print("ready --individual is for a maintainer, drop UPSTREAM=1")
+        return 1
     if opts.individual and not opts.gh:
         print("ready --individual needs gh, drop GH=0")
         return 1
@@ -33,10 +35,13 @@ def run(opts):
     if not workline.has_commits():
         print("-")
         return 0
+    if gh.FORK and not git.is_ancestor(gh.FORK["main"], "origin/main"):
+        print(f"origin/main behind {gh.FORK['parent']}'s main, up it")
+        return 1
     if not git.is_ancestor("origin/main", "HEAD"):
         print(f"{b} not on origin/main, rebase it")
         return 1
-    if workline.has_unsigned("origin/main..HEAD"):
+    if not opts.upstream and workline.has_unsigned("origin/main..HEAD"):
         print(f"{b} unsigned, sign it")
         return 1
 
@@ -77,25 +82,26 @@ def run(opts):
             return 1
         if opts.individual and not _list_steps(tip):
             return 1
-    elif not _apply(b, n, draft, folds or tags, remote, opts.individual):
+    elif not _apply(b, n, draft, folds or tags, remote, opts):
         return 1
     done(f"{b} ready", opts.apply)
     return 0
 
 
-def _apply(b, n, draft, rewrites, remote, individual):
+def _apply(b, n, draft, rewrites, remote, opts):
     """Rewrite and push what is not ready, one commit at a time when individual, and mark the
-    pull request n, if any. Returns False once said why it could not."""
+    pull request n, if any. Signs, but under upstream as git's config says. Returns False once
+    said why it could not."""
     if not git.tracked_clean():
         print("dirty")
         return False
     if rewrites:
         git.save_lease(b)
-        if not _fold_and_tag(b):
+        if not _fold_and_tag(b, () if opts.upstream else ("--gpg-sign",)):
             return False
-        if remote and not individual and not workline.push_lease(b, remote):
+        if remote and not opts.individual and not workline.push_lease(b, remote):
             return False
-    if individual:
+    if opts.individual:
         draft = _step(b, n, remote, draft)
         if draft is None:
             return False
@@ -187,16 +193,16 @@ def _try_fold(b):
             print("worktree failed")
             return None
         try:
-            ok = _fold_and_tag(b, worktree)
+            ok = _fold_and_tag(b, ("--no-gpg-sign",), worktree)
             return git.stdout("-C", worktree, "rev-parse", "HEAD") if ok else None
         finally:
             git.ok("worktree", "remove", "--force", worktree)
 
 
-def _fold_and_tag(b, trial=None):
-    """Fold, tag and sign in one rebase, or in trial, a worktree, unsigned and without git's
-    errors. Returns False when it stops, aborted and said where: its conflicts, or git's
-    error."""
+def _fold_and_tag(b, signing, trial=None):
+    """Fold and tag in one rebase, signing as the rebase args signing say, or in trial, a
+    worktree, without git's errors. Returns False when it stops, aborted and said where: its
+    conflicts, or git's error."""
     worktree = trial or "."
     with tempfile.NamedTemporaryFile(
         "w", encoding="utf-8", prefix="wl-refs-", suffix=".py", delete_on_close=False
@@ -207,7 +213,7 @@ def _fold_and_tag(b, trial=None):
         ok = _autosquash(
             # No hooks: the tree's commit-msg may run wl from the checkout being rebased.
             ("-c", f"core.hooksPath={os.devnull}"),
-            ("--no-gpg-sign",) if trial else ("--gpg-sign",),
+            signing,
             {
                 **os.environ,
                 "GIT_SEQUENCE_EDITOR": shlex.join([python, f.name, "todo"]),

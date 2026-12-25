@@ -153,8 +153,8 @@ Modes combine. Every mode has an environment form because `mani` passes task arg
 environment variables when running one command across many repositories ("Running with mani").
 A CLI option takes precedence over its environment form. A command that takes no `--local` or
 `--json` refuses `LOCAL=1` or `JSON=1` too. One that takes no `--upstream` leaves `UPSTREAM=1`
-aside, but `graft`, `close` and `ready` refuse it: they act as maintainer of the repository
-`gh` runs on.
+aside, but `graft` and `close` refuse it: they act as maintainer of the repository `gh` runs
+on.
 
 | Environment      | Option                | Effect                                                                                                                                                              |
 | ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -172,7 +172,7 @@ aside, but `graft`, `close` and `ready` refuse it: they act as maintainer of the
 | `ALL=1`          | `--replace-closes`    | `pr`: replace existing `Closes` lines instead of keeping them.                                                                                                      |
 | `DRAFT=1`        | `--draft`             | `pr`: return an open PR to draft.                                                                                                                                   |
 | `DRAFT=0`        |                       | `pr`: open a folded workline ready for review.                                                                                                                      |
-| `UPSTREAM=1`     | `--upstream`          | Work from a fork on its parent: `gh` runs there, the fork's pull requests are the workline's, and `up` syncs the fork's `main` first.                               |
+| `UPSTREAM=1`     | `--upstream`          | Work from a fork on its parent: `gh` runs there on the fork's pull requests, `up` syncs the fork's `main` first, and commits need no signature.                     |
 | `GH_PR_USER=<u>` |                       | `pr`: open or edit pull requests using `gh auth token --user <u>`.                                                                                                  |
 |                  | `--closes <list>`     | `pr`: comma- or space-separated issues to add as `Closes` lines.                                                                                                    |
 
@@ -229,7 +229,9 @@ aside, but `graft`, `close` and `ready` refuse it: they act as maintainer of the
   that fails or has no checks where it has workflows, leaving the pull request there, not
   marked ready; run again, it goes on from there. A pull request already ready returns to draft
   while short of its tip. A commit before the first one a fold or tag rewrites stays as it is,
-  with its checks.
+  with its checks. `--upstream` marks the fork's pull request ready on the parent, needing no
+  signature (signing as git's config says) but `origin/main` up to the parent's `main`; it
+  refuses `--individual`.
 - `checks`: print open PR number, URL, draft, review state, whether the patch changed since
   review, closed issues, and check state. Exits 1 when a check failed.
 - `sign`: re-sign locally from the first unsigned or invalid commit.
@@ -306,8 +308,7 @@ are plain text.
   `fixup!`/`squash!`/`amend!` commits, and already-tagged subjects alone.
   [`hooks/commit-msg`](hooks/commit-msg) runs it as git's hook:
   `git config core.hooksPath hooks` in this repository, or a copy in any other's hooks. Without
-  it, `wl ready` adds the tags. Under `UPSTREAM=1`, `ready` refuses, and the maintainer's
-  `wl ready` adds them once the workline is grafted.
+  it, `wl ready` adds the tags.
 - Standalone single-commit tags `[fix]` and `[bonus]` are kept as-is and do not form a
   workline: in `--json`, they set `tag` while `workline` is `null`.
 - A `Mechanical` trailer (`Mechanical: <reason>`) marks a commit that makes no substantive

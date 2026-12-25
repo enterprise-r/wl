@@ -69,21 +69,19 @@ would merge; once that is the one reviewed, `--apply` opens `<w>` with its commi
 where they branched from `main`; go on from step 5 after `wl rebase --apply` (when it says
 `<w> not on origin/main`), `wl sign --apply` and `wl push --apply`.
 
-To work from a fork, set `UPSTREAM=1` in that checkout: `wl` runs `gh` on the fork's parent,
-`wl up` syncs the fork's `main` from it first, `wl pr --apply` opens or updates your draft
-there, needing no signature, and `status`, `checks`, `branches` and `prune` see your pull
-requests there. `graft`, `close` and `ready` refuse it: they act as maintainer of the
-repository `gh` runs on.
+To work from a fork, pass `--upstream` or set `UPSTREAM=1` in that checkout: `wl` runs `gh` on
+the fork's parent, `wl up` syncs the fork's `main` from it first, `wl pr --apply` and
+`wl ready --apply` propose and mark your pull request ready there, needing no signature, and
+`status`, `checks`, `branches` and `prune` see your pull requests there. `graft`, `close` and
+`ready --individual` refuse it: they act as maintainer of the repository `gh` runs on.
 
 ## Commit subjects
 
 A subject ends with the workline's tag, any issues of its repository inside: `Say b [<w> #12]`.
 [`hooks/commit-msg`](../../hooks/commit-msg) runs `wl commit-msg` as git's hook:
-`git config core.hooksPath hooks` in this repository, or a copy in any other's hooks. Without
-it, `wl ready` adds the tag. Under `UPSTREAM=1`, `ready` refuses, and the maintainer's
-`wl ready` adds it once the workline is grafted. `[fix]` and `[bonus]` mark a commit that
-stands alone, and are kept. A `Mechanical` trailer marks a commit that makes no substantive
-change.
+`git config core.hooksPath hooks` in `wl`'s checkout, or a copy in any other's hooks. Without
+it, `wl ready` adds the tag. `[fix]` and `[bonus]` mark a commit that stands alone, and are
+kept. A `Mechanical` trailer marks a commit that makes no substantive change.
 
 ## Outputs
 
@@ -101,9 +99,9 @@ command that fails exits non-zero and says why, with git's error where git refus
 | `<b> not a workline name`                                             | rename it lowercase, with no `/`: `git branch -m <w>`                                          |
 | `<b> never up, rebase it` / `<b> moved on origin since up, rebase it` | review the `origin` commits listed, then `wl rebase` as for `diverged`                         |
 | `<b> unsigned, sign it`                                               | `wl sign --apply`, then `wl push --apply`                                                      |
-| `origin/main behind <o/r>'s main, up it`                              | `wl up`                                                                                        |
+| `origin/main behind <o/r>'s main, up it`                              | `wl up`, then `wl rebase --local --apply` and `wl push --apply`                                |
 | `origin not a fork, drop UPSTREAM=1`                                  | unset `UPSTREAM=1` in this checkout                                                            |
-| `<cmd> is for a maintainer, drop UPSTREAM=1`                          | unset it; `graft`, `close` and `ready` are a maintainer's                                      |
+| `<cmd> is for a maintainer, drop UPSTREAM=1`                          | unset it; `graft`, `close` and `ready --individual` are a maintainer's                         |
 | `up needs gh to sync the fork, drop GH=0`                             | `wl up` with `gh`                                                                              |
 | `<b> ahead of origin/<b>, push it` / `<b> not pushed, push it`        | `wl push`                                                                                      |
 | `<b> blocked`, `dirty`, `main dirty`                                  | commit or `wl reset --apply`                                                                   |
@@ -121,7 +119,6 @@ command that fails exits non-zero and says why, with git's error where git refus
 | `kept <b> (unmerged)`                                                 | its upstream is gone with commits not landed; ask before deleting it                           |
 | `discarded <h> <subject>`                                             | `close --no-merge` drops this commit: check it before `--apply`                                |
 | `#N is a draft, ready it`                                             | `wl ready --apply`                                                                             |
-| `#N is a draft, gh pr ready <n> --repo <o/r>`                         | under `UPSTREAM=1`, run the command it prints; `wl ready` refuses                              |
 | `#N checks running: ...` / `#N no checks yet`                         | `wl checks --wait`                                                                             |
 | `#N no checks, its workflows have not run`                            | find out why CI has not run on the tip                                                         |
 | `#N checks failed: ...`                                               | fix the failing checks                                                                         |
@@ -144,9 +141,11 @@ A step that conflicts is redone with `git`:
 - `--no-gh` works on `git` alone, the local branch in place of its pull request; `--local` also
   skips fetch and push.
 - `--json` prints one JSON object on a single line, `null` for `-`.
+- `--upstream` works from a fork on its parent (`UPSTREAM=1`). Commands that take no
+  `--upstream` ignore `UPSTREAM=1`, except `graft` and `close`, which refuse it.
 - Options have environment forms, to run a step over many repositories: `APPLY=1`, `GH=0`,
-  `LOCAL=1`, `JSON=1`. A command that takes no `--local` or `--json` refuses `LOCAL=1` or
-  `JSON=1` too. `BRANCH=<w>` acts only where `<w>` is checked out.
+  `LOCAL=1`, `JSON=1`, `UPSTREAM=1`. A command that takes no `--local` or `--json` refuses
+  `LOCAL=1` or `JSON=1` too. `BRANCH=<w>` acts only where `<w>` is checked out.
 - `BIN=1` is for repositories of generated files. It discards uncommitted and untracked files
   before a step: always for `branch`, `treeat`, `close`, and `up` when it switches; for
   `rebase`, `sign` and an `up` that resets, with `--apply`.

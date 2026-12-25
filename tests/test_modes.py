@@ -20,7 +20,12 @@ class Upstream(Workline):
         self.env["UPSTREAM"] = "1"
         owners = ("o", "x", "c")
         prs = [
-            {"number": n, "headRepositoryOwner": {"login": o}} for n, o in enumerate(owners)
+            {
+                "number": n,
+                "url": f"https://github.com/o/r/pull/{n}",
+                "headRepositoryOwner": {"login": o},
+            }
+            for n, o in enumerate(owners)
         ]
         with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
             json.dump([{**pr, "isDraft": True} for pr in prs], f)
@@ -31,12 +36,48 @@ class Upstream(Workline):
         self.assertRegex(listed, r"^o/r pr list .*headRepositoryOwner")
 
     def test_a_maintainers_command_refuses_it_and_a_command_with_no_gh_leaves_it(self):
-        for cmd in ("graft", "close", "ready"):
+        for cmd in ("graft", "close"):
             self.assertEqual(self.wl(cmd)[0], 2)
             self.assertIn(f"{cmd} is for a maintainer, drop UPSTREAM=1", self.stderr)
         self.assertEqual(self.wl("dirty"), (0, ["-"]))
         self.assertEqual(self.wl("status", "--field", "pr", env={"GH": "0"}), (0, ["-"]))
         self.assertFalse(os.path.exists(os.path.join(self.dir, "bin", "calls")))
+
+    def test_ready_folds_tags_pushes_to_the_fork_and_marks_the_parents_pr_ready(self):
+        first = self.commit("f", "b\n", "Say b [#3]", "--no-gpg-sign")
+        self.commit("f", "c\n", "fixup", "--no-gpg-sign", f"--fixup={first}")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
+        n = int(self.env["GIT_CONFIG_COUNT"])
+        unsigning = {
+            "GIT_CONFIG_COUNT": str(n + 1),
+            f"GIT_CONFIG_KEY_{n}": "commit.gpgsign",
+            f"GIT_CONFIG_VALUE_{n}": "false",
+        }
+        self.assertEqual(self.wl("ready")[1][-1], "w ready (dry-run)")
+        code, out = self.wl("ready", "--apply", env=unsigning)
+        self.assertEqual((code, out[-1]), (0, "w ready"))
+        self.assertEqual(
+            self.git("log", "--format=%s %G?", "origin/main..origin/w"), "Say b [w #3] N"
+        )
+        self.assertIn("o/r pr edit 2 --body - Say b [w #3]", self.calls())
+        self.assertIn("o/r pr ready 2", self.calls())
+        self.commit("f", "d\n", "fixup", "--no-gpg-sign", "--fixup=HEAD")
+        self.git("push", "-q", "origin", "w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
+        os.remove(os.path.join(self.dir, "bin", "calls"))
+        self.assertEqual(self.wl("ready", "--no-gh", "--apply")[1][-1], "w ready")
+        self.assertEqual(
+            self.git("log", "--format=%s %G?", "origin/main..origin/w"), "Say b [w #3] G"
+        )
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "bin", "calls")))
+        self.fork("1" * 40)
+        self.assertEqual(self.wl("ready"), (1, ["origin/main behind o/r's main, up it"]))
+
+    def test_ready_individual_is_for_a_maintainer(self):
+        expected = (1, ["ready --individual is for a maintainer, drop UPSTREAM=1"])
+        self.assertEqual(self.wl("ready", "--individual"), expected)
+        self.assertEqual(self.wl("ready", env={"INDIVIDUAL": "1"}), expected)
 
     def test_origin_not_a_fork_or_gh_failing_says_so(self):
         self.fork("", parent=None)

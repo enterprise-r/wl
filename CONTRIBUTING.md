@@ -32,7 +32,7 @@ sequenceDiagram
 ## Contributors
 
 Work on a workline with `wl`, as [its skill](skills/wl/SKILL.md) says: an AI agent reads it
-first. In this fork's checkout, set `UPSTREAM=1`. `wl` then works on this repository from your
+first. In your fork's checkout, set `UPSTREAM=1`. `wl` then works on this repository from your
 fork: `wl up` brings your fork's `main` up to date, `wl branch <w>` opens the workline `<w>` on
 it, and `wl push` pushes your commits.
 
@@ -42,17 +42,17 @@ it, and `wl push` pushes your commits.
   and no trailing period. A body only for a drastic change, in a few lines. Tags in brackets
   follow the [commit grammar](README.md#commit-grammar). [`hooks/commit-msg`](hooks/commit-msg)
   adds the workline's tag when `git config core.hooksPath hooks` makes it git's hook, in this
-  repository or copied into any other's. Without it, `wl ready` adds the tag once the workline
-  is grafted.
+  repository or copied into any other's. Without it, `wl ready` adds the tag.
 - On top of `main`, with no merge commits. Changes asked for in review go in as fixups of the
-  commits they change, with `wl fixup <sha>`: `wl ready` folds them once grafted.
+  commits they change, with `wl fixup <sha>`: `wl ready --apply` folds them, pushes to your
+  fork and updates the pull request.
 - Run [`tests/run`](README.md#tests) before you push: every test passes and every line of `wl/`
   runs. It is the `Test` check.
 
 Open the pull request with `wl pr --closes <issue> --apply`: a draft on this repository, titled
-`<w>`, that `wl pr --apply` updates after each push. Mark it ready for review with
-`gh pr ready <n> --repo enterprise-r/wl` once it is. It carries only the code: anything else a
-reviewer needs goes in the issue it closes, opened first when there is none.
+`<w>`, that `wl pr --apply` updates after each push, and `wl ready --apply` marks ready for
+review. It carries only the code: anything else a reviewer needs goes in the issue it closes,
+opened first when there is none.
 
 `bookkeeping / bookkeeping` checks formatting with Prettier, shfmt, Ruff and Biome, configured
 in [`enterprise-r/.github`](https://github.com/enterprise-r/.github/tree/main/formatters).

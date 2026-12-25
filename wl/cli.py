@@ -222,7 +222,7 @@ def _apply_env(cmd, handler, given, opts):
     if env.get("UPSTREAM") == "1":
         if hasattr(handler, "MAINTAINER"):
             raise UsageError(f"{cmd} is for a maintainer, drop UPSTREAM=1")
-        opts.upstream = opts.upstream or "--upstream" in allowed
+        opts.upstream = "--upstream" in allowed
 
     if cmd == "branch" and env.get("REMOTE") == "1":
         opts.remote = True

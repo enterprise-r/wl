@@ -31,8 +31,7 @@ def run(opts):
         return 1
     n, draft = str(pr.get("number", "")), pr.get("isDraft")
     if opts.no_draft and draft:
-        how = f"gh pr ready {n} --repo {gh.FORK['parent']}" if gh.FORK else "ready it"
-        print(f"#{n} is a draft, {how}")
+        print(f"#{n} is a draft, ready it")
         return 1
 
     existing = gh.pr_body(n) if n and not opts.replace_closes else ""
