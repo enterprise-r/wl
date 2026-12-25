@@ -58,9 +58,8 @@ git clone https://github.com/enterprise-r/wl.git ~/.local/share/wl
 export PATH=~/.local/share/wl/bin:$PATH
 ```
 
-`wl --version` from that checkout is `git describe` of it, annotated tags only: `v0.1.0` on
-that release and `v0.1.0-<n>-g<sha>` after it. A packaged release reports the version written
-into it.
+`wl --version` is `git describe` of the checkout, annotated tags only: `v0.1.0` on that release
+and `v0.1.0-<n>-g<sha>` after it.
 
 Bash completion loads at the first `wl` tab, with bash-completion 2:
 
@@ -511,7 +510,7 @@ does. Any other reason follows it on the line. Review asks why for each new one.
 | `bin/wl`                | Runs `wl` directly from a checkout without installing                                                     |
 | `install.sh`            | Interactive installer and updater                                                                         |
 | `wl/cli.py`             | CLI options, environment modes, and command dispatch                                                      |
-| `wl/version.py`         | Version `wl --version` prints, from `wl/VERSION` or `git describe`                                        |
+| `wl/version.py`         | Version `wl --version` prints, from `git describe`                                                        |
 | `tasks.yaml`            | Workline tasks for `mani`                                                                                 |
 | `wl/usage.py`           | Help text, derived from each command's docstring and options                                              |
 | `wl/completion.py`      | Shell completion script generator (`wl completion`)                                                       |

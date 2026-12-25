@@ -1,23 +1,16 @@
 """The version `wl --version` prints.
 
-A package has VERSION beside this file. A checkout has none, so the string is
-`git describe` of this directory: annotated tags only, the releases. A GIT_DIR
-or GIT_WORK_TREE of the caller is dropped, so git reads this checkout.
+The string is `git describe` of this directory: annotated tags only, the
+releases. A GIT_DIR or GIT_WORK_TREE of the caller is dropped, so git reads
+this checkout.
 """
 
 import os
 import subprocess
-from pathlib import Path
 
 
 def read_version(directory):
-    """The set version in that directory, or else `git describe` of it."""
-    try:
-        text = (Path(directory) / "VERSION").read_text(encoding="utf-8").strip()
-    except OSError:
-        text = ""
-    if text:
-        return text
+    """`git describe` of that directory, or empty when it has no annotated tag."""
     got = subprocess.run(
         ["git", "-C", str(directory), "describe"],
         check=False,

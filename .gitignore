@@ -16,12 +16,7 @@
 # Python
 __pycache__/
 *.py[cod]
-*.egg-info/
 /build/
-/dist/
 /.venv/
 /.pytest_cache/
 /.ruff_cache/
-
-# A package build writes the version here. A checkout leaves it absent and reads git.
-/wl/VERSION
