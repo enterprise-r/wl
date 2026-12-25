@@ -273,7 +273,18 @@ class Individual(Workline):
         tip = self.commit("h", "h\n", "Add h [w]")
         self.push()
         self.assertEqual(
-            self.ready("--apply"), (0, ["#5 u", "step Say b [w]", "step Add g [w]", "w ready"])
+            self.ready("--apply"),
+            (
+                0,
+                [
+                    "#5 u",
+                    "step Say b [w]",
+                    "1 passed",
+                    "step Add g [w]",
+                    "1 passed",
+                    "w ready",
+                ],
+            ),
         )
         self.assertEqual(self.checked(), [tip, first, second])
         self.assertEqual(self.git("rev-parse", "origin/w"), tip)
@@ -291,6 +302,23 @@ class Individual(Workline):
         self.assertEqual(self.git("rev-parse", "origin/w"), broken)
         self.assertEqual(self.git("rev-parse", "HEAD"), tip)
         self.assertNotIn("pr ready 5", self.calls())
+
+    def test_each_step_says_how_many_checks_passed_and_were_skipped(self):
+        self.commit("f", "b\n", "Say b, idle [w]")
+        self.commit("g", "g\n", "Add g [w]")
+        self.push()
+        self.assertEqual(
+            self.ready("--apply")[1][-3:],
+            ["step Say b, idle [w]", "0 passed, 1 skipped", "w ready"],
+        )
+
+    def test_a_step_with_no_checks_and_no_workflows_says_so(self):
+        self.commit("f", "b\n", "Say b, skips [w]")
+        self.commit("g", "g\n", "Add g [w]")
+        self.push()
+        self.assertEqual(
+            self.ready("--apply")[1][-3:], ["step Say b, skips [w]", "no checks", "w ready"]
+        )
 
     def test_a_commit_not_checked_stops_it_only_where_it_has_workflows(self):
         self.commit("f", "b\n", "Say b, skips [w]")
@@ -318,7 +346,9 @@ class Individual(Workline):
         self.push()
         with open(os.path.join(self.dir, "bin", "running"), "w") as f:
             f.write(tip)
-        self.assertEqual(self.ready("--apply")[1][-2:], ["step Say b [w]", "w ready"])
+        self.assertEqual(
+            self.ready("--apply")[1][-3:], ["step Say b [w]", "1 passed", "w ready"]
+        )
         gh = [c for c in self.calls() if c.startswith(("pr checks", "api graphql"))]
         self.assertEqual(gh, ["pr checks 5 --watch", "api graphql -F owner={owner}"])
         self.assertEqual(self.checked(), [tip, first])
@@ -330,7 +360,8 @@ class Individual(Workline):
         tip = self.commit("h", "h\n", "Add h [w]")
         self.push(at=first)
         self.assertEqual(
-            self.ready("--apply")[1][-3:], ["step Add g [w]", "step Add h [w]", "w ready"]
+            self.ready("--apply")[1][-5:],
+            ["step Add g [w]", "1 passed", "step Add h [w]", "1 passed", "w ready"],
         )
         self.assertEqual(self.checked(), [first, second, tip])
 
@@ -339,7 +370,9 @@ class Individual(Workline):
         self.push()
         # As a fold whose push did not happen leaves it: origin/w the lease, HEAD its rewrite.
         self.git("commit", "-q", "--amend", "--no-edit", "--date=2026-01-02T00:00:00Z")
-        self.assertEqual(self.ready("--apply")[1][-2:], ["step Say b [w]", "w ready"])
+        self.assertEqual(
+            self.ready("--apply")[1][-3:], ["step Say b [w]", "1 passed", "w ready"]
+        )
         self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
 
     def test_a_ready_pull_request_is_a_draft_while_short_of_its_tip(self):
@@ -361,7 +394,9 @@ class Individual(Workline):
         self.commit("g", "h\n", "fixup", f"--fixup={second}")
         self.push(checked=[first])
         self.assertEqual(self.ready()[1][-2], "step Add g [w]")
-        self.assertEqual(self.ready("--apply")[1][-2:], ["step Add g [w]", "w ready"])
+        self.assertEqual(
+            self.ready("--apply")[1][-3:], ["step Add g [w]", "1 passed", "w ready"]
+        )
         self.assertEqual(self.git("rev-parse", "HEAD^"), first)
         self.assertEqual(self.checked()[-1], self.git("rev-parse", "HEAD"))
         self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
@@ -385,7 +420,7 @@ class Individual(Workline):
         plain = "- Say b [w]\n- Add g [w]\n- Add h [w]\nCloses #37"
         self.assertEqual(
             self.ready("--apply")[1],
-            ["#5 u", "step Add g [w]", "step Add h [w]", "w ready"],
+            ["#5 u", "step Add g [w]", "1 passed", "step Add h [w]", "1 passed", "w ready"],
         )
         self.assertEqual(
             self.edits(),

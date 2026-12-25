@@ -65,7 +65,8 @@ def _parse_iso(ts):
 
 def check_state(pr):
     """State of a pull request's checks from the latest run of each:
-    {state, names} for failed/running/passed/waiting, or None for no checks."""
+    {state, names} for failed/running/passed/waiting, with the counts passed and skipped when
+    passed, or None for no checks."""
     rollup = pr.get("statusCheckRollup") or []
     if not rollup:
         updated = pr.get("updatedAt")
@@ -79,13 +80,16 @@ def check_state(pr):
         runs.setdefault(key, []).append(item)
 
     names = {"failed": [], "running": [], "passed": []}
+    skipped = 0
     for key in sorted(runs):
         latest = max(runs[key], key=_recency)
         names[_outcome(latest)].append(latest.get("name") or latest.get("context"))
+        skipped += latest.get("conclusion") == "SKIPPED"
     for state in ("failed", "running"):
         if names[state]:
             return {"state": state, "names": names[state]}
-    return {"state": "passed", "names": []}
+    passed = len(names["passed"]) - skipped
+    return {"state": "passed", "names": [], "passed": passed, "skipped": skipped}
 
 
 def _recency(item):
@@ -117,6 +121,14 @@ def check_words(state):
     if s == "passed":
         return "checks passed"
     return f"checks {s}: {', '.join(state['names'])}"
+
+
+def tally(state):
+    """How many checks of a passed check_state passed and were skipped, or no checks for None."""
+    if state is None:
+        return "no checks"
+    passed = f"{state['passed']} passed"
+    return f"{passed}, {state['skipped']} skipped" if state["skipped"] else passed
 
 
 def opinions(pr):

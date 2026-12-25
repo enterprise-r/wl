@@ -164,6 +164,7 @@ def _step(b, n, at, draft):
         if gh.checks(pr) is None and git.has_workflows(sha):
             print(f"{b} stopped at {short}, no checks, its workflows have not run")
             return None
+        print(gh.tally(pr["checks"]), flush=True)
     return draft if at == head or workline.push_lease(b, at, head) else None
 
 

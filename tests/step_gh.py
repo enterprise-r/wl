@@ -2,7 +2,7 @@
 """A gh for pull request 5 of w, which follows origin's w as GitHub does.
 
 - Each head it reports gets checks, and is added to bin/checked. They fail where the subject
-  says "breaks", and do not run where it says "skips".
+  says "breaks", are skipped where it says "idle", and do not run where it says "skips".
 - The checks of a commit in bin/running are in progress, until pr checks --watch.
 - It is a draft while bin/ready is missing; pr ready makes it, pr ready --undo removes it.
 - api graphql gives the checks of each commit the query asks for, from bin/checked.
@@ -49,7 +49,9 @@ def runs(sha):
     run = {"__typename": "CheckRun", "name": "test", "startedAt": "2026-01-01T00:00:00Z"}
     if sha in listed(RUNNING):
         return [{**run, "status": "IN_PROGRESS", "conclusion": None}]
-    conclusion = "FAILURE" if "breaks" in subject else "SUCCESS"
+    conclusion = (
+        "FAILURE" if "breaks" in subject else "SKIPPED" if "idle" in subject else "SUCCESS"
+    )
     return [{**run, "status": "COMPLETED", "conclusion": conclusion}]
 
 
