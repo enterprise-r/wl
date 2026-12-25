@@ -70,9 +70,10 @@ where they branched from `main`; go on from step 5 after `wl rebase --apply` (wh
 `<w> not on origin/main`), `wl sign --apply` and `wl push --apply`.
 
 To work from a fork, set `UPSTREAM=1` in that checkout: `wl` runs `gh` on the fork's parent,
-`wl up` syncs the fork's `main` from it first, and `status`, `checks`, `branches` and `prune`
-see your pull requests there. `graft`, `close` and `ready` refuse it: they act as maintainer of
-the repository `gh` runs on.
+`wl up` syncs the fork's `main` from it first, `wl pr --apply` opens or updates your draft
+there, needing no signature, and `status`, `checks`, `branches` and `prune` see your pull
+requests there. `graft`, `close` and `ready` refuse it: they act as maintainer of the
+repository `gh` runs on.
 
 ## Commit subjects
 
@@ -98,6 +99,7 @@ command that fails exits non-zero and says why, with git's error where git refus
 | `<b> not a workline name`                                             | rename it lowercase, with no `/`: `git branch -m <w>`                                          |
 | `<b> never up, rebase it` / `<b> moved on origin since up, rebase it` | review the `origin` commits listed, then `wl rebase` as for `diverged`                         |
 | `<b> unsigned, sign it`                                               | `wl sign --apply`, then `wl push --apply`                                                      |
+| `origin/main behind <o/r>'s main, up it`                              | `wl up`                                                                                        |
 | `origin not a fork, drop UPSTREAM=1`                                  | unset `UPSTREAM=1` in this checkout                                                            |
 | `<cmd> is for a maintainer, drop UPSTREAM=1`                          | unset it; `graft`, `close` and `ready` are a maintainer's                                      |
 | `up needs gh to sync the fork, drop GH=0`                             | `wl up` with `gh`                                                                              |
@@ -117,6 +119,7 @@ command that fails exits non-zero and says why, with git's error where git refus
 | `kept <b> (unmerged)`                                                 | its upstream is gone with commits not landed; ask before deleting it                           |
 | `discarded <h> <subject>`                                             | `close --no-merge` drops this commit: check it before `--apply`                                |
 | `#N is a draft, ready it`                                             | `wl ready --apply`                                                                             |
+| `#N is a draft, gh pr ready <n> --repo <o/r>`                         | under `UPSTREAM=1`, run the command it prints; `wl ready` refuses                              |
 | `#N checks running: ...` / `#N no checks yet`                         | `wl checks --wait`                                                                             |
 | `#N no checks, its workflows have not run`                            | find out why CI has not run on the tip                                                         |
 | `#N checks failed: ...`                                               | fix the failing checks                                                                         |

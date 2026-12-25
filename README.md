@@ -212,7 +212,8 @@ aside, but `graft`, `close` and `ready` refuse it: they act as maintainer of the
 - `push`: push the workline to `origin` and track it; `--apply` force-pushes a rewritten branch
   with the saved lease.
 - `pr`: open or update the workline's pull request (draft by default). Requires the branch to
-  be pushed, on `origin/main`, and signed.
+  be pushed, on `origin/main`, and signed. `--upstream` opens it on the parent from the fork's
+  `<w>`, needing no signature but `origin/main` up to the parent's `main`.
 - `ready`: fold `fixup!`/`squash!`/`amend!` commits and add missing workline tags in one
   autosquash rebase on `origin/main`, sign, push with lease, update the PR body, and mark
   ready. The dry run tries the fold and tags in a throwaway worktree. `--individual` moves the

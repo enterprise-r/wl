@@ -5,7 +5,7 @@ import os
 from ... import gh, git, workline
 from ...output import done
 
-OPTS = {"--apply", "--closes", "--replace-closes", "--draft"}
+OPTS = {"--apply", "--closes", "--replace-closes", "--draft", "--upstream"}
 
 
 def run(opts):
@@ -31,7 +31,8 @@ def run(opts):
         return 1
     n, draft = str(pr.get("number", "")), pr.get("isDraft")
     if opts.no_draft and draft:
-        print(f"#{n} is a draft, ready it")
+        how = f"gh pr ready {n} --repo {gh.FORK['parent']}" if gh.FORK else "ready it"
+        print(f"#{n} is a draft, {how}")
         return 1
 
     existing = gh.pr_body(n) if n and not opts.replace_closes else ""
@@ -53,12 +54,15 @@ def run(opts):
 
 
 def _refusal(b, no_draft):
-    """Why the workline cannot be proposed as it is, or None."""
+    """Why the workline cannot be proposed as it is, or None. From a fork, its commits need no
+    signature."""
     if git.rev_parse(f"origin/{b}") != git.rev_parse("HEAD"):
         return f"{b} not pushed, push it"
+    if gh.FORK and not git.is_ancestor(gh.FORK["main"], "origin/main"):
+        return f"origin/main behind {gh.FORK['parent']}'s main, up it"
     if not git.is_ancestor("origin/main", "HEAD"):
         return f"{b} not on origin/main, rebase it"
-    if workline.has_unsigned("origin/main..HEAD"):
+    if not gh.FORK and workline.has_unsigned("origin/main..HEAD"):
         return f"{b} unsigned, sign it"
     if no_draft and (workline.fixups() or workline.untagged()):
         return f"{b} not folded, ready --no-gh first"
@@ -80,7 +84,8 @@ def _propose(b, n, undo, body, opts):
         p = gh.run("pr", "edit", n, "--body", body, env=env)
     else:
         as_draft = [] if opts.no_draft else ["--draft"]
-        how = (*as_draft, "--base", "main", "--head", b, "--title", b, "--body", body)
+        head = f"{gh.FORK['owner']}:{b}" if gh.FORK else b
+        how = (*as_draft, "--base", "main", "--head", head, "--title", b, "--body", body)
         p = gh.run("pr", "create", *how, env=env)
     if p.returncode != 0:
         print(p.stderr.strip().partition("\n")[0] or "gh failed")
