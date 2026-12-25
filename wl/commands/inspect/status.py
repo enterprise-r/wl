@@ -3,7 +3,7 @@
 from ... import gh, git
 from ...output import emit, format_plus_minus, plus_minus
 
-OPTS = {"--local", "--field", "--no-gh", "--json"}
+OPTS = {"--local", "--field", "--no-gh", "--json", "--upstream"}
 
 
 def run(opts):
@@ -64,10 +64,9 @@ def _pr(opts):
         return 1, None, "gh failed"
     if not pr:
         return 0, None, "-"
-    url = (git.stdout("remote", "get-url", "origin") or "").removesuffix(".git")
     review = gh.review_state(pr)
     val = {
-        "name": f"{url.rsplit('/', 1)[-1]}#{pr['number']}",
+        "name": f"{gh.repository().rsplit('/', 1)[-1]}#{pr['number']}",
         "draft": bool(pr.get("isDraft")),
         "review": review if review in ("approved", "changes requested") else None,
     }

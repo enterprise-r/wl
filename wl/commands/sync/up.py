@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass, field
 
-from ... import git, workline
+from ... import gh, git, workline
 from ...output import emit, log_commits, log_lines
 
-OPTS = {"--apply", "--json"}
+OPTS = {"--apply", "--json", "--upstream"}
 WORKLINE = "[<w>]"
 ANY_BRANCH = True  # it moves to <w>
 
@@ -49,6 +49,14 @@ class Report:
 
 
 def run(opts):
+    synced = False
+    if opts.upstream:
+        if not opts.gh:
+            print("up needs gh to sync the fork, drop GH=0")
+            return 1
+        synced = _sync()
+        if synced is None:
+            return 1
     if not workline.fetch():
         return 1
     report = Report(opts.json)
@@ -69,6 +77,8 @@ def run(opts):
         return 1
     if not git.has_branch(b):
         return report.end(0, "none")
+    if synced and b != "main":
+        report.notes.append("origin/main synced")
 
     target = git.stdout("rev-parse", "--abbrev-ref", "--symbolic-full-name", f"{b}@{{u}}")
     if not target or not git.has_ref(target):
@@ -85,6 +95,18 @@ def run(opts):
     if b != "main":
         git.save_lease(b)
     return report.end(1 if outcome == "blocked" else 0, outcome)
+
+
+def _sync():
+    """Sync origin's main on GitHub from its parent. Returns whether it synced, or None once
+    said why it could not."""
+    if git.rev_parse("origin/main") == gh.FORK["main"]:
+        return False
+    p = gh.run("repo", "sync", gh.FORK["repo"], "--branch", "main")
+    if p.returncode != 0:
+        print(p.stderr.strip().partition("\n")[0] or "gh failed")
+        return None
+    return True
 
 
 def _join(b, opts, report):

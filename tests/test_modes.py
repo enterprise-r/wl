@@ -1,10 +1,47 @@
 """Tests for GH=0, LOCAL=1, and environment-variable modes."""
 
+import json
 import os
 import unittest
 
-from tests.fixture import PR_OPEN_GH, Workline
+from tests.fixture import FORK_GH, PR_OPEN_GH, Workline
 from wl.commands import COMMANDS
+
+
+class Upstream(Workline):
+    """UPSTREAM=1 has wl work on o/r, the parent of origin, a fork owned by c: gh runs on it,
+    and the workline's pull requests there are those from c."""
+
+    gh = FORK_GH
+
+    def setUp(self):
+        super().setUp()
+        self.fork(self.git("rev-parse", "origin/main"))
+        self.env["UPSTREAM"] = "1"
+        owners = ("o", "x", "c")
+        prs = [
+            {"number": n, "headRepositoryOwner": {"login": o}} for n, o in enumerate(owners)
+        ]
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            json.dump([{**pr, "isDraft": True} for pr in prs], f)
+
+    def test_status_names_the_pull_request_from_the_fork_on_the_parent(self):
+        self.assertEqual(self.wl("status", "--field", "pr"), (0, ["r#2 draft"]))
+        listed = next(c for c in self.calls() if "pr list" in c)
+        self.assertRegex(listed, r"^o/r pr list .*headRepositoryOwner")
+
+    def test_a_maintainers_command_refuses_it_and_a_command_with_no_gh_leaves_it(self):
+        for cmd in ("graft", "close", "ready"):
+            self.assertEqual(self.wl(cmd)[0], 2)
+            self.assertIn(f"{cmd} is for a maintainer, drop UPSTREAM=1", self.stderr)
+        self.assertEqual(self.wl("dirty"), (0, ["-"]))
+        self.assertEqual(self.wl("status", "--field", "pr", env={"GH": "0"}), (0, ["-"]))
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "bin", "calls")))
+
+    def test_origin_not_a_fork_or_gh_failing_says_so(self):
+        self.fork("", parent=None)
+        self.assertEqual(self.wl("status"), (1, ["origin not a fork, drop UPSTREAM=1"]))
+        self.assertEqual(self.wl("checks", env={"FAILS": "api graphql"}), (1, ["gh failed"]))
 
 
 class NoGh(Workline):

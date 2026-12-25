@@ -152,7 +152,9 @@ sequenceDiagram
 Modes combine. Every mode has an environment form because `mani` passes task arguments as
 environment variables when running one command across many repositories ("Running with mani").
 A CLI option takes precedence over its environment form. A command that takes no `--local` or
-`--json` refuses `LOCAL=1` or `JSON=1` too.
+`--json` refuses `LOCAL=1` or `JSON=1` too. One that takes no `--upstream` leaves `UPSTREAM=1`
+aside, but `graft`, `close` and `ready` refuse it: they act as maintainer of the repository
+`gh` runs on.
 
 | Environment      | Option                | Effect                                                                                                                                                              |
 | ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -170,6 +172,7 @@ A CLI option takes precedence over its environment form. A command that takes no
 | `ALL=1`          | `--replace-closes`    | `pr`: replace existing `Closes` lines instead of keeping them.                                                                                                      |
 | `DRAFT=1`        | `--draft`             | `pr`: return an open PR to draft.                                                                                                                                   |
 | `DRAFT=0`        |                       | `pr`: open a folded workline ready for review.                                                                                                                      |
+| `UPSTREAM=1`     | `--upstream`          | Work from a fork on its parent: `gh` runs there, the fork's pull requests are the workline's, and `up` syncs the fork's `main` first.                               |
 | `GH_PR_USER=<u>` |                       | `pr`: open or edit pull requests using `gh auth token --user <u>`.                                                                                                  |
 |                  | `--closes <list>`     | `pr`: comma- or space-separated issues to add as `Closes` lines.                                                                                                    |
 
@@ -189,7 +192,8 @@ A CLI option takes precedence over its environment form. A command that takes no
 - `up`: fetch and fast-forward to upstream; `--apply` resets a diverged branch; a branch whose
   upstream is gone returns to `main` once landed; `up <w>` joins `<w>` from a clean `main`, and
   says which branch blocks it. Saves `origin/<w>` in `refs/wl/lease/<w>` as the lease for
-  rewrites.
+  rewrites. `--upstream` first syncs `origin`'s `main` on GitHub from the fork's parent, and
+  notes `origin/main synced` on a workline.
 - `graft`: take pull request `<n>` on `main`, as one from a fork, onto the new workline `<w>`:
   open `<w>` on `origin` at the merge-base of `origin/main` and the head commit it names,
   retarget `<n>` onto it, fast-forward `<w>` to that head, which marks `<n>` merged, and switch

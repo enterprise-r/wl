@@ -12,16 +12,25 @@ import time
 from . import git
 
 
+# origin as a fork, as fork_of gives it, once --upstream has wl work on its parent.
+FORK = None
+
+
 def run(*args, env=None):
-    """Run gh, in env or wl's, on origin whatever gh's default repository: in a clone made with
-    gh repo fork, that is the parent."""
+    """Run gh, in env or wl's, on origin or under --upstream its parent, whatever gh's default
+    repository: in a clone made with gh repo fork, that is the parent."""
     return subprocess.run(
         ["gh", *args],
-        env={**(os.environ if env is None else env), "GH_REPO": origin()},
+        env={**(os.environ if env is None else env), "GH_REPO": repository()},
         check=False,
         capture_output=True,
         text=True,
     )
+
+
+def repository():
+    """The owner/name wl works on: origin, or under --upstream its parent."""
+    return FORK["parent"] if FORK else origin()
 
 
 @functools.cache
@@ -50,9 +59,9 @@ def hushed(*args, env=None):
 
 
 def prs(state, fields, *args):
-    """List the repository's pull requests in state, leaving out those from forks. Returns None
-    when gh failed."""
-    fields += ",isCrossRepository"
+    """List the workline's pull requests in state: those not from a fork, or under --upstream
+    those from origin. Returns None when gh failed."""
+    fields += ",headRepositoryOwner" if FORK else ",isCrossRepository"
     p = hushed("pr", "list", "--state", state, *args, "--json", fields, "-q", ".")
     if p.returncode != 0:
         return None
@@ -62,7 +71,44 @@ def prs(state, fields, *args):
         return None
     if not isinstance(found, list):
         return None
-    return [pr for pr in found if not pr.get("isCrossRepository")]
+    return [pr for pr in found if _ours(pr)]
+
+
+def _ours(pr):
+    if FORK:
+        return (pr.get("headRepositoryOwner") or {}).get("login") == FORK["owner"]
+    return not pr.get("isCrossRepository")
+
+
+FORK_QUERY = """
+query($owner: String!, $repo: String!) {
+  repository(owner: $owner, name: $repo) {
+    nameWithOwner
+    owner { login }
+    parent { nameWithOwner ref(qualifiedName: "refs/heads/main") { target { oid } } }
+  }
+}"""
+
+
+def fork_of():
+    """origin as a fork: {repo, owner, parent, main}, its owner/name, its owner's login, its
+    parent's owner/name and the commit of the parent's main. {} when it is not a fork, None
+    when gh failed."""
+    owner, name = origin().split("/")
+    fields = ("-f", f"owner={owner}", "-f", f"repo={name}", "-f", f"query={FORK_QUERY}")
+    p = hushed("api", "graphql", *fields, "--jq", ".data.repository")
+    if p.returncode != 0:
+        return None
+    repo = json.loads(p.stdout)
+    parent = repo["parent"]
+    if not parent:
+        return {}
+    return {
+        "repo": repo["nameWithOwner"],
+        "owner": repo["owner"]["login"],
+        "parent": parent["nameWithOwner"],
+        "main": parent["ref"]["target"]["oid"] if parent["ref"] else "",
+    }
 
 
 def pr_body(number):

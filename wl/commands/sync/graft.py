@@ -9,6 +9,7 @@ OPTS = {"--apply"}
 PULL = "<n>"
 WORKLINE = "<w>"
 ANY_BRANCH = True  # it moves to <w>
+MAINTAINER = True  # it refuses UPSTREAM=1
 
 
 def run(opts):

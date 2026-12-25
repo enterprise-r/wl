@@ -62,6 +62,7 @@ esac
 
 
 STEP_GH = Path(__file__).with_name("step_gh.py").read_text()
+FORK_GH = Path(__file__).with_name("fork_gh.py").read_text()
 
 
 def review(login, state, sha, at="2026-01-01T00:00:00Z"):
@@ -132,6 +133,7 @@ class Workline(unittest.TestCase):
             "ALL",
             "DRAFT",
             "GH_PR_USER",
+            "UPSTREAM",
             "PROJECT",
         )
         self.env = {
@@ -225,6 +227,13 @@ class Workline(unittest.TestCase):
         """The gh calls the stub recorded."""
         with open(os.path.join(self.dir, "bin", "calls")) as f:
             return f.read().splitlines()
+
+    def fork(self, main, parent="o/r"):
+        """Make origin c/r, owned by c, a fork of parent, its main at main, in bin/repo for gh's
+        api graphql."""
+        found = parent and {"nameWithOwner": parent, "ref": {"target": {"oid": main}}}
+        with open(os.path.join(self.dir, "bin", "repo"), "w") as f:
+            json.dump({"nameWithOwner": "c/r", "owner": {"login": "c"}, "parent": found}, f)
 
     def other(self, branch="w"):
         """A second clone on branch, to move origin/<branch>."""

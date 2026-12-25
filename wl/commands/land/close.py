@@ -4,6 +4,7 @@ from ... import gh, git, workline
 from ...output import done, log_lines
 
 OPTS = {"--apply", "--no-merge", "--no-gh"}
+MAINTAINER = True  # it refuses UPSTREAM=1
 WORKLINE = "[<w>]"
 
 

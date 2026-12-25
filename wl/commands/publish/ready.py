@@ -12,6 +12,7 @@ from ... import gh, git, refs, workline
 from ...output import done
 
 OPTS = {"--apply", "--local", "--no-gh", "--individual"}
+MAINTAINER = True  # it refuses UPSTREAM=1
 AUTOSQUASH = ("rebase", "--quiet", "-i", "--autosquash")
 FOLD_STEP = re.compile(r"^(?:fixup|squash|f|s)\b")
 

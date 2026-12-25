@@ -4,7 +4,7 @@ from ... import gh, git, workline
 from ...output import emit
 from .prune import prunable_here, prunable_on_origin, tips_by_branch
 
-OPTS = {"--no-gh", "--json"}
+OPTS = {"--no-gh", "--json", "--upstream"}
 
 
 def run(opts):

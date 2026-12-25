@@ -6,7 +6,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import completion, git, refs, usage
+from . import completion, gh, git, refs, usage
 from .commands import COMMANDS
 from .version import read_version
 
@@ -17,6 +17,7 @@ BOOL_FLAGS = {
     "--local": ("local", True),
     "--replace-closes": ("replace_closes", True),
     "--draft": ("draft", True),
+    "--upstream": ("upstream", True),
     "--no-merge": ("no_merge", True),
     "--no-gh": ("gh", False),
     "--wait": ("wait", True),
@@ -46,6 +47,7 @@ class Options:
     local: bool = False
     json: bool = False
     bin: bool = False
+    upstream: bool = False
     # branch
     remote: bool = False
     # graft
@@ -126,6 +128,12 @@ def _dispatch(cmd, args):
     anywhere = not opts.branch or hasattr(handler, "ANY_BRANCH")
     if not anywhere and git.head_branch() != opts.branch:
         return 0
+    if opts.upstream and opts.gh:
+        fork = gh.fork_of()
+        if not fork:
+            print("gh failed" if fork is None else "origin not a fork, drop UPSTREAM=1")
+            return 1
+        gh.FORK = fork
     return handler.run(opts)
 
 
@@ -155,7 +163,7 @@ def _options(cmd, handler, args):
     flags = _flags(cmd, args)
     opts.target = " ".join(args[len(flags) :])
     given = _apply_args(cmd, handler, flags, opts)
-    _apply_env(cmd, handler.OPTS, given, opts)
+    _apply_env(cmd, handler, given, opts)
     if opts.local:
         opts.gh = False
     return opts
@@ -194,9 +202,10 @@ def _set_value(opts, option, value):
     setattr(opts, attr, value)
 
 
-def _apply_env(cmd, allowed, given, opts):
-    """Set opts from the environment, where the command line did not."""
-    env = os.environ
+def _apply_env(cmd, handler, given, opts):
+    """Set opts from the environment, where the command line did not. UPSTREAM=1 is for the
+    commands that take --upstream; one of a maintainer refuses it, any other leaves it."""
+    env, allowed = os.environ, handler.OPTS
     if env.get("APPLY") == "1":
         opts.apply = True
     if env.get("GH") == "0":
@@ -210,6 +219,10 @@ def _apply_env(cmd, allowed, given, opts):
             setattr(opts, *BOOL_FLAGS[option])
     if not opts.branch:
         opts.branch = env.get("BRANCH", "")
+    if env.get("UPSTREAM") == "1":
+        if hasattr(handler, "MAINTAINER"):
+            raise UsageError(f"{cmd} is for a maintainer, drop UPSTREAM=1")
+        opts.upstream = opts.upstream or "--upstream" in allowed
 
     if cmd == "branch" and env.get("REMOTE") == "1":
         opts.remote = True

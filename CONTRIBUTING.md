@@ -32,8 +32,9 @@ sequenceDiagram
 ## Contributors
 
 Work on a workline with `wl`, as [its skill](skills/wl/SKILL.md) says: an AI agent reads it
-first. `gh repo sync` brings your fork's `main` up to date, `wl branch <w>` opens the workline
-`<w>` on it, and `wl push` pushes your commits.
+first. In this fork's checkout, set `UPSTREAM=1`. `wl` then works on this repository from your
+fork: `wl up` brings your fork's `main` up to date, `wl branch <w>` opens the workline `<w>` on
+it, and `wl push` pushes your commits.
 
 - One change per commit: complete with its tests and docs, and making sense on its own to a
   reader of `main`.

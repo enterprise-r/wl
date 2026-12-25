@@ -3,7 +3,7 @@
 from ... import gh, git, workline
 from ...output import done
 
-OPTS = {"--apply", "--local", "--no-gh"}
+OPTS = {"--apply", "--local", "--no-gh", "--upstream"}
 
 
 def run(opts):

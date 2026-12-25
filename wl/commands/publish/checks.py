@@ -3,7 +3,7 @@
 from ... import gh, git
 from ...output import emit
 
-OPTS = {"--wait", "--json"}
+OPTS = {"--wait", "--json", "--upstream"}
 
 
 def run(opts):

@@ -3,7 +3,7 @@
 import os
 import unittest
 
-from tests.fixture import Workline
+from tests.fixture import FORK_GH, Workline
 
 
 class Up(Workline):
@@ -163,6 +163,58 @@ class Up(Workline):
     def test_an_unborn_branch_has_nothing_to_follow(self):
         self.git("switch", "-q", "--orphan", "v")
         self.assertEqual(self.wl("up"), (0, ["-"]))
+
+
+class UpUpstream(Workline):
+    """up --upstream syncs origin's main from its parent on GitHub before fetching."""
+
+    gh = FORK_GH
+
+    def parent_commit(self):
+        """A commit on the parent's main, which origin's main lacks."""
+        other = self.other("main")
+        self.git("commit", "-q", "--allow-empty", "-m", "Main m", cwd=other)
+        with open(os.path.join(self.dir, "bin", "upstream"), "w") as f:
+            f.write(other)
+        tip = self.git("rev-parse", "HEAD", cwd=other)
+        self.fork(tip)
+        return tip
+
+    def test_it_syncs_a_forks_main_and_skips_a_sync_with_nothing_to_do(self):
+        tip = self.parent_commit()
+        self.git("switch", "-q", "main")
+        self.assertEqual(
+            self.wl("up", env={"UPSTREAM": "1"}), (0, [f"{tip[:7]} Main m", "main up"])
+        )
+        self.assertIn("o/r repo sync c/r --branch main", self.calls())
+        self.assertEqual(self.git("rev-parse", "main"), tip)
+        os.remove(os.path.join(self.dir, "bin", "calls"))
+        self.assertEqual(self.wl("up", "--upstream"), (0, ["-"]))
+        self.assertFalse(any(" repo sync " in c for c in self.calls()))
+
+    def test_a_workline_notes_only_a_sync(self):
+        self.git("push", "-q", "-u", "origin", "w")
+        tip = self.parent_commit()
+        self.assertEqual(self.wl("up", "--upstream"), (0, ["origin/main synced"]))
+        self.assertEqual(self.git("rev-parse", "origin/main"), tip)
+        self.assertEqual(self.wl("up", "--upstream"), (0, ["-"]))
+        self.git("commit", "-q", "--allow-empty", "-m", "Fork m", cwd=self.other("main"))
+        self.git("push", "-q", "origin", "main", cwd=self.other("main"))
+        self.assertEqual(self.wl("up", "--upstream"), (0, ["-"]))
+
+    def test_it_says_why_it_cannot_sync(self):
+        self.assertEqual(
+            self.wl("up", "--upstream", env={"GH": "0"}),
+            (1, ["up needs gh to sync the fork, drop GH=0"]),
+        )
+        self.fork("1" * 40)
+        self.assertEqual(
+            self.wl("up", "--upstream", env={"FAILS": "repo sync", "SAYS": "diverged"}),
+            (1, ["diverged"]),
+        )
+        self.assertEqual(
+            self.wl("up", "--upstream", env={"FAILS": "repo sync"}), (1, ["gh failed"])
+        )
 
 
 class Reset(Workline):

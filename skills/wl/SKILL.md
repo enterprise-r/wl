@@ -69,6 +69,11 @@ would merge; once that is the one reviewed, `--apply` opens `<w>` with its commi
 where they branched from `main`; go on from step 5 after `wl rebase --apply` (when it says
 `<w> not on origin/main`), `wl sign --apply` and `wl push --apply`.
 
+To work from a fork, set `UPSTREAM=1` in that checkout: `wl` runs `gh` on the fork's parent,
+`wl up` syncs the fork's `main` from it first, and `status`, `checks`, `branches` and `prune`
+see your pull requests there. `graft`, `close` and `ready` refuse it: they act as maintainer of
+the repository `gh` runs on.
+
 ## Commit subjects
 
 A subject ends with the workline's tag, any issues of its repository inside: `Say b [<w> #12]`.
@@ -93,6 +98,9 @@ command that fails exits non-zero and says why, with git's error where git refus
 | `<b> not a workline name`                                             | rename it lowercase, with no `/`: `git branch -m <w>`                                          |
 | `<b> never up, rebase it` / `<b> moved on origin since up, rebase it` | review the `origin` commits listed, then `wl rebase` as for `diverged`                         |
 | `<b> unsigned, sign it`                                               | `wl sign --apply`, then `wl push --apply`                                                      |
+| `origin not a fork, drop UPSTREAM=1`                                  | unset `UPSTREAM=1` in this checkout                                                            |
+| `<cmd> is for a maintainer, drop UPSTREAM=1`                          | unset it; `graft`, `close` and `ready` are a maintainer's                                      |
+| `up needs gh to sync the fork, drop GH=0`                             | `wl up` with `gh`                                                                              |
 | `<b> ahead of origin/<b>, push it` / `<b> not pushed, push it`        | `wl push`                                                                                      |
 | `<b> blocked`, `dirty`, `main dirty`                                  | commit or `wl reset --apply`                                                                   |
 | `<w> exists`                                                          | `graft` opens a new workline: pick another name                                                |
