@@ -494,7 +494,9 @@ Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed gram
 ## Tests
 
 `tests/run` runs the suite with `wl` traced, passing its arguments to `unittest`, and prints
-how many lines of `wl/` ran. Once every test passes, it lists each line no test ran as
+how many lines of `wl/` ran. Each test runs in a process of its own, on one worker a core, at
+most 16, and the output of each test that fails is printed. The traced `wl` waits less between
+two looks at a pull request. Once every test passes, it lists each line no test ran as
 `wl/<file>.py:<n>: <line>`. It exits 0 only when every test passes and every line runs, and CI
 runs it on each pull request.
 

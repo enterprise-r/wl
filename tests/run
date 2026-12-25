@@ -1,22 +1,36 @@
 #!/usr/bin/env python3
-"""Run the suite with wl traced, its arguments passed to unittest, then print how many lines
-of wl/ ran and, once every test passed, list each one no test ran. Exits 0 only when every test
-passed and every line ran, but those `# pragma: no cover` marks, with the blocks they open. The
-.cover files in build/coverage/ mark each line missed with >>>>>>."""
+"""Run the suite with wl traced, its arguments passed to unittest, each test in its own process
+on one worker a core, at most 16, printing the output of each that failed. Then print how
+many lines of wl/ ran and, once every test passed, list each one no test ran. Exits 0 only
+when every test passed and every line ran, but those `# pragma: no cover` marks, with the
+blocks they open. The .cover files in build/coverage/ mark each line missed with >>>>>>."""
 
+import collections
+import concurrent.futures
 import glob
+import io
 import os
 import pickle
 import shutil
-import subprocess
 import sys
+import time
 import trace
+import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, "build", "coverage")
-COUNTS = os.path.join(OUT, "counts")
+COUNTS = os.path.join(OUT, "counts")  # a folder, a file each traced-wl run
+WORKERS = min(os.cpu_count(), 16)
 PRAGMA = "# pragma: no cover"
+# Each list a test's result keeps: unittest's mark for it, its word with -v, its summary name.
+OUTCOMES = {
+    "failures": ("F", "FAIL", "failures"),
+    "errors": ("E", "ERROR", "errors"),
+    "skipped": ("s", "skipped", "skipped"),
+    "expectedFailures": ("x", "expected failure", "expected failures"),
+    "unexpectedSuccesses": ("u", "unexpected success", "unexpected successes"),
+}
 
 
 def marked(source):
@@ -44,33 +58,92 @@ def missed(cover, source):
     return executable, [n for n, mark in marks if mark == ">>>>>>"]
 
 
-if os.path.exists(OUT):
-    shutil.rmtree(OUT)
-os.makedirs(OUT)
-# A counts file as trace writes it: (counts, called functions, callers).
-with open(COUNTS, "wb") as f:
-    pickle.dump(({}, {}, {}), f)
-suite = subprocess.run(
-    [sys.executable, "-m", "unittest", "discover", "-s", "tests", *sys.argv[1:]],
-    check=False,
-    cwd=ROOT,
-    env={**os.environ, "WL": os.path.join(HERE, "traced-wl")},
-)
-sys.path.insert(0, ROOT)  # trace names each .cover file by its module, as sys.path has it
-trace.CoverageResults(infile=COUNTS).write_results(coverdir=OUT)
+def flat(suite):
+    """The tests of suite, out of the suites it nests."""
+    for test in suite:
+        yield from flat(test) if isinstance(test, unittest.TestSuite) else (test,)
 
-lines, ran, gaps = 0, 0, []
-for path in sorted(glob.glob("wl/**/*.py", root_dir=ROOT, recursive=True)):
-    cover = os.path.join(OUT, path.removesuffix(".py").replace("/", ".") + ".cover")
-    if not os.path.exists(cover):
-        gaps.append(f"{path}: never run")
-        continue
-    with open(os.path.join(ROOT, path)) as f:
-        source = f.read().splitlines()
-    executable, lost = missed(cover, source)
-    lines, ran = lines + len(executable), ran + len(executable) - len(lost)
-    gaps += [f"{path}:{n}: {source[n - 1].strip()}" for n in lost]
-if gaps and not suite.returncode:
-    print(*gaps, sep="\n")
-print(f"{ran} of {lines} lines of wl/ run, {100 * ran / lines:.1f}%")
-sys.exit(suite.returncode or (1 if gaps else 0))
+
+def one(test, options):
+    """Run test with a TextTestRunner given options; whether it passed, the length of each of
+    its result's OUTCOMES, and what it printed."""
+    stream = io.StringIO()
+    result = unittest.TextTestRunner(stream, **options).run(test)
+    counts = {name: len(getattr(result, name)) for name in OUTCOMES}
+    return result.wasSuccessful(), counts, stream.getvalue()
+
+
+class Parallel:
+    """A unittest runner that runs each test in a process of its own, WORKERS at a time. Its
+    run says whether every test passed."""
+
+    def __init__(self, failfast, **options):
+        self.failfast, self.options = failfast, options
+
+    def run(self, suite):
+        tests, failed, start = list(flat(suite)), [], time.perf_counter()
+        n, tally = len(tests), collections.Counter()
+        verbosity = self.options["verbosity"]
+        with concurrent.futures.ProcessPoolExecutor(WORKERS, max_tasks_per_child=1) as pool:
+            runs = {pool.submit(one, test, self.options): test for test in tests}
+            for run in concurrent.futures.as_completed(runs):
+                passed, counts, output = run.result()
+                tally.update(counts)
+                mark, word, _ = next(
+                    (OUTCOMES[k] for k, c in counts.items() if c), (".", "ok", "")
+                )
+                if verbosity > 1:
+                    print(runs[run], "...", word)
+                elif verbosity:
+                    print(mark, end="", flush=True)
+                if not passed:
+                    failed.append(output)
+                    if self.failfast:
+                        pool.shutdown(cancel_futures=True)
+                        break
+        print("", *failed, "-" * 70, sep="\n")
+        took = time.perf_counter() - start
+        print(f"Ran {n} test{'s' * (n != 1)} in {took:.3f}s on {WORKERS} workers")
+        notes = ", ".join(f"{OUTCOMES[k][2]}={tally[k]}" for k in OUTCOMES if tally[k])
+        status = "FAILED" if failed else "OK"
+        print(f"\n{status} ({notes})" if notes else f"\n{status}")
+        return not failed
+
+
+if __name__ == "__main__":  # each worker imports this file
+    if os.path.exists(OUT):
+        shutil.rmtree(OUT)
+    os.makedirs(COUNTS)
+    os.chdir(ROOT)
+    os.environ["WL"] = os.path.join(HERE, "traced-wl")
+    # The tests import tests.fixture, and trace names each .cover file by its module, as
+    # sys.path has it.
+    sys.path.insert(0, ROOT)
+    passed = unittest.main(
+        module=None,
+        argv=[sys.argv[0], "discover", "-s", "tests", *sys.argv[1:]],
+        testRunner=Parallel,
+        exit=False,
+    ).result
+    counts = {}
+    for path in glob.glob(os.path.join(COUNTS, "*")):
+        with open(path, "rb") as f:
+            for key in pickle.load(f):
+                counts[key] = counts.get(key, 0) + 1
+    trace.CoverageResults(counts).write_results(coverdir=OUT)
+
+    lines, ran, gaps = 0, 0, []
+    for path in sorted(glob.glob("wl/**/*.py", root_dir=ROOT, recursive=True)):
+        cover = os.path.join(OUT, path.removesuffix(".py").replace("/", ".") + ".cover")
+        if not os.path.exists(cover):
+            gaps.append(f"{path}: never run")
+            continue
+        with open(os.path.join(ROOT, path)) as f:
+            source = f.read().splitlines()
+        executable, lost = missed(cover, source)
+        lines, ran = lines + len(executable), ran + len(executable) - len(lost)
+        gaps += [f"{path}:{n}: {source[n - 1].strip()}" for n in lost]
+    if gaps and passed:
+        print(*gaps, sep="\n")
+    print(f"{ran} of {lines} lines of wl/ run, {100 * ran / lines:.1f}%")
+    sys.exit(0 if passed and not gaps else 1)

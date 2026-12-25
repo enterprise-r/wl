@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Run wl as python -m wl does, with short waits between looks at a pull request, adding each
-line of wl/ it ran to the counts file tests/run seeds."""
+line of wl/ it ran to a counts file of its own in the folder tests/run makes."""
 
 import os
 import pickle
 import runpy
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = os.path.join(ROOT, "wl") + os.sep
@@ -35,9 +36,5 @@ try:
     runpy.run_module("wl", run_name="__main__")
 finally:
     sys.monitoring.set_events(TOOL, 0)
-    with open(COUNTS, "rb") as f:
-        counts, funcs, callers = pickle.load(f)
-    for key in ran:
-        counts[key] = counts.get(key, 0) + 1
-    with open(COUNTS, "wb") as f:
-        pickle.dump((counts, funcs, callers), f)
+    with tempfile.NamedTemporaryFile(dir=COUNTS, delete=False) as f:
+        pickle.dump(ran, f)
