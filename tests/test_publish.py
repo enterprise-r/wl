@@ -873,7 +873,7 @@ class Checks(PullRequestFixture):
         self.prs(*stuck)
         self.prs(*stuck, name="finished")
         with self.assertRaises(subprocess.TimeoutExpired):
-            self.wl("checks", "--wait", timeout=3)
+            self.wl("checks", "--wait", timeout=1)
         self.assertEqual(self.calls().count("pr checks 5 --watch"), 1)
 
     def serve_next(self):

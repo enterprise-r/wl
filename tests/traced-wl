@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Run wl as python -m wl does, adding each line of wl/ it ran to the counts file tests/run
-seeds."""
+"""Run wl as python -m wl does, with short waits between looks at a pull request, adding each
+line of wl/ it ran to the counts file tests/run seeds."""
 
 import os
 import pickle
@@ -27,6 +27,10 @@ sys.path.insert(0, ROOT)
 sys.monitoring.use_tool_id(TOOL, "traced-wl")
 sys.monitoring.register_callback(TOOL, sys.monitoring.events.LINE, line)
 sys.monitoring.set_events(TOOL, sys.monitoring.events.LINE)
+import wl.gh  # once traced, so its own lines count
+
+# A pause longer than the 1s a test gives wl rules out a second watch.
+wl.gh.HEAD_POLL, wl.gh.WATCH_PAUSE = 0.1, 1.1
 try:
     runpy.run_module("wl", run_name="__main__")
 finally:

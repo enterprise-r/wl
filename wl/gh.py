@@ -207,6 +207,9 @@ def pr_states(branch):
 
 PENDING = ("waiting", "running")
 HEAD_WAIT = 30
+# Seconds between two looks at a pull request; tests/traced-wl shortens them.
+HEAD_POLL = 2
+WATCH_PAUSE = 5
 
 
 def settle(branch, pr):
@@ -219,7 +222,7 @@ def settle(branch, pr):
         found = pr_states(branch)
         pr = found[0] if found else None
         if pr is not None and checks(pr) in PENDING:  # gh may see them done when wl does not
-            time.sleep(5)
+            time.sleep(WATCH_PAUSE)
     return pr
 
 
@@ -238,7 +241,7 @@ def _wait_head(branch, pr):
         remote = git.rev_parse(f"refs/remotes/origin/{branch}")
     deadline = time.monotonic() + HEAD_WAIT
     while remote and pr["head"] and pr["head"] != remote and time.monotonic() < deadline:
-        time.sleep(2)
+        time.sleep(HEAD_POLL)
         found = pr_states(branch)
         if not found:
             return None
