@@ -1,5 +1,6 @@
-# Workline tasks for mani: import this file from the mani.yaml of a tree (README.md, "Running
-# with mani"). They need wl on PATH, which reads its modes from the environment.
+# Workline tasks for mani: import this file from the mani.yaml of a tree
+# (README.md#running-with-mani). They need wl on PATH, which reads its modes from the
+# environment.
 #
 # Task text is the desc, which mani list tasks prints. A task acts when run, unless its action
 # is hard to undo or has consequences for others: then its desc names APPLY=1.

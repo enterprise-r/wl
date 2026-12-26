@@ -149,12 +149,10 @@ sequenceDiagram
 
 ## Modes
 
-Modes combine. Every mode has an environment form because `mani` passes task arguments as
-environment variables when running one command across many repositories ("Running with mani").
-A CLI option takes precedence over its environment form. A command that takes no `--local` or
-`--json` refuses `LOCAL=1` or `JSON=1` too. One that takes no `--upstream` leaves `UPSTREAM=1`
-aside, but `graft` and `close` refuse it: they act as maintainer of the repository `gh` runs
-on.
+Modes combine. A CLI option takes precedence over its environment form, and the environment
+column is what [`tasks.yaml`](tasks.yaml) passes. A command that takes no `--local` or `--json`
+refuses `LOCAL=1` or `JSON=1` too. One that takes no `--upstream` leaves `UPSTREAM=1` aside,
+but `graft` and `close` refuse it: they act as maintainer of the repository `gh` runs on.
 
 | Environment      | Option                | Effect                                                                                                                                                              |
 | ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -256,39 +254,7 @@ on.
 - `commit-msg`: git `commit-msg` hook handler that appends the workline tag to commit subjects.
 - `completion`: print the shell completion script (`bash`).
 
-## Running with mani
-
-[`tasks.yaml`](tasks.yaml) has a [mani](https://github.com/alajmo/mani) task for each command,
-to run a step over every repository of a tree. `fixup`, `amend` and `squash` have none: each
-names a commit of one repository. Put `bin` on `PATH` and import it by its path from the
-`mani.yaml` of the tree:
-
-```yaml
-import:
-  - wl/tasks.yaml
-```
-
-```sh
-mani run --all status
-mani run --all up BRANCH=login
-mani run --all pr APPLY=1 api=12,13 web=34
-```
-
-- `mani` runs the same command in every selected repository and passes task arguments
-  (`APPLY=1`, `BRANCH=login`, …) as environment variables. `BRANCH=<w>` lets you run a step
-  across the whole tree: checkouts on `<w>` run it and all others print nothing (`branch` and
-  `up` move checkouts onto `<w>`, and `up` says which branch blocks a join). `pr` takes the
-  issues to close by project name.
-- A table lists only the checkouts and columns with something to say.
-- `mani run --all patch BRANCH=<w> > <file>` writes the workline as one patch, its paths from
-  the tree root: `git apply` takes it there with the checkouts on its base, `git apply -R` with
-  them on `<w>`.
-- `ml` is a composite `mani` task that switches to `main` and runs `up` (`branch BRANCH=main`,
-  then `up`; `APPLY=1` resets a diverged `main`).
-- `BIN: "1"` in the `env` of a project of generated files discards its local changes before a
-  step.
-- `mani` runs nothing while an imported file is missing: clone `wl` before the first
-  `mani sync`.
+To run a command across many repositories at once, see [Running with mani](#running-with-mani).
 
 ## Outputs and recovery
 
@@ -547,6 +513,40 @@ does. Any other reason follows it on the line. Review asks why for each new one.
 | `wl/output.py`          | Text and JSON output formatting                                                                           |
 | `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                                 |
 | `tests/`                | Command-level test suite, run with `tests/run`                                                            |
+
+## Running with mani
+
+[`tasks.yaml`](tasks.yaml) has a [mani](https://github.com/alajmo/mani) task for each command,
+to run a step over every repository of a tree. `fixup`, `amend` and `squash` have none: each
+names a commit of one repository. Put `bin` on `PATH` and import it by its path from the
+`mani.yaml` of the tree:
+
+```yaml
+import:
+  - wl/tasks.yaml
+```
+
+```sh
+mani run --all status
+mani run --all up BRANCH=login
+mani run --all pr APPLY=1 api=12,13 web=34
+```
+
+- `mani` runs the same command in every selected repository and passes task arguments
+  (`APPLY=1`, `BRANCH=login`, …) as environment variables. `BRANCH=<w>` lets you run a step
+  across the whole tree: checkouts on `<w>` run it and all others print nothing (`branch` and
+  `up` move checkouts onto `<w>`, and `up` says which branch blocks a join). `pr` takes the
+  issues to close by project name.
+- A table lists only the checkouts and columns with something to say.
+- `mani run --all patch BRANCH=<w> > <file>` writes the workline as one patch, its paths from
+  the tree root: `git apply` takes it there with the checkouts on its base, `git apply -R` with
+  them on `<w>`.
+- `ml` is a composite `mani` task that switches to `main` and runs `up` (`branch BRANCH=main`,
+  then `up`; `APPLY=1` resets a diverged `main`).
+- `BIN: "1"` in the `env` of a project of generated files discards its local changes before a
+  step.
+- `mani` runs nothing while an imported file is missing: clone `wl` before the first
+  `mani sync`.
 
 ## Contributing
 
