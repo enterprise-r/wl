@@ -94,7 +94,8 @@ def run(opts):
             return 1
     if b != "main":
         git.save_lease(b)
-    return report.end(1 if outcome == "blocked" else 0, outcome)
+    # Diverged without --apply: nothing synced.
+    return report.end(1 if outcome in ("blocked", "diverged") else 0, outcome)
 
 
 def _sync():
@@ -113,7 +114,7 @@ def _join(b, opts, report):
     """Switch from main to b, which origin has. Returns an exit code when it stops there."""
     exists = git.has_branch(b)
     if exists and not git.is_ancestor(b, f"origin/{b}"):
-        return report.end(0, "none", f"{b} has local commits, branch switches to it")
+        return report.end(1, "blocked", f"{b} has local commits, branch switches to it")
     git.wipe(opts.bin)
     if not git.tracked_clean():
         return report.end(1, "blocked", f"main dirty, commit or reset to join {b}")

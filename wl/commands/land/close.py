@@ -44,37 +44,46 @@ def run(opts):
         if issues is None:
             return 1
     if not acting:
-        _list_close(b, tips, issues or [], opts)
-        return 0
+        return _list_close(b, tips, issues or [], opts)
 
+    n = ""
+    if issues is None:  # GitHub closes the pull request of a landing itself
+        found = _open_pr(b, opts.gh)
+        if found is None:
+            return 1
+        n, issues = found
     switched = git.do("switch", "--quiet", "main")
     if not switched or not git.fast_forward("origin/main"):
         print("main blocked")
         return 1
-    if issues is None:  # GitHub closes the pull request of a landing itself
-        issues = _close_pr(b, "Abandoned" if opts.no_merge else "Landed on main", opts.gh)
+    ok = True
+    if n:
+        ok &= _close_pr(n, "Abandoned" if opts.no_merge else "Landed on main")
     if not opts.no_merge:
         for issue in issues:
-            _close_issue(issue)
+            ok &= _close_issue(issue)
     if remote:
-        _delete_on_origin(b)
+        ok &= _delete_on_origin(b)
     if local:
         git.run("branch", "--quiet", "-D", b)
     git.drop_lease(b)
     print(f"{b} discarded" if opts.no_merge else f"{b} closed")
-    return 0
+    return 0 if ok else 1
 
 
 def _list_close(b, tips, issues, opts):
-    """Print what closing would, after the commits a discard loses."""
+    """Print what closing would, after the commits a discard loses. Returns the exit code."""
     if opts.no_merge:
         log_lines("--format=discarded %h %s", *tips, "--not", "origin/main")
-        n, _ = _open_pr(b, opts.gh)
-        if n:
-            done(f"#{n} closed", opts.apply)
+        found = _open_pr(b, opts.gh)
+        if found is None:
+            return 1
+        if found[0]:
+            done(f"#{found[0]} closed", opts.apply)
     for issue in issues:
         done(f"{_short(issue)} closed", opts.apply)
     done(f"{b} discarded" if opts.no_merge else f"{b} closed", opts.apply)
+    return 0
 
 
 def _land(b, sha, opts):
@@ -156,28 +165,32 @@ def _landed(b, tips, use_gh):
     return all(git.landed(sha, merged) for sha in tips)
 
 
-def _close_pr(b, comment, use_gh):
-    """Close the open pull request, if any. Returns the issues it closes."""
-    n, issues = _open_pr(b, use_gh)
-    if n:
-        p = gh.run("pr", "close", n, "--comment", comment)
-        print(f"#{n} closed" if p.returncode == 0 else f"#{n} not closed")
-    return issues
+def _close_pr(n, comment):
+    """Close pull request n with comment. Returns True on success."""
+    p = gh.run("pr", "close", n, "--comment", comment)
+    print(f"#{n} closed" if p.returncode == 0 else f"#{n} not closed")
+    return p.returncode == 0
 
 
 def _open_pr(b, use_gh):
-    """(number, [owner/repo#n, ...]) of the open pull request, the issues it closes, or ("", [])
-    when there is none or gh is not used."""
-    pr = gh.open_pr(b, "number,closingIssuesReferences") if use_gh else None
+    """(number, [owner/repo#n, ...]) of the open pull request, ("", []) when there is none or
+    gh is not used, or None once said gh failed."""
+    if not use_gh:
+        return "", []
+    pr = gh.open_pr(b, "number,closingIssuesReferences")
+    if pr is None:
+        print("gh failed")
+        return None
     return (str(pr["number"]), gh.closes_list(pr)) if pr else ("", [])
 
 
 def _close_issue(issue):
-    """Close an issue, given as owner/repo#n, as completed."""
+    """Close an issue, given as owner/repo#n, as completed. Returns True on success."""
     repo, _, n = issue.rpartition("#")
     p = gh.run("issue", "close", n, "--repo", repo, "--reason", "completed")
     name = _short(issue)
     print(f"{name} closed" if p.returncode == 0 else f"{name} not closed")
+    return p.returncode == 0
 
 
 def _short(issue):
@@ -186,6 +199,8 @@ def _short(issue):
 
 
 def _delete_on_origin(b):
-    if refusal := git.unpush(b):
+    ok, refusal = git.unpush(b)
+    if refusal:
         print(refusal)
     git.fetch("origin")
+    return ok

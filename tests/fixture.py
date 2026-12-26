@@ -48,6 +48,7 @@ exit 0
 LANDING_GH = """#!/bin/sh
 d=$(dirname "$0")
 echo "$*" >>"$d/calls"
+[ "$1 $2" != "${FAIL_GH:-}" ] || exit 1
 case "$1 $2" in
   "pr checks") cp "$d/finished" "$d/prs"; [ ! -f "$d/later" ] || mv "$d/later" "$d/finished" ;;
   "pr list")

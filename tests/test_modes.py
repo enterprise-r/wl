@@ -337,7 +337,7 @@ class Unready(Workline):
             (("ready", "--no-gh"), (1, ["no origin/main"])),
             (("fixup", tip), (1, ["no origin/main"])),
             (("sign",), (1, ["no origin/main"])),
-            (("rebase",), (0, ["no origin/main"])),
+            (("rebase",), (1, ["no origin/main"])),
             (("status", "--field", "main"), (0, ["no origin/main"])),
             (("worklog",), (0, ["no origin/main"])),
             (("news",), (0, ["no main"])),
@@ -392,7 +392,7 @@ esac
 
     def setUp(self):
         super().setUp()
-        self.commit("f", "b\n", "Say b [w]")
+        self.tip = self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
 
     def test_each_step_says_gh_failed(self):
@@ -410,6 +410,17 @@ esac
                 env = {"FAILS": fails, "OUT": out}
                 self.assertEqual(self.wl(*step, env=env), (1, [*said, "gh failed"]))
 
+    def test_close_discard_fails_when_gh_fails(self):
+        self.assertEqual(
+            self.wl("close", "--no-merge", env={"FAILS": "list"}),
+            (1, [f"discarded {self.tip[:7]} Say b [w]", "gh failed"]),
+        )
+        self.assertEqual(
+            self.wl("close", "--no-merge", "--apply", env={"FAILS": "list"}),
+            (1, ["gh failed"]),
+        )
+        self.assertEqual(self.git("rev-parse", "w"), self.tip)
+
     def test_status_says_which_field_failed(self):
         self.assertEqual(
             self.wl("status", env={"FAILS": "list"}),
@@ -424,6 +435,60 @@ esac
             with self.subTest(env):
                 env = {**env, "OUT": self.PR, "INDIVIDUAL": "1"}
                 self.assertEqual(self.wl("ready", env=env), (1, ["#5 u", "gh failed"]))
+
+
+class ExitCodes(Workline):
+    """Exit codes: 0 when work can go on, 1 when the user is needed, 2 when wl cannot run."""
+
+    def test_clean_dry_runs_exit_0(self):
+        first = self.commit("f", "b\n", "Unsigned", "--no-gpg-sign")
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
+        other = self.other("main")
+        self.git("commit", "-q", "--allow-empty", "-m", "Main m", cwd=other)
+        self.git("push", "-q", "origin", "main", cwd=other)
+        with open(os.path.join(self.repo, "scratch"), "w") as f:
+            f.write("tmp\n")
+        for step in (
+            ("reset",),
+            ("rebase",),
+            ("sign",),
+            ("close", "--no-merge", "--no-gh"),
+        ):
+            with self.subTest(step):
+                code, out = self.wl(*step)
+                self.assertEqual(code, 0, out)
+                self.assertTrue(out[-1].endswith("(dry-run)"), out)
+        self.assertEqual(self.wl("reset", "--apply")[0], 0)
+        self.assertEqual(self.wl("rebase", "--local", "--apply")[0], 0)
+        self.assertEqual(self.wl("sign", "--local", "--apply")[0], 0)
+        self.assertEqual(self.wl("push", "--apply")[0], 0)
+        for step in (("pr",), ("ready",)):
+            with self.subTest(step):
+                code, out = self.wl(*step)
+                self.assertEqual(code, 0, out)
+                self.assertTrue(out[-1].endswith("(dry-run)"), out)
+
+    def test_auto_acting_push_and_up_stop_when_they_cannot_proceed_without_apply(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("push")[0], 0)
+        self.commit("g", "g\n", "Say g [w]")
+        # Ahead of origin/w exits 0, so `wl up && wl push` goes on.
+        self.assertEqual(self.wl("up"), (0, ["w ahead of origin/w, push it"]))
+        self.assertEqual(self.wl("push")[0], 0)
+        # A rewritten branch pushes only with --apply.
+        self.git("commit", "-q", "--amend", "-m", "Say g2 [w]")
+        self.assertEqual(self.wl("push")[0], 1)
+        self.assertEqual(self.wl("push", "--apply")[0], 0)
+        # A diverged branch resets only with --apply.
+        other = self.other()
+        self.git("commit", "-q", "--allow-empty", "-m", "Other [w]", cwd=other)
+        self.git("push", "-q", "origin", "w", cwd=other)
+        self.commit("h", "h\n", "Local [w]")
+        self.assertEqual(self.wl("up")[0], 1)
+        self.assertEqual(self.wl("up", "--apply")[0], 0)
+        self.assertEqual(self.wl("unknown-cmd")[0], 2)
 
 
 if __name__ == "__main__":

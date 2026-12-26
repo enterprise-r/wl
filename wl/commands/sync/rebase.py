@@ -16,10 +16,10 @@ def run(opts):
     if opts.onto == "branch":
         if not remote:
             print(f"no origin/{b}")
-            return 0
+            return 1
     elif not git.has_ref("origin/main"):
         print("no origin/main")
-        return 0
+        return 1
 
     onto_remote = remote and not git.is_ancestor(remote, b)
     # The commits of main the branch lacks once on origin/<w>: the replay leaves main's out.

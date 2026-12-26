@@ -233,7 +233,7 @@ on.
   signature (signing as git's config says) but `origin/main` up to the parent's `main`; it
   refuses `--individual`.
 - `checks`: print open PR number, URL, draft, review state, whether the patch changed since
-  review, closed issues, and check state. Exits 1 when a check failed.
+  review, closed issues, and check state. Exits 1 when a check failed or changes are requested.
 - `sign`: re-sign locally from the first unsigned or invalid commit.
 - `close`: delete a landed workline locally and on `origin`, close its PR/issues, and switch to
   `main`. `--apply` first fast-forwards `origin/main` if the PR is at tip, not draft, without
@@ -291,6 +291,14 @@ mani run --all pr APPLY=1 api=12,13 web=34
 
 ## Outputs and recovery
 
+Exit codes let commands chain with `&&`:
+
+- `0`: work can go on — done, nothing to do (`-`, out of `BRANCH=<w>` scope, or a branch kept
+  by policy), or a clean dry-run preview ready for `--apply`.
+- `1`: something failed or requires you — error, refusal, conflict, failed check or requested
+  changes, partial cleanup failure, or a `push` or `up` that cannot proceed without `--apply`.
+- `2`: a command line or mode `wl` cannot run, said on stderr.
+
 `-` means nothing to do; off `BRANCH=<w>`, but for an `up` blocked from joining, and for an
 empty `patch`, nothing is printed. What each other output asks for next is in the
 [`wl` skill](skills/wl/SKILL.md#outputs), for people and agents alike.
@@ -318,7 +326,8 @@ are plain text.
 ## JSON contract (`--json`)
 
 Each command prints one compact JSON object on a single line, with `null` where text prints
-`-`, and for a `patch` with no diff. On error, plain text is printed and exit code is non-zero.
+`-`, and for a `patch` with no diff. Its exit code is that of the text output; an error prints
+plain text in place of the object.
 
 Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed grammar facts:
 

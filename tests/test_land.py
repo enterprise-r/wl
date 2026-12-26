@@ -160,18 +160,53 @@ class Refusals(PullRequestFixture):
             self.wl("close", "--apply", env={"GH": "0"}), (0, ["w fast-forwarded", "w closed"])
         )
 
+    def test_close_fails_when_cleanup_fails(self):
+        self.assertEqual(
+            self.wl("close", "--apply", env={"GH": "0", "REFUSE": "w", "SAYS": "no"}),
+            (
+                1,
+                [
+                    "w fast-forwarded",
+                    "origin/w not deleted: ! [remote rejected] w (pre-receive hook declined)",
+                    "w closed",
+                ],
+            ),
+        )
+        self.git("switch", "-q", "-c", "v", "origin/main")
+        self.tip = self.commit("g", "g\n", "Add g [v]")
+        self.git("push", "-q", "-u", "origin", "v")
+        self.prs(check_run("test"))
+        self.assertEqual(
+            self.wl("close", "--apply", env={"FAIL_GH": "issue close"}),
+            (1, ["v fast-forwarded", "r#94 not closed", "v closed"]),
+        )
+        self.git("switch", "-q", "-c", "u", "origin/main")
+        self.tip = self.commit("h", "h\n", "Add h [u]")
+        self.git("push", "-q", "-u", "origin", "u")
+        self.prs()
+        self.assertEqual(
+            self.wl("close", "--no-merge", "--apply", env={"FAIL_GH": "pr close"}),
+            (1, ["#5 not closed", "u discarded"]),
+        )
+
     def test_prune_says_what_origin_refused(self):
         env = {"GH": "0", "REFUSE": "w"}
         self.git("push", "-q", "origin", "w:main")
         self.git("switch", "-q", "main")
-        self.git("worktree", "add", "-q", os.path.join(self.dir, "wt"), "w")
+        wt = os.path.join(self.dir, "wt")
+        self.git("worktree", "add", "-q", wt, "w")
         self.assertEqual(
             self.wl("prune", "--apply", env={**env, "SAYS": "no"}),
-            (0, ["origin/w not deleted: ! [remote rejected] w (pre-receive hook declined)"]),
+            (1, ["origin/w not deleted: ! [remote rejected] w (pre-receive hook declined)"]),
         )
         self.assertEqual(
             self.wl("prune", "--apply", env={**env, "SAYS": "GH013: rules"}),
-            (0, ["kept origin/w (protected)"]),
+            (1, ["kept origin/w (protected)"]),
+        )
+        self.git("worktree", "remove", wt)
+        self.assertEqual(
+            self.wl("prune", "--apply", env={**env, "SAYS": "GH013: rules"}),
+            (0, ["kept origin/w (protected)", f"deleted w at {self.tip[:7]}"]),
         )
 
     def test_prune_says_what_git_refused_in_english_under_any_locale(self):
@@ -199,7 +234,7 @@ class Refusals(PullRequestFixture):
         refused = f"fatal: '{nowhere}' does not appear to be a git repository"
         self.assertEqual(
             self.wl("prune", "--apply", env=env),
-            (0, [f"origin/w not deleted: {refused}", f"deleted w at {self.tip[:7]}"]),
+            (1, [f"origin/w not deleted: {refused}", f"deleted w at {self.tip[:7]}"]),
         )
 
 

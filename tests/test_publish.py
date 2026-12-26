@@ -856,7 +856,7 @@ class Checks(PullRequestFixture):
 
     def test_the_review_is_githubs_or_each_reviewers_latest(self):
         self.prs(decision="REVIEW_REQUIRED")
-        self.assertEqual(self.checks()[1], "review required, closes o/r#94, no checks")
+        self.assertEqual(self.checks(), (0, "review required, closes o/r#94, no checks"))
         later = "2026-01-02T00:00:00Z"
         self.prs(
             reviews=[
@@ -866,21 +866,23 @@ class Checks(PullRequestFixture):
                 review("b", "APPROVED", self.tip),
             ]
         )
-        self.assertEqual(self.checks()[1], "approved, closes o/r#94, no checks")
+        self.assertEqual(self.checks(), (0, "approved, closes o/r#94, no checks"))
         self.prs(
             reviews=[
                 review("a", "APPROVED", self.tip),
                 review("b", "CHANGES_REQUESTED", self.tip),
             ]
         )
-        self.assertEqual(self.checks()[1], "changes requested, closes o/r#94, no checks")
+        self.assertEqual(self.checks(), (1, "changes requested, closes o/r#94, no checks"))
+        code, out = self.wl("checks", "--json")
+        self.assertEqual((code, json.loads(out[0])["review"]), (1, "changes requested"))
         self.prs(
             reviews=[
                 review("a", "APPROVED", self.tip),
                 review("a", "DISMISSED", self.tip, later),
             ]
         )
-        self.assertEqual(self.checks()[1], "closes o/r#94, no checks")
+        self.assertEqual(self.checks(), (0, "closes o/r#94, no checks"))
 
     def test_a_rebase_keeps_the_review_and_a_change_makes_it_stale(self):
         self.prs(reviews=[review("a", "APPROVED", self.tip)])

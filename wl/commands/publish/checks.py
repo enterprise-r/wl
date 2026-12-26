@@ -48,7 +48,7 @@ def run(opts):
         )
     else:
         print(f"#{pr['number']} {pr['url']} {', '.join(_words(pr, since))}")
-    return 1 if gh.checks(pr) == "failed" else 0
+    return 1 if gh.checks(pr) == "failed" or pr["review"] == "changes requested" else 0
 
 
 def _print_none(b, as_json):

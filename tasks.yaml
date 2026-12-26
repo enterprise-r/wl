@@ -184,8 +184,9 @@ tasks:
       State of the current workline's open pull request, in one gh call and one line: its
       number and url, draft, review, changed since review, the issues it closes, and its
       checks: failed or running with the checks that are, passed, no checks yet within 30
-      seconds of a change to it, or no checks. Fails when a check failed. WAIT=1 first waits
-      until they finish. BRANCH=<w> reports only checkouts on it. GH=0 refuses
+      seconds of a change to it, or no checks. Fails when a check failed or changes are
+      requested. WAIT=1 first waits until they finish. BRANCH=<w> reports only checkouts on it.
+      GH=0 refuses
     spec: view
     env:
       BRANCH: ""

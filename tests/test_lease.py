@@ -26,7 +26,7 @@ class Lease(Workline):
         rewritten = self.git("rev-parse", "HEAD")
         self.assertEqual(
             self.wl("push"),
-            (0, ["origin Say b [w]", "local Say b2 [w]", "w pushed (dry-run)"]),
+            (1, ["origin Say b [w]", "local Say b2 [w]", "w pushed (dry-run)"]),
         )
         self.assertEqual(self.git("rev-parse", "origin/w"), first)
         self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
@@ -92,7 +92,7 @@ class Lease(Workline):
         self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), first)
         self.assertEqual(
             self.wl("push"),
-            (0, ["origin Say b [w]", "local Say b [w]", "w pushed (dry-run)"]),
+            (1, ["origin Say b [w]", "local Say b [w]", "w pushed (dry-run)"]),
         )
         self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
         folded = self.git("rev-parse", "HEAD")

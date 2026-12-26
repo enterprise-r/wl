@@ -53,7 +53,8 @@ environment form of each.
    signs, pushes and takes the pull request out of draft. Its dry run lists the commits to
    fold, `tag <sha>` for each subject to tag and, with `--individual`, `step <subject>` for
    each commit the pull request stops at.
-7. Follow: `wl checks`, or `wl checks --wait`. It exits 1 when a check failed.
+7. Follow: `wl checks`, or `wl checks --wait`. It exits 1 when a check failed or changes are
+   requested.
 8. Land, once approved: `wl close --apply`. It needs the pull request at the workline's tip,
    not a draft, with no changes requested and its checks passed.
 9. Elsewhere, `wl up` returns a landed workline to `main`, and `wl prune` lists the branches
@@ -86,8 +87,13 @@ kept. A `Mechanical` trailer marks a commit that makes no substantive change.
 ## Outputs
 
 `-` means nothing to do: on `main`, or already done. On another branch than the one asked for,
-nothing is printed, nor by `patch` with no diff; `up <w>` says which branch blocks the join. A
-command that fails exits non-zero and says why, with git's error where git refused.
+nothing is printed, nor by `patch` with no diff; `up <w>` says which branch blocks the join.
+Exit codes let commands chain with `&&`: `0` when work can go on (done, nothing to do, out of
+`BRANCH=<w>` scope, a branch kept by policy, or a clean dry-run preview ready for `--apply`),
+`1` when something failed or requires you (error, refusal, conflict, failed check or requested
+changes, partial cleanup failure, or a `push` or `up` that cannot proceed without `--apply`),
+and `2` for a command line or mode `wl` cannot run, said on stderr. A failing command says why,
+with git's error where git refused.
 
 | Output                                                                | Next                                                                                           |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |

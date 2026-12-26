@@ -1,5 +1,6 @@
 """Tests for local branch, sync, and rewrite commands."""
 
+import json
 import os
 import unittest
 
@@ -55,7 +56,10 @@ class Up(Workline):
         self.git("commit", "-q", "--allow-empty", "-m", "Say c", cwd=other)
         self.git("push", "-q", "origin", "w", cwd=other)
         self.commit("f", "b\n", "Say b")
-        diverged = self.members("up")
+        self.assertEqual(self.wl("up")[0], 1)
+        code, out = self.wl("up", "--json")
+        self.assertEqual(code, 1, out)
+        diverged = json.loads(out[0])
         self.assertEqual((diverged["outcome"], diverged["commits"]), ("diverged", []))
         self.assertEqual(
             diverged["note"],
@@ -157,8 +161,10 @@ class Up(Workline):
         self.commit("h", "h\n", "Add h [v]")
         self.git("switch", "-q", "main")
         self.assertEqual(
-            self.wl("up", "v"), (0, ["v has local commits, branch switches to it"])
+            self.wl("up", "v"), (1, ["v has local commits, branch switches to it"])
         )
+        code, out = self.wl("up", "v", "--json")
+        self.assertEqual((code, json.loads(out[0])["outcome"]), (1, "blocked"))
 
     def test_an_unborn_branch_has_nothing_to_follow(self):
         self.git("switch", "-q", "--orphan", "v")
@@ -370,7 +376,7 @@ class Rebase(Workline):
     def test_nothing_to_do_on_main_or_up_to_date_and_detached_is_refused(self):
         self.commit("f", "b\n", "Say b [w]")
         self.assertEqual(self.wl("rebase"), (0, ["-"]))
-        self.assertEqual(self.wl("rebase", "--onto", "branch"), (0, ["no origin/w"]))
+        self.assertEqual(self.wl("rebase", "--onto", "branch"), (1, ["no origin/w"]))
         self.git("switch", "-q", "main")
         self.assertEqual(self.wl("rebase"), (0, ["-"]))
         self.git("switch", "-q", "--detach", "HEAD")

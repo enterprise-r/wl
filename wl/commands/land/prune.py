@@ -21,13 +21,14 @@ def run(opts):
     here, unmerged = prunable_here(on_origin, merged)
     if not on_origin and not here and not unmerged:
         print("-")
+    ok = True
     for b in on_origin:
-        _delete_on_origin(b, opts.apply)
+        ok &= _delete_on_origin(b, opts.apply)
     for b in here:
-        _delete_here(b, opts.apply)
+        ok &= _delete_here(b, opts.apply)
     for b in unmerged:
         print(f"kept {b} (unmerged)")
-    return 0
+    return 0 if ok else 1
 
 
 def tips_by_branch(prs):
@@ -80,17 +81,19 @@ def prunable_here(on_origin, merged):
 
 def _delete_on_origin(b, apply):
     tip = git.rev_parse(f"refs/remotes/origin/{b}", "--short")
-    refusal = git.unpush(b) if apply else ""
+    ok, refusal = git.unpush(b) if apply else (True, "")
     if refusal:
         print(refusal)
     else:
         done(f"deleted origin/{b} at {tip}", apply)
+    return ok
 
 
 def _delete_here(b, apply):
     tip = git.rev_parse(f"refs/heads/{b}", "--short")
     if apply:
         if not git.do("branch", "--quiet", "-D", b):
-            return
+            return False
         git.drop_lease(b)
     done(f"deleted {b} at {tip}", apply)
+    return True

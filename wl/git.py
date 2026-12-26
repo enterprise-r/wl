@@ -176,9 +176,10 @@ def own_base(branch, remote):
 
 
 def unpush(branch):
-    """Delete origin/<branch>. Returns the line saying why it is still there: kept when GitHub's
-    rules keep it (GH013, GH006), else origin's reason; none when it is gone, also when another
-    deleted it first, as GitHub does on merge. Git speaks English, its reasons read by prefix."""
+    """Delete origin/<branch>. Returns (ok, line): ok is False only when origin refused for a
+    reason other than branch protection (GH013, GH006). line says why it is still there, empty
+    when it is gone, also when another deleted it first, as GitHub does on merge. Git speaks
+    English, its reasons read by prefix."""
     p = subprocess.run(
         ["git", "push", "origin", "--delete", branch],
         env={**os.environ, "LC_ALL": "C"},
@@ -188,9 +189,9 @@ def unpush(branch):
         text=True,
     )
     if p.returncode == 0 or on_origin(branch) is False:
-        return ""
+        return True, ""
     if "GH013" in p.stdout or "GH006" in p.stdout:
-        return f"kept origin/{branch} (protected)"
+        return True, f"kept origin/{branch} (protected)"
     lines = [line.strip() for line in p.stdout.splitlines()] or [""]
     reasons = [line for line in lines if line.startswith(("!", "error:", "fatal:"))]
-    return f"origin/{branch} not deleted: {reasons[0] if reasons else lines[-1]}"
+    return False, f"origin/{branch} not deleted: {reasons[0] if reasons else lines[-1]}"

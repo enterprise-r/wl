@@ -30,7 +30,8 @@ def run(opts):
             log_lines("--format=origin %s", f"HEAD..{remote}")
             log_lines("--format=local %s", f"{remote}..HEAD")
             done(f"{b} pushed", opts.apply)
-            return 0
+            # Rewritten without --apply: nothing pushed.
+            return 1
         if not workline.push_lease(b, remote):
             return 1
     elif not workline.push(b):
