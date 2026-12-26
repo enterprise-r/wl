@@ -11,14 +11,14 @@ from tests.fixture import (
     PR_OPEN_GH,
     STATUS_GH,
     STEP_GH,
-    PullRequestFixture,
-    Workline,
+    PullRequestCase,
+    SandboxCase,
     check_run,
     review,
 )
 
 
-class Ready(Workline):
+class Ready(SandboxCase):
     """ready lists the fold it would make, and tries it aside first."""
 
     def ready(self):
@@ -218,7 +218,7 @@ class Ready(Workline):
         self.assertEqual((code, out[0], out[-1]), (0, "warning: dirty checkout!", "w ready"))
 
 
-class Individual(Workline):
+class Individual(SandboxCase):
     """ready --individual moves the pull request through each commit not yet checked, the gh
     of tests/step_gh.py running checks on each head it is moved to."""
 
@@ -462,7 +462,7 @@ class Individual(Workline):
         self.assertEqual(self.edits(), [{"at": tip, "body": plain}])
 
 
-class IndividualStops(Workline):
+class IndividualStops(SandboxCase):
     """ready --individual stops where gh or origin fails it, and says so."""
 
     gh = STEP_GH
@@ -519,7 +519,7 @@ class IndividualStops(Workline):
         self.assertEqual(self.git("rev-parse", "origin/w"), self.first)
 
 
-class Push(Workline):
+class Push(SandboxCase):
     """push publishes to origin, warns of a dirty checkout, and says what origin refused."""
 
     def test_a_rejected_push_says_why(self):
@@ -551,7 +551,7 @@ class Push(Workline):
         self.assertIn("pre-receive hook declined", self.stderr)
 
 
-class Fork(Workline):
+class Fork(SandboxCase):
     """A fork's pull request from a branch of the same name is not the workline's."""
 
     gh = STATUS_GH
@@ -566,7 +566,7 @@ class Fork(Workline):
         self.assertEqual(self.wl("ready"), (1, ["w has no open pull request"]))
 
 
-class Pr(Workline):
+class Pr(SandboxCase):
     """pr lists the body it would write over the open pull request's, and says why it does
     not propose."""
 
@@ -602,7 +602,7 @@ class Pr(Workline):
         self.assertEqual(self.wl("pr"), (1, ["w not on origin/main, rebase it"]))
 
 
-class PrOpen(Workline):
+class PrOpen(SandboxCase):
     """pr opens a draft, or with DRAFT=0 a folded workline ready for review."""
 
     gh = PR_OPEN_GH
@@ -664,7 +664,7 @@ class PrOpen(Workline):
         self.assertNotIn("--title", edit.split())
 
 
-class PrAs(Workline):
+class PrAs(SandboxCase):
     """pr proposes as GH_PR_USER, and says when gh will not return it to draft: gh knows the
     user t, pr create and edit print the token they ran with, and pr ready fails."""
 
@@ -698,7 +698,7 @@ esac
         )
 
 
-class PrUpstream(Workline):
+class PrUpstream(SandboxCase):
     """pr under UPSTREAM=1 proposes from c's fork on its parent o/r."""
 
     gh = FORK_GH
@@ -746,7 +746,7 @@ class PrUpstream(Workline):
         self.assertIn("o/r pr ready 8 --undo", self.calls())
 
 
-class SilentGh(Workline):
+class SilentGh(SandboxCase):
     """A gh that fails without a word still leaves a reason."""
 
     gh = """#!/bin/sh
@@ -774,7 +774,7 @@ esac
         self.assertEqual(self.wl("ready", "--apply"), (1, ["#5 u", "#5 still a draft"]))
 
 
-class Checks(PullRequestFixture):
+class Checks(PullRequestCase):
     """checks reports PR review, staleness, closing issues, and check state in one gh call."""
 
     def checks(self, *args):

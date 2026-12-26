@@ -1,11 +1,11 @@
 import os
 import unittest
 
-from tests.fixture import Workline
+from tests.fixture import SandboxCase
 from wl.commands import COMMANDS
 
 
-class Help(Workline):
+class Help(SandboxCase):
     """--help and help <command> print usage within 80 columns, never running the command, and
     a line wl cannot run says why."""
 

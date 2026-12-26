@@ -86,7 +86,7 @@ def check_run(name, conclusion="SUCCESS", status="COMPLETED", started="2026-01-0
     }
 
 
-class Workline(unittest.TestCase):
+class SandboxCase(unittest.TestCase):
     """A checkout on workline w, with origin a bare repository and gh the stub GH."""
 
     gh = GH
@@ -244,7 +244,7 @@ class Workline(unittest.TestCase):
         return other
 
 
-class PullRequestFixture(Workline):
+class PullRequestCase(SandboxCase):
     """A pushed workline with configurable PR checks, reviews, and closing issues."""
 
     gh = LANDING_GH

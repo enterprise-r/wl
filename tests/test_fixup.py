@@ -1,10 +1,10 @@
 import os
 import unittest
 
-from tests.fixture import Workline
+from tests.fixture import SandboxCase
 
 
-class Moves(Workline):
+class Moves(SandboxCase):
     """fixup, amend and squash commit what ready folds into a commit over origin/main."""
 
     def setUp(self):

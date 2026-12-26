@@ -4,10 +4,10 @@ import json
 import os
 import unittest
 
-from tests.fixture import FORK_GH, Workline
+from tests.fixture import FORK_GH, SandboxCase
 
 
-class Up(Workline):
+class Up(SandboxCase):
     """up fast-forwards, resets a diverged workline on --apply, joins one from main, and returns
     one that landed to main."""
 
@@ -171,7 +171,7 @@ class Up(Workline):
         self.assertEqual(self.wl("up"), (0, ["-"]))
 
 
-class UpUpstream(Workline):
+class UpUpstream(SandboxCase):
     """up --upstream syncs origin's main from its parent on GitHub before fetching."""
 
     gh = FORK_GH
@@ -223,7 +223,7 @@ class UpUpstream(Workline):
         )
 
 
-class Reset(Workline):
+class Reset(SandboxCase):
     """reset lists what it would discard, and discards it on --apply."""
 
     def test_lists_then_discards(self):
@@ -235,7 +235,7 @@ class Reset(Workline):
         self.assertEqual(self.wl("reset"), (0, ["-"]))
 
 
-class Treeat(Workline):
+class Treeat(SandboxCase):
     """treeat detaches HEAD at the commit a line of tips names."""
 
     def test_detaches_at_the_tip_of_a_clean_or_dirty_tips_line(self):
@@ -275,7 +275,7 @@ class Treeat(Workline):
         self.assertEqual(self.git("branch", "--show-current"), "main")
 
 
-class Branch(Workline):
+class Branch(SandboxCase):
     """branch switches to a workline, tracking origin's, and says why it would not."""
 
     def test_a_blocked_switch_says_why(self):
@@ -312,7 +312,7 @@ class Branch(Workline):
                 self.assertEqual(self.wl(*step), (1, ["Login not a workline name"]))
 
 
-class Sign(Workline):
+class Sign(SandboxCase):
     """sign re-signs the workline from its first unsigned commit, never pushing."""
 
     def test_nothing_to_sign_on_main_or_a_signed_workline_and_detached_is_refused(self):
@@ -363,7 +363,7 @@ class Sign(Workline):
         self.assertEqual(self.git("log", "--format=%G?", "origin/main..HEAD"), "G")
 
 
-class Rebase(Workline):
+class Rebase(SandboxCase):
     """rebase replays the workline onto origin/<w> and then onto origin/main."""
 
     def commit_in(self, repo, name, text, message):

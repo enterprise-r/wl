@@ -4,7 +4,7 @@ import json
 import os
 import unittest
 
-from tests.fixture import Workline
+from tests.fixture import SandboxCase
 
 # gh for pull request 3: pr view prints bin/pr, then takes bin/next in its place when there is
 # one; pr edit records the base it sets. FAIL names a call that fails.
@@ -19,7 +19,7 @@ esac
 """
 
 
-class Graft(Workline):
+class Graft(SandboxCase):
     """graft opens a workline on origin at a pull request's merge-base with origin/main and
     fast-forwards it to the pull request's head."""
 

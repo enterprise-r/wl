@@ -3,11 +3,11 @@ import shlex
 import subprocess
 import unittest
 
-from tests.fixture import WL, Workline
+from tests.fixture import WL, SandboxCase
 from wl.commands import COMMANDS
 
 
-class Completion(Workline):
+class Completion(SandboxCase):
     """Bash completion offers what each command takes: commands, options and their values,
     worklines and targets, never expanding a name."""
 

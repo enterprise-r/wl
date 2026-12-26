@@ -4,11 +4,11 @@ import json
 import os
 import unittest
 
-from tests.fixture import FORK_GH, PR_OPEN_GH, Workline
+from tests.fixture import FORK_GH, PR_OPEN_GH, SandboxCase
 from wl.commands import COMMANDS
 
 
-class Upstream(Workline):
+class Upstream(SandboxCase):
     """UPSTREAM=1 has wl work on o/r, the parent of origin, a fork owned by c: gh runs on it,
     and the workline's pull requests there are those from c."""
 
@@ -85,7 +85,7 @@ class Upstream(Workline):
         self.assertEqual(self.wl("checks", env={"FAILS": "api graphql"}), (1, ["gh failed"]))
 
 
-class NoGh(Workline):
+class NoGh(SandboxCase):
     """GH=0 runs the steps on git alone, the local branch in place of its pull request: gh is
     never called."""
 
@@ -215,7 +215,7 @@ exit 1
         self.assertEqual(self.wl("prune", "--local"), (0, ["-"]))
 
 
-class EnvModes(Workline):
+class EnvModes(SandboxCase):
     """Environment variables select the same modes as CLI options."""
 
     gh = PR_OPEN_GH
@@ -268,7 +268,7 @@ class EnvModes(Workline):
         self.assertEqual(out[-1], "w opened for review (dry-run)")
 
 
-class OnBranch(Workline):
+class OnBranch(SandboxCase):
     """BRANCH=<w> acts only where <w> is checked out, and elsewhere prints nothing: branch,
     up and graft move to <w>, and news reads main anyway."""
 
@@ -324,7 +324,7 @@ class OnBranch(Workline):
         self.assertIn("fatal:", self.stderr)
 
 
-class Unready(Workline):
+class Unready(SandboxCase):
     """Where the checkout or origin is not as a step needs it, the step says so."""
 
     def test_with_no_origin_main_each_step_says_so(self):
@@ -377,7 +377,7 @@ class Unready(Workline):
         self.assertEqual(self.wl("status", "--field", "line"), (1, ["fetch failed"]))
 
 
-class GhFails(Workline):
+class GhFails(SandboxCase):
     """Where gh fails, each step that asks it says so: here gh fails each call holding the word
     FAILS, prints what is not JSON for each holding GARBLES, and OUT for any other."""
 
@@ -437,7 +437,7 @@ esac
                 self.assertEqual(self.wl("ready", env=env), (1, ["#5 u", "gh failed"]))
 
 
-class ExitCodes(Workline):
+class ExitCodes(SandboxCase):
     """Exit codes: 0 when work can go on, 1 when the user is needed, 2 when wl cannot run."""
 
     def test_clean_dry_runs_exit_0(self):

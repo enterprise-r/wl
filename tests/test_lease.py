@@ -3,10 +3,10 @@
 import os
 import unittest
 
-from tests.fixture import Workline
+from tests.fixture import SandboxCase
 
 
-class Lease(Workline):
+class Lease(SandboxCase):
     """A rewrite goes to origin only over the lease, origin/<w> as a step last took it: each
     step that takes origin/<w> saves it, and none saves one it did not take."""
 

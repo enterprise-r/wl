@@ -5,10 +5,10 @@ import os
 import subprocess
 import unittest
 
-from tests.fixture import STATUS_GH, WL, Workline
+from tests.fixture import STATUS_GH, WL, SandboxCase
 
 
-class Status(Workline):
+class Status(SandboxCase):
     """status shows the checkout against origin/main, and its workline's open pull request."""
 
     gh = STATUS_GH
@@ -89,7 +89,7 @@ class Status(Workline):
                 self.assertIn(f"pr {line}", self.wl("status")[1])
 
 
-class GhRepo(Workline):
+class GhRepo(SandboxCase):
     """gh runs on origin, as its URL names it, whatever its default repository: the stub records
     the GH_REPO of each call."""
 
@@ -101,7 +101,7 @@ class GhRepo(Workline):
             self.assertEqual(f.read().split(), [f"{os.path.basename(self.dir)}/origin"])
 
 
-class InspectText(Workline):
+class InspectText(SandboxCase):
     """Without --json, the inspect steps print git's own short forms."""
 
     def test_each_step_prints_its_lines(self):
@@ -120,7 +120,7 @@ class InspectText(Workline):
                 self.assertEqual(self.wl(step), (0, out))
 
 
-class InspectJson(Workline):
+class InspectJson(SandboxCase):
     """--json prints one JSON object, null where the text prints -."""
 
     gh = STATUS_GH

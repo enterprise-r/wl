@@ -6,10 +6,10 @@ import subprocess
 import time
 import unittest
 
-from tests.fixture import PullRequestFixture, Workline, check_run, review
+from tests.fixture import PullRequestCase, SandboxCase, check_run, review
 
 
-class Close(PullRequestFixture):
+class Close(PullRequestCase):
     """close lands a pull request at the tip that review and checks let through, closes its
     issues, and leaves the pull request for GitHub to close."""
 
@@ -106,7 +106,7 @@ class Close(PullRequestFixture):
         self.assertEqual(self.git("rev-parse", "origin/main"), self.tip)
 
 
-class Refusals(PullRequestFixture):
+class Refusals(PullRequestCase):
     """close says why it does not land, and close and prune say what origin refused."""
 
     def setUp(self):
@@ -238,7 +238,7 @@ class Refusals(PullRequestFixture):
         )
 
 
-class Prune(Workline):
+class Prune(SandboxCase):
     """prune lists every branch that --apply deletes, and keeps what has not landed."""
 
     gh = """#!/bin/sh
@@ -265,7 +265,7 @@ cat "$(dirname "$0")/prs"
         )
 
 
-class Branches(Workline):
+class Branches(SandboxCase):
     """branches lists the live branches, local or on origin, with their latest pull request:
     not main, archive/ or what prune deletes."""
 

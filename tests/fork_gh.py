@@ -3,7 +3,7 @@
 
 - Each call is a line of calls: the GH_REPO it ran on, then its arguments, on one line.
 - FAILS, as "<command> <subcommand>", fails that call, saying SAYS on stderr.
-- api graphql prints repo, as Workline.fork writes it; pr list prints prs, [] without.
+- api graphql prints repo, as SandboxCase.fork writes it; pr list prints prs, [] without.
 - pr view prints body; pr create prints the URL of pull request 6.
 - repo sync pushes main to origin from the clone upstream names, when it names one.
 """

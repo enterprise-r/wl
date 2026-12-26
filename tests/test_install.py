@@ -2,12 +2,12 @@ import os
 import shutil
 import subprocess
 
-from tests.fixture import Workline
+from tests.fixture import SandboxCase
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-class Install(Workline):
+class Install(SandboxCase):
     """install.sh from origin, a wl release history tagged v0.2.0 and v0.10.0."""
 
     def setUp(self):
