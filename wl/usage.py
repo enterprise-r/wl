@@ -13,6 +13,7 @@ OPTIONS = {
     "--individual": ("", "INDIVIDUAL=1", "push and check one commit at a time"),
     "--wait": ("", "WAIT=1", "wait until the checks finish"),
     "--no-merge": ("", "MERGE=0", "discard the workline with its commits"),
+    "--review": ("", "REVIEW=1", "land only what a maintainer approved, as it was"),
     "--field": ("<name>", "", "only branch, dirty, line, main or pr"),
     "--tip": ("<line>", "", "the line of wl tips to detach at"),
     "--prefix": ("<dir>", "", "directory to prepend to the paths"),

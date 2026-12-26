@@ -162,14 +162,16 @@ def switch_main():
 
 
 def patch_id(commit):
-    """The stable patch-id of what commit changes over origin/main."""
+    """The verbatim patch-id of what commit changes over origin/main. --verbatim implies
+    --stable (ignores line numbers and file order so rebases match) while keeping whitespace
+    so indentation or spacing changes invalidate a review."""
     diff = subprocess.run(
         ["git", "diff", "--no-color", "--no-ext-diff", f"{ORIGIN_MAIN}...{commit}"],
         check=False,
         capture_output=True,
     )
     patch = subprocess.run(
-        ["git", "patch-id", "--stable"],
+        ["git", "patch-id", "--verbatim"],
         input=diff.stdout,
         check=False,
         capture_output=True,

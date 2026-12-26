@@ -1,6 +1,6 @@
 """checks: show the checks and review state of the pull request."""
 
-from ... import gh, git
+from ... import gh, git, workline
 from ...output import emit
 
 OPTS = {"--wait", "--json", "--upstream"}
@@ -30,20 +30,19 @@ def run(opts):
             print("gh failed")
             return 1
 
-    since = None
-    if pr["reviewed"] and tip and git.has_ref(git.ORIGIN_MAIN):
-        if not _fetch_commit(pr["reviewed"]):
+    since = ""
+    if tip and git.has_ref(git.ORIGIN_MAIN):
+        since = workline.since_review(pr["reviewed"], tip)
+        if since is None:
             print("fetch failed")
             return 1
-        same = git.patch_id(pr["reviewed"]) == git.patch_id(tip)
-        since = "unchanged" if same else "changed"
 
     if opts.json:
         emit(
             {
                 "branch": b,
                 **{k: pr[k] for k in ("number", "url", "draft", "checks", "review")},
-                "since": since,
+                "since": since or None,
                 "closes": pr["closes"],
             }
         )
@@ -66,13 +65,6 @@ def _print_none(b, as_json):
         print("-")
     else:
         print(f"{b} has no open pull request")
-
-
-def _fetch_commit(sha):
-    """Fetch a commit a rewrite may have left behind, unless it is here. True when it is."""
-    return git.ok("cat-file", "-e", f"{sha}^{{commit}}") or git.do(
-        "fetch", "--quiet", "--no-auto-maintenance", "origin", sha
-    )
 
 
 def _words(pr, since):

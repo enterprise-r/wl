@@ -226,6 +226,81 @@ class Close(PullRequestCase):
         )
         self.assertEqual(self.wl("close", "--apply"), (1, ["#5 has changes requested"]))
 
+    def test_review_lands_only_what_a_maintainer_approved_as_it_was(self):
+        self.prs(
+            check_run("test"),
+            reviews=[
+                review("w", "APPROVED", self.tip),
+                review("bot", "APPROVED", self.tip),
+                review("m", "COMMENTED", self.tip),
+                review("", "APPROVED", self.tip),
+            ],
+        )
+        self.assertEqual(
+            self.wl("close", "--review"), (1, ["#5 not approved by a maintainer, review it"])
+        )
+        self.assertFalse([c for c in self.calls() if "/collaborators//" in c])
+        self.prs(
+            check_run("test"),
+            reviews=[
+                review("bot", "APPROVED", self.tip),
+                review("a", "APPROVED", "0" * 40),
+                review("m", "APPROVED", self.tip),
+            ],
+        )
+        self.assertEqual(self.wl("close", "--review")[0], 0)
+        role = f"api repos/{os.path.basename(self.dir)}/origin/collaborators/m/permission"
+        self.assertEqual(
+            self.wl("close", "--review", env={"FAIL_GH": role}), (1, ["gh failed"])
+        )
+        stale = self.tip
+        self.tip = self.commit("g", "    g\n", "Add g [w]")
+        self.git("push", "-q", "origin", "w")
+        self.prs(check_run("test"), reviews=[review("m", "APPROVED", stale)])
+        self.assertEqual(
+            self.wl("close", "--apply", env={"REVIEW": "1"}), (1, ["#5 changed since review"])
+        )
+        indented = self.tip
+        self.tip = self.commit("g", "  g\n", "Reindent g [w]", "--amend")
+        self.git("push", "-q", "-f", "origin", "w")
+        self.prs(check_run("test"), reviews=[review("m", "APPROVED", indented)])
+        self.assertEqual(self.wl("close", "--review"), (1, ["#5 changed since review"]))
+        self.prs(check_run("test"), reviews=[review("m", "APPROVED", "0" * 40)])
+        self.assertEqual(self.wl("close", "--review"), (1, ["fetch failed"]))
+        self.assertEqual(
+            self.wl("close", "--review", "--no-gh"),
+            (1, ["close --review needs gh, drop GH=0"]),
+        )
+        self.assertEqual(
+            self.wl("close", "--no-merge", "--no-gh", env={"REVIEW": "1"})[1][-1],
+            "w discarded (dry-run)",
+        )
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.wl("close", "--no-gh", env={"REVIEW": "1"}), (0, ["-"]))
+        self.git("switch", "-q", "w")
+
+        approved = self.tip
+        other = self.other("main")
+        self.git("commit", "-q", "--allow-empty", "-m", "Main m", cwd=other)
+        self.git("push", "-q", "origin", "main", cwd=other)
+        self.git("fetch", "-q", "origin")
+        self.git("rebase", "-q", "origin/main")
+        self.git("push", "-q", "-f", "origin", "w")
+        self.tip = self.git("rev-parse", "HEAD")
+        self.prs(
+            check_run("test"),
+            reviews=[
+                review("a", "APPROVED", "0" * 40),
+                review("m", "APPROVED", approved),
+            ],
+        )
+        self.assertEqual(self.wl("close", "--review", "--apply")[1][0], "w fast-forwarded")
+        self.assertEqual(self.git("rev-parse", "origin/main"), self.tip)
+
+    def test_review_still_closes_an_already_landed_workline_with_no_gh(self):
+        self.git("push", "-q", "origin", "w:main")
+        self.assertEqual(self.wl("close", "--no-gh", env={"REVIEW": "1"}), (0, ["w closed"]))
+
 
 class Refusals(PullRequestCase):
     """close says why it does not land, and close and prune say what origin refused."""

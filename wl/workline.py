@@ -67,6 +67,21 @@ def has_commits(tip):
     return int(git.stdout("rev-list", "--count", f"{git.ORIGIN_MAIN}..{tip}") or "0") > 0
 
 
+def since_review(reviewed, tip):
+    """How tip changes origin/main next to the commit reviewed: "unchanged" or "changed", ""
+    with none reviewed, or None when that commit cannot be fetched."""
+    if not reviewed:
+        return ""
+    if reviewed == tip:
+        return "unchanged"
+    fetched = git.ok("cat-file", "-e", f"{reviewed}^{{commit}}") or git.do(
+        "fetch", "--quiet", "--no-auto-maintenance", "origin", reviewed
+    )
+    if not fetched:
+        return None
+    return "unchanged" if git.patch_id(reviewed) == git.patch_id(tip) else "changed"
+
+
 def warn_dirty():
     """Warn when the working tree has uncommitted or untracked changes."""
     if git.dirty():

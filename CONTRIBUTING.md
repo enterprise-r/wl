@@ -2,9 +2,8 @@
 
 Pull requests are welcome. `main` is a linear history of commits signed by a maintainer, each
 of which passed the checks, and it moves only by fast-forward: no merge, squash or rebase
-button lands here. GitHub enforces the history, the signatures and the checks of the commit
-that lands when an approving review whose body is `/ff` fast-forwards `main`; `wl close` holds
-itself to the checks. A maintainer sees to the rest in review.
+button lands here. GitHub enforces the history and the signatures. A maintainer reviews each
+pull request, and it lands once approved, with its checks passed.
 
 ## The flow
 
@@ -69,7 +68,7 @@ it and fast-forwards `<w>` to the head it names.
 
 Then, as for any workline: `wl rebase --apply` when `graft` says `<w> not on origin/main`,
 `wl sign --apply`, `wl push --apply`, `wl pr --apply` with the issues `#<n>` closes, and
-`wl ready --individual --apply`, so that each commit passes the checks. Land with an approving
-`/ff` review or `wl close --apply`.
+`wl ready --individual --apply`, so that each commit passes the checks. Once it is approved, it
+lands by fast-forwarding `main`.
 
 A maintainer's own work is a workline from the start, with no graft.

@@ -229,6 +229,8 @@ tasks:
       requested and with its checks passed, or none 30 seconds after a change to it where its
       tip has no GitHub workflows; GitHub
       marks that pull request merged. A landing closes the issues the pull request closes.
+      REVIEW=1 also needs a maintainer's approval of a commit that changes origin/main as its tip
+      does.
       MERGE=0 discards it with its commits, which APPLY=1 deletes. GH=0 judges landed by git
       alone and lands with no pull request, refusing a workline ready would still fold, tag or
       sign. BIN=1 projects are reset first

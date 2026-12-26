@@ -62,7 +62,9 @@ environment form of each.
 7. Follow: `wl checks`, or `wl checks --wait`. It exits 1 when a check failed or changes are
    requested.
 8. Land, once approved: `wl close --apply`. It needs the pull request at the workline's tip,
-   not a draft, with no changes requested and its checks passed.
+   not a draft, with no changes requested and its checks passed. `--review` (`REVIEW=1`) also
+   needs it approved by a maintainer, with Maintain or Admin, at a commit that changes `main`
+   as the tip does: a rebase keeps the approval.
 9. Elsewhere, `wl up` returns a landed workline to `main`, and `wl prune` lists the branches
    left over.
 
@@ -149,7 +151,8 @@ with git's error where git refused.
 | `<b> stopped at <h>, checks failed: ...` / `..., no checks, ...`      | fix `<h>` with a fixup, or why CI has not run, then `wl ready --individual --apply` again      |
 | `#N head not at <h>`                                                  | GitHub has not taken the push yet: run `wl ready --individual --apply` again                   |
 | `#N still a draft`                                                    | `gh` could not take it out of draft: run `wl ready --apply` again                              |
-| `changed since review`                                                | code changed since the last review; review again                                               |
+| `changed since review` / `#N changed since review`                    | code changed since the last review; review again                                               |
+| `#N not approved by a maintainer, review it`                          | `close --review`: a maintainer approves the pull request at its tip                            |
 
 A step that conflicts is redone with `git`:
 

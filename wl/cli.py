@@ -19,6 +19,7 @@ BOOL_FLAGS = {
     "--draft": ("draft", True),
     "--upstream": ("upstream", True),
     "--no-merge": ("no_merge", True),
+    "--review": ("review", True),
     "--no-gh": ("gh", False),
     "--wait": ("wait", True),
     "--individual": ("individual", True),
@@ -68,6 +69,7 @@ class Options:
     wait: bool = False
     # close
     no_merge: bool = False
+    review: bool = False
     # status, ds, patch, treeat
     field: str = ""
     worktree: bool = False
@@ -238,6 +240,8 @@ def _apply_env(cmd, handler, given, opts):
         _set_value(opts, "--onto", env["ONTO"])
     if cmd == "close" and env.get("MERGE") == "0":
         opts.no_merge = True
+    if cmd == "close" and env.get("REVIEW") == "1":
+        opts.review = True
     if cmd == "ready" and env.get("INDIVIDUAL") == "1" and opts.gh and not opts.local:
         opts.individual = True
     if cmd == "checks":

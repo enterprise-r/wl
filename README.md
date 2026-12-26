@@ -151,6 +151,19 @@ sequenceDiagram
 10. Everyone else runs `wl up` to return to `main`, and `wl prune --apply` to clean up leftover
     landed branches.
 
+### Reviewed landing
+
+A maintainer approves a pull request before it lands, so that anyone may then land it, an agent
+included. GitHub refuses an author's approval of their own pull request, so `GH_PR_USER` has
+`pr` open it as another account, for the maintainer to approve. `close --review` lands only a
+pull request a maintainer, with Maintain or Admin on the repository, approved at a commit that
+changes `main` as its tip does: a rebase keeps the approval, and any other change needs a new
+one. Set both per machine:
+
+```sh
+export GH_PR_USER=<account> REVIEW=1
+```
+
 ## Modes
 
 Modes combine. A CLI option takes precedence over its environment form, and the environment
@@ -168,6 +181,7 @@ but `graft` and `close` refuse it: they act as maintainer of the repository `gh`
 | `ONTO=branch`    | `--onto main\|branch` | `rebase`: stop after `origin/<w>` instead of rebasing onto `origin/main`.                                                                                           |
 | `BIN=1`          |                       | Discard uncommitted and untracked files first: `rebase`, `sign`, `graft`, a resetting `up` with `APPLY=1`; `branch`, `treeat`, `close`, a switching `up`, always.   |
 | `MERGE=0`        | `--no-merge`          | `close`: abandon and discard the workline with its commits.                                                                                                         |
+| `REVIEW=1`       | `--review`            | `close`: land only a pull request a maintainer approved at a commit that changes `main` as its tip does.                                                            |
 | `REMOTE=1`       |                       | `branch`: switch only where `<w>` already exists locally or on `origin`.                                                                                            |
 | `INDIVIDUAL=1`   | `--individual`        | `ready`: push and check one commit at a time; the environment form yields to `LOCAL=1` and `GH=0`.                                                                  |
 | `WAIT=1`         | `--wait`              | `checks`: wait until running or pending checks finish.                                                                                                              |
@@ -241,7 +255,8 @@ but `graft` and `close` refuse it: they act as maintainer of the repository `gh`
 - `close`: delete a landed workline locally and on `origin`, close its PR/issues, and switch to
   `main`. `--apply` first fast-forwards `origin/main` if the PR is at tip, not draft, without
   changes requested, and checks passed or none where its tip has no GitHub workflows (or with
-  `--no-gh`, if nothing remains for `ready`).
+  `--no-gh`, if nothing remains for `ready`); with `--review`, also approved by a maintainer at
+  a commit that changes `main` as the tip does.
 - `prune`: delete `origin` branches at the tip of a merged pull request (with `--no-gh`,
   landed), never `archive/*`, and local branches that are landed. A local branch gone upstream
   with commits not landed is kept.

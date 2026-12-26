@@ -51,6 +51,13 @@ echo "$*" >>"$d/calls"
 [ "$1 $2" != "${FAIL_GH:-}" ] || exit 1
 case "$1 $2" in
   "pr checks") cp "$d/finished" "$d/prs"; [ ! -f "$d/later" ] || mv "$d/later" "$d/finished" ;;
+  "api repos/"*/collaborators/*)
+    case $2 in
+      */m/permission) echo maintain ;;
+      */a/permission) echo admin ;;
+      */bot/permission) echo "gh: bot is not a user (HTTP 404)" >&2; exit 1 ;;
+      *) echo write ;;
+    esac ;;
   "pr list")
     case " $* " in
       *" merged "*) echo '[]' >"$d/merged"; set -- "$@" --file "$d/merged" ;;
@@ -128,6 +135,7 @@ class SandboxCase(unittest.TestCase):
             "ONTO",
             "BIN",
             "MERGE",
+            "REVIEW",
             "REMOTE",
             "WAIT",
             "INDIVIDUAL",

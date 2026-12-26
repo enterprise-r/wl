@@ -3,7 +3,7 @@
 from ... import gh, git, workline
 from ...output import done, log_lines
 
-OPTS = {"--apply", "--no-merge", "--no-gh"}
+OPTS = {"--apply", "--no-merge", "--no-gh", "--review"}
 MAINTAINER = True  # it refuses UPSTREAM=1
 WORKLINE = "[<w>]"
 
@@ -31,6 +31,9 @@ def run(opts):
         if landed is None:
             return 1
         lands = not landed
+    if lands and opts.review and not opts.gh:
+        print("close --review needs gh, drop GH=0")
+        return 1
     if git.main_ahead():
         print("main has local commits, switch to main to resolve")
         return 1
@@ -98,7 +101,7 @@ def _land(b, sha, opts):
     if not git.is_ancestor(git.ORIGIN_MAIN, sha):
         print(f"{b} not on origin/main, rebase it")
         return None
-    issues = _accepted_issues(b, sha) if opts.gh else _finished_issues(b, sha)
+    issues = _accepted_issues(b, sha, opts.review) if opts.gh else _finished_issues(b, sha)
     if issues is None:
         return None
     if opts.apply:
@@ -108,23 +111,24 @@ def _land(b, sha, opts):
     return issues
 
 
-def _accepted_issues(b, sha):
+def _accepted_issues(b, sha, review):
     """The issues of an open pull request on main that may land at sha, or None once said why
-    not."""
+    not. With review, a maintainer must have approved a commit that changes origin/main as sha
+    does."""
     prs = gh.pr_states(b)
     if prs is None:
         print("gh failed")
         return None
     refusal = [f"{b} has no open pull request"]
     for pr in prs:
-        refusal = _pr_refusal(pr, sha)
+        refusal = _pr_refusal(pr, sha, review)
         if not refusal:
             return pr["closes"]
     print("\n".join(refusal))
     return None
 
 
-def _pr_refusal(pr, sha):
+def _pr_refusal(pr, sha, review):
     """The lines saying why a pull request may not land at sha, none when it may."""
     n, head = pr["number"], pr["head"]
     if head != sha:
@@ -134,12 +138,36 @@ def _pr_refusal(pr, sha):
         lines.append(f"#{n} is a draft, ready it")
     if pr["review"] == "changes requested":
         lines.append(f"#{n} has changes requested")
+    elif review:
+        lines += _review_refusal(pr, sha)
     checks = gh.check_words(pr["checks"])
     if checks == "no checks" and git.has_workflows(sha):
         lines.append(f"#{n} no checks, its workflows have not run")
     elif checks not in ("checks passed", "no checks"):
         lines.append(f"#{n} {checks}")
     return lines
+
+
+def _review_refusal(pr, sha):
+    """The lines saying why no maintainer's approval lets pr land at sha, none when one does."""
+    n, approved = pr["number"], []
+    for login, oid in pr["approvals"]:
+        maintains = gh.maintains(login)
+        if maintains is None:
+            return ["gh failed"]
+        if maintains:
+            approved.append(oid)
+    if not approved:
+        return [f"#{n} not approved by a maintainer, review it"]
+    if sha in approved:
+        return []
+    fetch_failed = False
+    for oid in approved:
+        since = workline.since_review(oid, sha)
+        if since == "unchanged":
+            return []
+        fetch_failed |= since is None
+    return ["fetch failed"] if fetch_failed else [f"#{n} changed since review"]
 
 
 def _finished_issues(b, sha):

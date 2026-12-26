@@ -235,6 +235,31 @@ def reviewed_oid(pr):
     return (latest.get("commit") or {}).get("oid")
 
 
+def approvals(pr):
+    """(login, commit OID) of each reviewer whose latest opinion approves."""
+    return [
+        (r["author"]["login"], (r.get("commit") or {}).get("oid"))
+        for r in opinions(pr)
+        if r.get("state") == "APPROVED" and (r.get("author") or {}).get("login")
+    ]
+
+
+def maintains(login):
+    """True when login has Maintain or Admin on the repository, None when gh failed."""
+    # gh pr list --json reviews selects author{login} without __typename: a GitHub App bot
+    # comes back as its bare slug (no [bot]), which 404s here ("is not a user") unless an
+    # unrelated user shares that login (e.g. claude[bot] vs user claude).
+    p = run(
+        "api", f"repos/{repository()}/collaborators/{login}/permission", "--jq", ".role_name"
+    )
+    if p.returncode:
+        if "is not a user" in p.stderr and "HTTP 404" in p.stderr:
+            return False
+        sys.stderr.write(p.stderr)
+        return None
+    return p.stdout.strip() in ("maintain", "admin")
+
+
 def closes_list(pr):
     """List of issues closed by the PR as owner/repo#number."""
     out = []
@@ -264,6 +289,7 @@ def pr_states(branch):
             "checks": check_state(pr),
             "review": review_state(pr),
             "reviewed": reviewed_oid(pr),
+            "approvals": approvals(pr),
             "closes": closes_list(pr),
         }
         for pr in found
