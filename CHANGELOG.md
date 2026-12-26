@@ -7,6 +7,33 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
+## 0.2.0 - 202612.26
+
+Battle tested: every multi-step command acts on the commits it inspected, and a fault at any
+step leaves work intact with a way forward. Needs git 2.45 or newer and gh 2.49 or newer. On an
+older git, commands that act exit 2 and inspection commands still run.
+
+- **What a command acts on:** refs are read by full name, so a tag cannot shadow a branch.
+  `close` and `prune` delete `origin/<w>` only while it is still at the commit fetched, and
+  drop a stale tracking ref once it is gone. A local branch is deleted only while still at the
+  tip inspected; one that gained commits is kept. `branch` fetches before `BIN=1` discards.
+- **Landing:** `close` refuses, dry run included, while local `main` has commits of its own,
+  and closes the pull request and its issues before switching to `main`. It reads only pull
+  requests based on `main`. A later comment no longer hides requested changes.
+- **Sync:** a diverged `up --apply` keeps a colliding untracked file and says `<w> blocked`.
+  Leaving a landed workline stays on it while local `main` has commits of its own. Joining a
+  local workline that is behind `origin/<w>` moves and switches it in one step, and tracks
+  `origin/<w>`.
+- **Ready:** refuses merge commits, and a fold that would empty the workline, before moving or
+  pushing it. The dry run tags subjects as `--apply` does, and `--apply` stops when the
+  workline moved since it was inspected.
+- **While something is in progress:** a mutating command refuses during a rebase. An interrupt
+  aborts the rebase or trial worktree `wl` started and exits 130. A rejected push no longer
+  prints git's `git pull` advice.
+- **Tests:** fault injection covers every state-changing git step of `rebase`, `ready`,
+  `ready --individual`, `close`, `up`, `sign`, `reset` and `graft`. Concurrency tests race real
+  clones over one remote.
+
 ## 0.1.1 - 202612.26
 
 End of early-days legacy: `wl` stands on its own as a layer over `git` and `gh`, works from
