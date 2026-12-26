@@ -33,6 +33,18 @@ class Status(SandboxCase):
         self.git("switch", "-q", "w")
         self.assertEqual(self.wl("status", "--field", "main"), (0, ["+1 -1"]))
 
+    def test_line_distinguishes_unpushed_gone_and_detached(self):
+        self.assertEqual(self.wl("status", "--field", "line"), (0, ["!PUSH"]))
+        self.assertEqual(self.members("status", "--field", "line"), {"line": "unpushed"})
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("push", "-q", "origin", "--delete", "w")
+        self.assertEqual(self.wl("status", "--field", "line"), (0, ["!GONE"]))
+        self.assertEqual(self.members("status", "--field", "line"), {"line": "gone"})
+        self.assertIn("line !GONE", self.wl("status")[1])
+        self.git("switch", "-q", "--detach", "HEAD")
+        self.assertEqual(self.wl("status", "--field", "line"), (0, ["!HEAD"]))
+        self.assertEqual(self.members("status", "--field", "line"), {"line": None})
+
     def test_pr_names_only_the_open_pull_request_of_the_workline(self):
         self.prs("v")
         self.assertEqual(self.wl("status", "--field", "pr"), (0, ["-"]))
@@ -134,7 +146,7 @@ class InspectJson(SandboxCase):
             {
                 "branch": "w",
                 "dirty": 0,
-                "line": None,
+                "line": "unpushed",
                 "main": [1, 0],
                 "pr": {"name": "origin#6", "draft": False, "review": None},
             },

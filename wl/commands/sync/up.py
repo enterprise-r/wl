@@ -127,7 +127,7 @@ def _join(b, opts, report):
 
 def _leave(b, target, opts, report):
     """Return to main from b, whose upstream is gone, once landed. Returns the exit code."""
-    if b == "main" or not _upstream_gone(b):
+    if b == "main" or not git.upstream_gone(b):
         return report.end(0, "none", f"no {target}")
     if not git.has_ref("origin/main"):
         print("no origin/main")
@@ -144,11 +144,6 @@ def _leave(b, target, opts, report):
         return report.end(1, "blocked", "main blocked")
     report.came = f"{was}..origin/main"
     return report.end(0, "on-main", f"{b} on main")
-
-
-def _upstream_gone(b):
-    track = git.stdout("for-each-ref", "--format=%(upstream:track)", f"refs/heads/{b}")
-    return track == "[gone]"
 
 
 def _print_unmerged(b):

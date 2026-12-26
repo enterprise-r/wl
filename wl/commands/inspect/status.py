@@ -42,7 +42,12 @@ def _line(opts):
         return 1, None, "fetch failed"
     counts = plus_minus("HEAD...@{u}")
     if counts is None:
-        return 0, None, "!PUSH"
+        b = git.head_branch()
+        if not b:
+            return 0, None, "!HEAD"
+        if git.upstream_gone(b):
+            return 0, "gone", "!GONE"
+        return 0, "unpushed", "!PUSH"
     return 0, counts, format_plus_minus(counts)
 
 

@@ -180,7 +180,8 @@ on.
 
 `wl --help` lists the commands and `wl <command> --help` the options of one.
 
-- `status`: branch, dirty count, ahead/behind upstream (`line`) and `origin/main` (`main`), and
+- `status`: branch, dirty count, ahead/behind upstream (`line`: `!PUSH` when never pushed,
+  `!GONE` when its upstream was deleted, `!HEAD` when detached) and `origin/main` (`main`), and
   open pull request (`pr`). The `pr` line adds `draft`, and `approved` or `changes requested`,
   when the pull request is a draft or has that review (`pr wl#12 draft approved`).
 - `dirty`: short status of the working tree.
@@ -352,7 +353,7 @@ Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed gram
 {
   "branch": str|null,
   "dirty": int,
-  "line": [ahead, -behind]|null,
+  "line": [ahead, -behind]|"unpushed"|"gone"|null,
   "main": [ahead, -behind]|null,
   "pr": {
     "name": str,

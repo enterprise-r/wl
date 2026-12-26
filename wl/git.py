@@ -63,6 +63,12 @@ def has_branch(branch):
     return ok("show-ref", "--verify", "--quiet", f"refs/heads/{branch}")
 
 
+def upstream_gone(branch):
+    """True when branch tracks an upstream whose ref is gone."""
+    upstream = stdout("for-each-ref", "--format=%(upstream)", f"refs/heads/{branch}")
+    return bool(upstream) and not has_ref(upstream)
+
+
 def rev_parse(ref, *extra):
     return stdout("rev-parse", "--verify", "--quiet", *extra, ref)
 
