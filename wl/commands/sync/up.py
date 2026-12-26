@@ -137,12 +137,20 @@ def _leave(b, target, opts, report):
             _print_unmerged(b)
         return report.end(1, "unmerged", f"{b} unmerged")
     git.wipe(opts.bin)
-    if not git.tracked_clean() or not git.do("switch", "--quiet", "main"):
+    was = git.rev_parse("refs/heads/main")
+    main = git.rev_parse("origin/main")
+    ff = (
+        bool(was)
+        and git.is_ancestor(was, main)
+        and git.do("update-ref", "refs/heads/main", main, was)
+    )
+    if not git.do("switch", "--quiet", "main"):
+        if ff:
+            git.do("update-ref", "refs/heads/main", was, main)
         return report.end(1, "blocked", f"{b} blocked")
-    was = git.rev_parse("HEAD")
-    if not git.fast_forward("origin/main"):
+    if not ff and not git.fast_forward("origin/main"):
         return report.end(1, "blocked", "main blocked")
-    report.came = f"{was}..origin/main"
+    report.came = f"{was or git.rev_parse('HEAD')}..origin/main"
     return report.end(0, "on-main", f"{b} on main")
 
 

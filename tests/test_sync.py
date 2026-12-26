@@ -126,10 +126,32 @@ class Up(SandboxCase):
         self.git("push", "-q", "origin", "--delete", "w")
         with open(os.path.join(self.repo, "f"), "w") as f:
             f.write("c\n")
-        self.assertEqual(self.wl("up"), (1, ["w blocked"]))
-        self.git("checkout", "f")
         self.assertEqual(self.wl("up"), (0, [said, "w on main"]))
         self.assertEqual(self.git("branch", "--show-current"), "main")
+        with open(os.path.join(self.repo, "f")) as f:
+            self.assertEqual(f.read(), "c\n")
+
+    def test_a_landed_workline_stops_when_carrying_would_overwrite_local_changes(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w", "w:main")
+        self.git("push", "-q", "origin", "--delete", "w")
+        other = self.other("main")
+        with open(os.path.join(other, "f"), "w") as f:
+            f.write("d\n")
+        self.git("commit", "-q", "-am", "Say d", cwd=other)
+        self.git("push", "-q", "origin", "main", cwd=other)
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("c\n")
+        old_main = self.git("rev-parse", "main")
+        self.assertEqual(self.wl("up"), (1, ["w blocked"]))
+        self.assertIn("would be overwritten", self.stderr)
+        self.assertEqual(self.git("branch", "--show-current"), "w")
+        self.assertEqual(self.git("rev-parse", "main"), old_main)
+        self.git("checkout", "f")
+        code, out = self.wl("up")
+        came = self.git("log", "--reverse", "--format=%h %s", f"{old_main}..main").splitlines()
+        self.assertEqual((code, out), (0, [*came, "w on main"]))
+        self.assertEqual(len(came), 2)
 
     def test_a_landed_workline_stays_where_main_does_not_fast_forward(self):
         self.commit("f", "b\n", "Say b [w]")
