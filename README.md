@@ -12,6 +12,10 @@ first workline to a shared one landed with every commit green, recorded for real
 Agents have their own: wl comes with an [agent skill](skills/wl/SKILL.md) that runs a workline
 and reads each output for its next step, and the [installer](#install) can add it.
 
+`wl` adds to `git` and `gh`, without replacing them or forcing you to think in different terms.
+Take it up one move at a time, starting with those that make the most sense to you, and mix it
+in your normal commands.
+
 Rebasing a shared branch by hand is where work gets lost: a force-push over a colleague's
 commit, a fixup left behind, a branch gone stale. `wl` makes it a few steps on `git` and `gh`,
 and lists what a rewrite or a landing would do before doing it.

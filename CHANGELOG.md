@@ -3,8 +3,9 @@
 All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). From 1.0.0
-this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); until then,
-each version is a step of the [roadmap](https://github.com/enterprise-r/wl/issues/1).
+this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
 ## 0.1.0 - 202612.24
 
@@ -29,3 +30,12 @@ The first release: a workline's life cycle on `git` and `gh`, from opening it to
   environment form, which the `mani` tasks in `tasks.yaml` pass.
 - **Install:** `install.sh` clones `main` or a tag, with bash completion and the agent skill;
   `wl --version` is `git describe` of the checkout.
+
+## Inception
+
+`wl`'s CLI reflects the taste developed over 30 years at the command line, 15 of them typing
+`git` commands, developing aliases and learning the moves. At enterprise-R, `mani` runs those
+moves across the org's repositories. Its YAML tasks soon became hard to maintain, so `wl` was
+extracted into a standalone bash script. Later it started feeding JSON to other internal tools.
+Use added features and bug fixes until it outgrew a shell file, and it became critical
+infrastructure requiring strict quality standards. This is its rewrite in Python, in the open.

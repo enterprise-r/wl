@@ -12,6 +12,11 @@ description: >-
 work. It is rebased, never merged, and lands by fast-forwarding `main`. Its leader opens it and
 rewrites its history; followers commit to it and take the rewrites.
 
+`wl` adds to `git` and `gh`, without replacing them: a workline is an ordinary branch and pull
+request. Use `git` or `gh` directly whenever `wl` does not fit — staging and committing,
+inspecting history or diffs, cherry-picking, hand-editing commits, non-workline branches, or
+other GitHub work — and let `wl` pick up from there.
+
 `wl --help` lists the commands and `wl <command> --help` the options of one, with the
 environment form of each.
 
@@ -26,13 +31,14 @@ environment form of each.
   `(dry-run)`: show that, and apply once it is approved.
 - These act at once: `branch` switches; `push` and `up` fast-forward; `close` deletes a
   workline that has landed.
-- Never run `wl close` without explicit approval. `--apply` lands the workline on `main`;
-  `--no-merge --apply` discards it with its commits.
+- Never land or discard a workline without explicit approval, whether with `wl`, `git` or `gh`.
+  `wl close --apply` lands it on `main`; `--no-merge --apply` discards it with its commits.
 - `wl reset --apply` discards uncommitted and untracked files: look at them first.
 - `wl up --apply` resets a diverged workline to `origin/<w>`, dropping the commits its dry run
   lists as `local`: keep them with `wl rebase` instead, unless they are to go.
-- Run `wl up` before a rewrite. It saves what is on `origin` as the lease a forced push checks,
-  so nobody's commits are overwritten. Never force-push with `git`.
+- Run `wl up` before any rewrite, with `wl` or `git`. It saves what is on `origin` as the lease
+  a forced push checks, so nobody's commits are overwritten. Never force-push with `git`; push
+  the rewrite with `wl push --apply`.
 - Apply `rebase` with `--local --apply`: it skips the fetch, so it does what the list showed.
 
 ## Steps
