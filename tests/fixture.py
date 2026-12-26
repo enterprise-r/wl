@@ -160,11 +160,11 @@ class SandboxCase(unittest.TestCase):
         self.git("push", "-q", "origin", "main")
         self.git("switch", "-q", "-c", "w")
 
-    def git(self, *args, cwd=None):
+    def git(self, *args, cwd=None, env=None):
         return subprocess.run(
             ["git", *args],
             cwd=cwd or self.repo,
-            env=self.env,
+            env={**self.env, **(env or {})},
             check=True,
             capture_output=True,
             text=True,
@@ -207,6 +207,10 @@ class SandboxCase(unittest.TestCase):
         with open(os.path.join(hooks, name), "w") as f:
             f.write("#!/bin/sh\nexit 1\n")
         os.chmod(os.path.join(hooks, name), 0o755)
+        return self.hooks_path(hooks)
+
+    def hooks_path(self, hooks):
+        """The env under which git runs the hooks in folder hooks."""
         n = int(self.env["GIT_CONFIG_COUNT"])
         return {
             "GIT_CONFIG_COUNT": str(n + 1),

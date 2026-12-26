@@ -191,14 +191,9 @@ class Ready(SandboxCase):
         self.commit("f", "b\n", "Say b")
         self.git("push", "-q", "-u", "origin", "w")
         self.git("update-ref", "refs/wl/lease/w", "origin/w")
-        hooks, tmp = os.path.join(self.dir, "hooks"), os.path.join(self.dir, "a b")
-        os.makedirs(hooks)
+        tmp = os.path.join(self.dir, "a b")
         os.makedirs(tmp)
-        with open(os.path.join(hooks, "commit-msg"), "w") as f:
-            f.write("#!/bin/sh\nexit 1\n")
-        os.chmod(os.path.join(hooks, "commit-msg"), 0o755)
-        n = next(k for k, v in self.env.items() if v == "core.hooksPath")
-        env = {n.replace("KEY", "VALUE"): hooks, "TMPDIR": tmp}
+        env = {**self.failing_hook("commit-msg"), "TMPDIR": tmp}
         code, out = self.wl("ready", "--apply", env=env)
         self.assertEqual((code, out[-1]), (0, "w ready"), self.stderr)
         self.assertEqual(self.git("log", "-1", "--format=%s", "origin/w"), "Say b [w]")
