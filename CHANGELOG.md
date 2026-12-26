@@ -7,6 +7,30 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
+## 0.1.1 - 202612.26
+
+End of early-days legacy: `wl` stands on its own as a layer over `git` and `gh`, works from
+forks, and brings its status, checks, exit codes and docs up to date.
+
+- **Forks (`--upstream` / `UPSTREAM=1`):** work from a fork on its parent repository — `up`
+  syncs the fork's `main`, `pr` and `ready` propose and mark ready there without requiring
+  signatures, and `gh` targets `origin` whatever its default repository.
+- **Graft and landing:** `graft` opens the workline at the pull request's merge-base and
+  fast-forwards to its head; `up` carries dirty changes when returning a landed workline to
+  `main`; `prune` reads `git` push refusals in English regardless of locale.
+- **Status and checks:** `status` adds `draft`, `approved` / `changes requested`, and `!GONE` /
+  `!HEAD` on `line` (`"gone"` in JSON); `branches` marks drafts; `ready --individual` tracks
+  unchecked commits as a task list in the pull request body and prints passed/skipped check
+  counts at each step.
+- **Exit codes:** aligned for `&&` chaining (`0` when work can go on, `1` when action or a fix
+  is needed — including requested changes in `checks` — `2` for invalid invocations).
+- **Distribution and tooling:** distributed from git alone; ships `hooks/commit-msg`;
+  `completion` leaves itself out of candidates; `tests/run` runs tests in parallel across
+  workers.
+- **Docs and skill:** moved `Running with mani` off the workline path in the README and
+  `wl --help`; clarified `wl`'s inception and that `git` and `gh` stay directly available
+  whenever `wl` does not fit.
+
 ## 0.1.0 - 202612.24
 
 The first release: a workline's life cycle on `git` and `gh`, from opening it to landing it on
