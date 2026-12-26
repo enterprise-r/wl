@@ -99,7 +99,10 @@ def bash(value_flags, help_flags):
             '    [[ -n "${seen[$subject]}" ]] && continue',
             "    seen[$subject]=1",
             '    [[ "$line" == "$cur"* ]] && COMPREPLY+=("$line")',
-            '  done < <(git log --reverse --format="%h  # %s" origin/main..HEAD 2>/dev/null)',
+            (
+                '  done < <(git -c log.showSignature=false log --reverse --format="%h  # %s" '
+                "refs/remotes/origin/main..HEAD 2>/dev/null)"
+            ),
             "  if ((${#COMPREPLY[@]} == 1)); then",
             '    COMPREPLY=("${COMPREPLY[0]%% *}")',
             "  else",

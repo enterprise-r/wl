@@ -11,4 +11,4 @@ def run(opts):
         return git_json(
             "files", parse.porcelain, "status", "--porcelain", "-z", "--untracked-files=all"
         )
-    return git_text("-c", "color.status=false", "status", "-s")
+    return git_text("-c", "color.status=false", "status", "-s", "--untracked-files=normal")

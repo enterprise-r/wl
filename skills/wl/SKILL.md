@@ -108,6 +108,11 @@ with git's error where git refused.
 | `<b> diverged, rebase onto origin/<b> keeps both`                     | keep both with `wl rebase` (`--onto branch` as follower), or drop `local` with `wl up --apply` |
 | `<b> conflicts, rebase by hand`                                       | step aborted; redo it with `git` (below), resolve, then run the `wl` step again                |
 | `<b> not rebased`                                                     | aborted; git's error says why                                                                  |
+| `<b> has merge commits, rebase it`                                    | `git rebase origin/main`, then `wl push --apply`                                               |
+| `rebase in progress, finish or abort it`                              | `git rebase --continue` or `git rebase --abort`, then the `wl` step again                      |
+| `<b> changed locally, run ready again`                                | `<b>` moved in this checkout while `wl` ran: look at it, then run it again                     |
+| `<b> moved locally, kept`                                             | `<b>` gained commits while `wl` deleted it: look at them before deleting `<b>`                 |
+| `<b> shares no history with origin/<b>`                               | unrelated histories: reconcile them with `git` before pushing                                  |
 | `<b> not a workline name`                                             | rename it lowercase, with no `/`: `git branch -m <w>`                                          |
 | `<b> never up, rebase it` / `<b> moved on origin since up, rebase it` | review the `origin` commits listed, then `wl rebase` as for `diverged`                         |
 | `<b> unsigned, sign it`                                               | `wl sign --apply`, then `wl push --apply`                                                      |
@@ -116,7 +121,14 @@ with git's error where git refused.
 | `<cmd> is for a maintainer, drop UPSTREAM=1`                          | unset it; `graft`, `close` and `ready --individual` are a maintainer's                         |
 | `up needs gh to sync the fork, drop GH=0`                             | `wl up` with `gh`                                                                              |
 | `<b> ahead of origin/<b>, push it` / `<b> not pushed, push it`        | `wl push`                                                                                      |
-| `<b> blocked`, `dirty`, `main dirty`                                  | commit or `wl reset --apply`                                                                   |
+| `<b> blocked`, `dirty`, `main dirty`                                  | git's error says what: commit, move a colliding file, or `wl reset --apply`                    |
+| `main has local commits, switch to main to resolve`                   | keep them with `git branch <w2> main`, `git branch -f main origin/main`, then `wl close` again |
+| `reset failed`                                                        | git's error says which path it could not discard: fix it, then run it again                    |
+| `<b> empty after fold, close --no-merge to discard`                   | fixups cancel every commit: adjust them, or discard it with `wl close --no-merge`              |
+| `<b> not deleted`                                                     | git's error says why, as when another worktree has `<b>`: free it, then `wl prune`             |
+| `origin/<b> not deleted: ...`                                         | origin refused, or `origin/<b>` moved since the fetch: look at it, then run it again           |
+| `no origin/main`                                                      | fetch, or check that `origin` has `main`                                                       |
+| `no merge base`                                                       | the branch shares no history with `origin/main`: reconcile it with `git`                       |
 | `<w> exists`                                                          | `graft` opens a new workline: pick another name                                                |
 | `#N not open` / `#N is a draft` / `#N not based on main`              | nothing to graft yet: ask its author                                                           |
 | `#N moved since gh read it`                                           | review its new head, then `wl graft` again                                                     |

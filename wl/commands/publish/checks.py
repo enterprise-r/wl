@@ -14,6 +14,7 @@ def run(opts):
     if not b:
         print("detached")
         return 1
+    tip = git.rev_parse(git.head_ref(b)) if b != "main" else None
     prs = [] if b == "main" else gh.pr_states(b)
     if prs is None:
         print("gh failed")
@@ -30,11 +31,11 @@ def run(opts):
             return 1
 
     since = None
-    if pr["reviewed"] and git.has_ref("origin/main"):
+    if pr["reviewed"] and tip and git.has_ref(git.ORIGIN_MAIN):
         if not _fetch_commit(pr["reviewed"]):
             print("fetch failed")
             return 1
-        same = git.patch_id(pr["reviewed"]) == git.patch_id("HEAD")
+        same = git.patch_id(pr["reviewed"]) == git.patch_id(tip)
         since = "unchanged" if same else "changed"
 
     if opts.json:

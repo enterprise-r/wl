@@ -20,24 +20,31 @@ def run(opts):
             return 0
         if not workline.fetch("origin", b):
             return 1
+    args = _target(b, opts.remote)
+    if not args:
+        print("no origin/main")
+        return 1
     git.wipe(opts.bin)
-    if not _switch(b, opts.remote):
+    if not git.do("switch", "--quiet", *args):
         print(f"{b} blocked")
         return 1
     if b != "main":
         git.save_lease(b)
-    print(git.stdout("symbolic-ref", "--short", "HEAD") or "")
+    print(git.head_branch() or "")
     return 0
 
 
-def _switch(b, fetched):
-    """Switch to b: the local branch, else origin's, else a new one from origin/main."""
+def _target(b, fetched):
+    """Switch args for b: the local branch, else origin's, else a new one from origin/main.
+    None when origin/main is absent."""
     if git.has_branch(b):
-        return git.do("switch", "--quiet", b)
-    if git.ok("switch", "--quiet", b):
-        return True
-    if not fetched:
-        git.fetch("origin", "main")
-        if not git.ok(*git.FETCH, "origin", b):
-            return git.do("switch", "--quiet", "--no-track", "-c", b, "origin/main")
-    return git.do("switch", "--quiet", "-c", b, "--track", f"origin/{b}")
+        return [b]
+    remote_ref = git.remote_ref(b)
+    if not fetched and not git.has_ref(remote_ref):
+        git.ok(*git.FETCH, "origin", "main")
+        git.ok(*git.FETCH, "origin", b)
+    if git.has_ref(remote_ref):
+        return ["-c", b, "--track", remote_ref]
+    if not git.has_ref(git.ORIGIN_MAIN):
+        return None
+    return ["--no-track", "-c", b, git.ORIGIN_MAIN]

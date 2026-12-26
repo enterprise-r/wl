@@ -14,8 +14,11 @@ def run(opts):
         return rc
     if not workline.fetch("origin"):
         return 1
-    local = git.rev_parse(f"refs/heads/{b}")
-    remote = git.rev_parse(f"refs/remotes/origin/{b}")
+    if not git.has_ref(git.ORIGIN_MAIN):
+        print("no origin/main")
+        return 1
+    local = git.rev_parse(git.head_ref(b))
+    remote = git.rev_parse(git.remote_ref(b))
     tips = [sha for sha in (local, remote) if sha]
     if not tips:
         print("-")
@@ -28,6 +31,9 @@ def run(opts):
         if landed is None:
             return 1
         lands = not landed
+    if git.main_ahead():
+        print("main has local commits, switch to main to resolve")
+        return 1
     acting = opts.apply or (not lands and not opts.no_merge)
     if acting:
         git.wipe(opts.bin)
@@ -35,37 +41,37 @@ def run(opts):
             print("dirty")
             return 1
     workline.warn_dirty()
-    issues = None  # those to close, once landed here
+    n, issues = "", []  # GitHub closes the pull request of a landing itself
     if lands:
-        if len(set(tips)) > 1:
+        if not local or (remote and local != remote):
             print(f"{b} differs from origin/{b}")
             return 1
-        issues = _land(b, tips[0], opts)
+        issues = _land(b, local, opts)
         if issues is None:
             return 1
-    if not acting:
-        return _list_close(b, tips, issues or [], opts)
-
-    n = ""
-    if issues is None:  # GitHub closes the pull request of a landing itself
+    elif acting:
         found = _open_pr(b, opts.gh)
         if found is None:
             return 1
         n, issues = found
-    switched = git.do("switch", "--quiet", "main")
-    if not switched or not git.fast_forward("origin/main"):
-        print("main blocked")
-        return 1
+    if not acting:
+        return _list_close(b, tips, issues, opts)
+
     ok = True
-    if n:
-        ok &= _close_pr(n, "Abandoned" if opts.no_merge else "Landed on main")
-    if not opts.no_merge:
+    if not opts.no_merge:  # before switching, so that a refusal there orphans none
+        if n:
+            ok &= _close_pr(n, "Landed on main")
         for issue in issues:
             ok &= _close_issue(issue)
+    if not git.switch_main():
+        print("main blocked")
+        return 1
+    if opts.no_merge and n:
+        ok &= _close_pr(n, "Abandoned")
     if remote:
-        ok &= _delete_on_origin(b)
-    if local:
-        git.run("branch", "--quiet", "-D", b)
+        ok &= _delete_on_origin(b, remote)
+    if local and not workline.delete_branch(b, local):
+        return 1
     git.drop_lease(b)
     print(f"{b} discarded" if opts.no_merge else f"{b} closed")
     return 0 if ok else 1
@@ -74,7 +80,7 @@ def run(opts):
 def _list_close(b, tips, issues, opts):
     """Print what closing would, after the commits a discard loses. Returns the exit code."""
     if opts.no_merge:
-        log_lines("--format=discarded %h %s", *tips, "--not", "origin/main")
+        log_lines("--format=discarded %h %s", *tips, "--not", git.ORIGIN_MAIN)
         found = _open_pr(b, opts.gh)
         if found is None:
             return 1
@@ -89,27 +95,23 @@ def _list_close(b, tips, issues, opts):
 def _land(b, sha, opts):
     """Fast-forward origin/main to sha. Returns the issues that closes, or None once said why
     it does not."""
-    if not git.is_ancestor("origin/main", sha):
+    if not git.is_ancestor(git.ORIGIN_MAIN, sha):
         print(f"{b} not on origin/main, rebase it")
         return None
     issues = _accepted_issues(b, sha) if opts.gh else _finished_issues(b, sha)
     if issues is None:
         return None
     if opts.apply:
-        if not workline.push(f"{sha}:main"):
+        if not workline.push(f"{sha}:{git.head_ref('main')}"):
             return None
-        git.fetch("origin")
     done(f"{b} fast-forwarded", opts.apply)
     return issues
 
 
 def _accepted_issues(b, sha):
-    """The issues of an open pull request that may land at sha, or None once said why not."""
-    fields = (
-        "number,headRefOid,isDraft,latestReviews,"
-        "statusCheckRollup,updatedAt,closingIssuesReferences"
-    )
-    prs = gh.prs("open", fields, "--head", b)
+    """The issues of an open pull request on main that may land at sha, or None once said why
+    not."""
+    prs = gh.pr_states(b)
     if prs is None:
         print("gh failed")
         return None
@@ -117,23 +119,22 @@ def _accepted_issues(b, sha):
     for pr in prs:
         refusal = _pr_refusal(pr, sha)
         if not refusal:
-            return gh.closes_list(pr)
+            return pr["closes"]
     print("\n".join(refusal))
     return None
 
 
 def _pr_refusal(pr, sha):
     """The lines saying why a pull request may not land at sha, none when it may."""
-    n = pr["number"]
-    head = pr.get("headRefOid") or ""
+    n, head = pr["number"], pr["head"]
     if head != sha:
         return [f"#{n} is at {head[:7]}, not {sha[:7]}"]
     lines = []
-    if pr.get("isDraft"):
+    if pr["draft"]:
         lines.append(f"#{n} is a draft, ready it")
-    if any(r.get("state") == "CHANGES_REQUESTED" for r in pr.get("latestReviews") or []):
+    if pr["review"] == "changes requested":
         lines.append(f"#{n} has changes requested")
-    checks = gh.check_words(gh.check_state(pr))
+    checks = gh.check_words(pr["checks"])
     if checks == "no checks" and git.has_workflows(sha):
         lines.append(f"#{n} no checks, its workflows have not run")
     elif checks not in ("checks passed", "no checks"):
@@ -143,10 +144,10 @@ def _pr_refusal(pr, sha):
 
 def _finished_issues(b, sha):
     """No issues, git alone knowing none, or None once said what ready or sign would still do."""
-    if workline.has_unsigned(f"origin/main..{sha}"):
+    if workline.has_unsigned(f"{git.ORIGIN_MAIN}..{sha}"):
         print(f"{b} unsigned, sign it")
         return None
-    if todo := workline.fixups() + workline.untagged():
+    if todo := workline.fixups(sha) + workline.untagged(sha):
         print("\n".join(todo))
         print(f"{b} not ready, run ready")
         return None
@@ -198,9 +199,8 @@ def _short(issue):
     return issue.split("/", 1)[-1]
 
 
-def _delete_on_origin(b):
-    ok, refusal = git.unpush(b)
+def _delete_on_origin(b, expected):
+    ok, refusal = git.unpush(b, expected)
     if refusal:
         print(refusal)
-    git.fetch("origin")
     return ok

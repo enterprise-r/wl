@@ -1,7 +1,5 @@
 """graft: open a workline at a pull request's merge-base and push its head."""
 
-import json
-
 from ... import gh, git, refs, workline
 from ...output import done
 
@@ -25,8 +23,11 @@ def run(opts):
         return 1
     if not workline.fetch("origin"):
         return 1
-    if git.has_branch(b) or git.rev_parse(f"refs/remotes/origin/{b}"):
+    if git.has_branch(b) or git.rev_parse(git.remote_ref(b)):
         print(f"{b} exists")
+        return 1
+    if not git.has_ref(git.ORIGIN_MAIN):
+        print("no origin/main")
         return 1
     head, refusal = _pull(n)
     if refusal:
@@ -37,7 +38,7 @@ def run(opts):
     if git.rev_parse("FETCH_HEAD") != head:
         print(f"#{n} moved since gh read it")
         return 1
-    base = git.stdout("merge-base", "refs/remotes/origin/main", head)
+    base = git.stdout("merge-base", git.ORIGIN_MAIN, head)
     if not base:
         print(f"#{n} shares no history with main")
         return 1
@@ -50,28 +51,30 @@ def run(opts):
     if not git.tracked_clean():
         print("dirty")
         return 1
-    if not git.do("push", "--quiet", "origin", f"{base}:refs/heads/{b}"):
+    target = git.head_ref(b)
+    if not git.do(*git.PUSH, "origin", f"--force-with-lease={target}:", f"{base}:{target}"):
         print(f"{b} not opened on origin")
         return 1
     print(f"{b} opened on origin at {base[:7]}")
     if gh.hushed("pr", "edit", n, "--base", b).returncode != 0:
         print(f"#{n} not retargeted, {b} left on origin")
         return 1
-    if not git.do("push", "--quiet", "origin", f"{head}:refs/heads/{b}"):
+    if not git.do(*git.PUSH, "origin", f"{head}:{target}"):
         print(f"#{n} not merged, left retargeted onto {b}")
         return 1
     p = gh.hushed("pr", "view", n, "--json", "headRefOid")
-    if p.returncode != 0 or json.loads(p.stdout)["headRefOid"] != head:
+    seen = gh.parse_json(p.stdout, dict) if p.returncode == 0 else None
+    if not seen or seen.get("headRefOid") != head:
         print(f"#{n} not at {head[:7]}, left retargeted onto {b}")
         return 1
     print(f"#{n} at {head[:7]} merged into {b}")
-    if not workline.fetch("origin", b):  # pragma: no cover
+    if not workline.fetch("origin", b):
         return 1
-    if not git.do("switch", "--quiet", "-c", b, "--track", f"origin/{b}"):
+    if not git.do("switch", "--quiet", "-c", b, "--track", git.remote_ref(b)):
         print(f"{b} blocked")
         return 1
     git.save_lease(b)
-    if base != git.rev_parse("refs/remotes/origin/main"):
+    if base != git.rev_parse(git.ORIGIN_MAIN):
         print(f"{b} not on origin/main, rebase it")
     return 0
 
@@ -79,9 +82,9 @@ def run(opts):
 def _pull(n):
     """Pull request n's head commit, and why it cannot be grafted or None when it can."""
     p = gh.hushed("pr", "view", n, "--json", "state,isDraft,baseRefName,headRefOid")
-    if p.returncode != 0:
+    pr = gh.parse_json(p.stdout, dict) if p.returncode == 0 else None
+    if pr is None:
         return "", "gh failed"
-    pr = json.loads(p.stdout)
     if pr["state"] != "OPEN":
         return "", f"#{n} not open"
     if pr["isDraft"]:

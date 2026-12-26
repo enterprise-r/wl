@@ -17,11 +17,15 @@ def run(opts):
         return rc
     if not workline.fetch("origin"):
         return 1
+    if not git.has_ref(git.ORIGIN_MAIN):
+        print("no origin/main")
+        return 1
     workline.warn_dirty()
-    if not workline.has_commits():
+    tip = git.rev_parse(git.head_ref(b))
+    if not tip or not workline.has_commits(tip):
         print("-")
         return 0
-    if refusal := _refusal(b, opts.no_draft):
+    if refusal := _refusal(b, tip, opts.no_draft):
         print(refusal)
         return 1
 
@@ -38,7 +42,7 @@ def run(opts):
     if existing is None:
         print("gh failed")
         return 1
-    body = gh.new_body(existing, opts.closes.replace(",", " ").split())
+    body = gh.new_body(existing, opts.closes.replace(",", " ").split(), tip)
     undo = opts.draft and draft is False
     if not opts.apply:
         if body:
@@ -52,18 +56,18 @@ def run(opts):
     return 0
 
 
-def _refusal(b, no_draft):
+def _refusal(b, tip, no_draft):
     """Why the workline cannot be proposed as it is, or None. From a fork, its commits need no
     signature."""
-    if git.rev_parse(f"origin/{b}") != git.rev_parse("HEAD"):
+    if git.rev_parse(git.remote_ref(b)) != tip:
         return f"{b} not pushed, push it"
-    if gh.FORK and not git.is_ancestor(gh.FORK["main"], "origin/main"):
+    if gh.FORK and not git.is_ancestor(gh.FORK["main"], git.ORIGIN_MAIN):
         return f"origin/main behind {gh.FORK['parent']}'s main, up it"
-    if not git.is_ancestor("origin/main", "HEAD"):
+    if not git.is_ancestor(git.ORIGIN_MAIN, tip):
         return f"{b} not on origin/main, rebase it"
-    if not gh.FORK and workline.has_unsigned("origin/main..HEAD"):
+    if not gh.FORK and workline.has_unsigned(f"{git.ORIGIN_MAIN}..{tip}"):
         return f"{b} unsigned, sign it"
-    if no_draft and (workline.fixups() or workline.untagged()):
+    if no_draft and (workline.fixups(tip) or workline.untagged(tip)):
         return f"{b} not folded, ready --no-gh first"
     return None
 

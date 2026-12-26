@@ -49,6 +49,41 @@ class Ready(SandboxCase):
         env = self.failing_hook("post-checkout")
         code, out = self.wl("ready", "--local", env=env)
         self.assertEqual((code, out[-1]), (1, "worktree failed"))
+        self.assertEqual(len(self.git("worktree", "list").splitlines()), 1)
+
+    def test_ready_handles_abbreviated_rebase_commands_instruction_format_and_unsigned_dry_run(
+        self,
+    ):
+        self.commit("f", "b\n", "Say b")
+        self.git("commit", "-q", "--allow-empty", "-m", "amend! Say b", "-m", "Say b better")
+        target = self.commit("g", "g\n", "Add g")
+        self.git("rm", "-q", "g")
+        self.git("commit", "-q", f"--fixup={target}")
+        self.commit("g", "g2\n", "fixup", f"--fixup={target}")
+        n = int(self.env["GIT_CONFIG_COUNT"])
+        exotic = {
+            "GIT_CONFIG_COUNT": str(n + 2),
+            f"GIT_CONFIG_KEY_{n}": "rebase.abbreviateCommands",
+            f"GIT_CONFIG_VALUE_{n}": "true",
+            f"GIT_CONFIG_KEY_{n + 1}": "rebase.instructionFormat",
+            f"GIT_CONFIG_VALUE_{n + 1}": "%s (%an)",
+        }
+        # Dry-run emptying-then-refilling fixup must not require the signing key.
+        key = os.path.join(self.dir, "key")
+        with open(key, "rb") as f:
+            saved_key = f.read()
+        os.remove(key)
+        code, out = self.wl("ready", "--local", env=exotic)
+        self.assertEqual((code, out[-1]), (0, "w ready (dry-run)"), self.stderr)
+        with open(key, "wb") as f:
+            f.write(saved_key)
+        os.chmod(key, 0o600)
+        code, out = self.wl("ready", "--local", "--apply", env=exotic)
+        self.assertEqual((code, out[-1]), (0, "w ready"), self.stderr)
+        self.assertEqual(
+            self.git("log", "--reverse", "--format=%s", "origin/main..HEAD").splitlines(),
+            ["Say b better [w]", "Add g [w]"],
+        )
 
     def test_apply_folds_and_tags_in_one_rewrite(self):
         first = self.commit("f", "b\n", "Say b [#3]")
@@ -101,6 +136,20 @@ class Ready(SandboxCase):
             self.git("log", "--format=%s %G?", "origin/main..origin/w").splitlines(),
             ["Keep k [w] G"],
         )
+
+    def test_fixups_cancelling_every_commit_are_refused_without_pushing(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        tip = self.commit("f", "a\n", "fixup", f"--fixup={first}")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
+        msg = "w empty after fold, close --no-merge to discard"
+        code, out = self.wl("ready")
+        self.assertEqual((code, out[-1]), (1, msg))
+        self.assertEqual(self.git("rev-parse", "HEAD"), tip)
+        code, out = self.wl("ready", "--apply")
+        self.assertEqual((code, out[-1]), (1, msg))
+        self.assertEqual(self.git("rev-parse", "HEAD"), tip)
+        self.assertEqual(self.git("rev-parse", "origin/w"), tip)
 
     def test_a_cancelling_fixup_followed_by_another_fixup_keeps_its_target(self):
         self.commit("keep", "k\n", "Keep k [w]")
@@ -402,7 +451,7 @@ class Individual(SandboxCase):
         self.commit("g", "g\n", "Add g [w]")
         self.push(checked=[first])
         self.assertEqual(
-            self.ready()[1][-3:], ["step Say b", "step Add g [w]", "w ready (dry-run)"]
+            self.ready()[1][-3:], ["step Say b [w]", "step Add g [w]", "w ready (dry-run)"]
         )
 
     def test_a_walk_writes_the_task_list_once_then_the_plain_list(self):
@@ -564,6 +613,11 @@ class Fork(SandboxCase):
 class Pr(SandboxCase):
     """pr lists the body it would write over the open pull request's, and says why it does
     not propose."""
+
+    def test_pr_checks_exact_remote_ref_not_colliding_tag(self):
+        self.commit("g", "g\n", "Add g [w]")
+        self.git("tag", "origin/w", "HEAD")
+        self.assertEqual(self.wl("pr"), (1, ["w not pushed, push it"]))
 
     def test_the_listing_holds_the_body_alone(self):
         self.commit("g", "g\n", "Add g [w]")

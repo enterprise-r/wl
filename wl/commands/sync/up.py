@@ -63,7 +63,7 @@ def run(opts):
     b = git.head_branch()
     joins = bool(opts.branch) and b != opts.branch
     if joins:
-        if not git.has_ref(f"refs/remotes/origin/{opts.branch}"):
+        if not git.has_ref(git.remote_ref(opts.branch)):
             return 0
         if b != "main":
             note = f"{b or 'HEAD'} checked out, switch to main to join {opts.branch}"
@@ -80,18 +80,18 @@ def run(opts):
     if synced and b != "main":
         report.notes.append("origin/main synced")
 
-    target = git.stdout("rev-parse", "--abbrev-ref", "--symbolic-full-name", f"{b}@{{u}}")
+    target = git.stdout("for-each-ref", "--format=%(upstream)", git.head_ref(b))
     if not target or not git.has_ref(target):
-        target = f"origin/{b}"
-    if not git.has_ref(target):
-        return _leave(b, target, opts, report)
+        target = git.remote_ref(b)
+    label = target.removeprefix("refs/remotes/")
+    target_sha = git.rev_parse(target)
+    if not target_sha:
+        return _leave(b, label, opts, report)
 
-    if git.rev_parse(b) == git.rev_parse(target):
+    if git.rev_parse(git.head_ref(b)) == target_sha:
         outcome = "joined" if joins else "none"
     else:
-        outcome = _follow(b, target, opts, report)
-        if not outcome:  # pragma: no cover
-            return 1
+        outcome = _follow(b, target_sha, label, opts, report)
     if b != "main":
         git.save_lease(b)
     # Diverged without --apply: nothing synced.
@@ -101,7 +101,7 @@ def run(opts):
 def _sync():
     """Sync origin's main on GitHub from its parent. Returns whether it synced, or None once
     said why it could not."""
-    if git.rev_parse("origin/main") == gh.FORK["main"]:
+    if git.rev_parse(git.ORIGIN_MAIN) == gh.FORK["main"]:
         return False
     p = gh.run("repo", "sync", gh.FORK["repo"], "--branch", "main")
     if p.returncode != 0:
@@ -112,85 +112,80 @@ def _sync():
 
 def _join(b, opts, report):
     """Switch from main to b, which origin has. Returns an exit code when it stops there."""
-    exists = git.has_branch(b)
-    if exists and not git.is_ancestor(b, f"origin/{b}"):
+    remote_ref = git.remote_ref(b)
+    was = git.rev_parse(git.head_ref(b))
+    if was and not git.is_ancestor(was, remote_ref):
         return report.end(1, "blocked", f"{b} has local commits, branch switches to it")
     git.wipe(opts.bin)
     if not git.tracked_clean():
         return report.end(1, "blocked", f"main dirty, commit or reset to join {b}")
-    how = [b] if exists else ["-c", b, "--track", f"origin/{b}"]
-    if not git.do("switch", "--quiet", *how):
+    if not git.do("switch", "--quiet", "-C", b, "--track", remote_ref):
         return report.end(1, "blocked", f"{b} blocked")
+    report.came = f"{was}..{remote_ref}" if was else ""
     report.notes.append(f"{b} joined")
     return None
 
 
-def _leave(b, target, opts, report):
+def _leave(b, label, opts, report):
     """Return to main from b, whose upstream is gone, once landed. Returns the exit code."""
     if b == "main" or not git.upstream_gone(b):
-        return report.end(0, "none", f"no {target}")
-    if not git.has_ref("origin/main"):
+        return report.end(0, "none", f"no {label}")
+    if not git.has_ref(git.ORIGIN_MAIN):
         print("no origin/main")
         return 1
-    if not git.landed(b):
+    local_ref = git.head_ref(b)
+    if not git.landed(local_ref):
         if not opts.json:
-            _print_unmerged(b)
+            _print_unmerged(local_ref)
         return report.end(1, "unmerged", f"{b} unmerged")
-    git.wipe(opts.bin)
-    was = git.rev_parse("refs/heads/main")
-    main = git.rev_parse("origin/main")
-    ff = (
-        bool(was)
-        and git.is_ancestor(was, main)
-        and git.do("update-ref", "refs/heads/main", main, was)
-    )
-    if not git.do("switch", "--quiet", "main"):
-        if ff:
-            git.do("update-ref", "refs/heads/main", was, main)
-        return report.end(1, "blocked", f"{b} blocked")
-    if not ff and not git.fast_forward("origin/main"):
+    if git.main_ahead():
         return report.end(1, "blocked", "main blocked")
-    report.came = f"{was or git.rev_parse('HEAD')}..origin/main"
+    was = git.rev_parse(git.head_ref("main"))
+    git.wipe(opts.bin)
+    if not git.switch_main():
+        return report.end(1, "blocked", f"{b} blocked")
+    report.came = f"{was}..{git.ORIGIN_MAIN}" if was else ""
     return report.end(0, "on-main", f"{b} on main")
 
 
-def _print_unmerged(b):
-    """Print the diff stat of what merging b into origin/main would change."""
+def _print_unmerged(ref):
+    """Print the diff stat of what merging ref into origin/main would change."""
     # Exits 1 on conflicts, the merged tree still its first line.
-    merge = git.run("merge-tree", "--write-tree", "origin/main", b)
+    merge = git.run("merge-tree", "--write-tree", git.ORIGIN_MAIN, ref)
     if merge.returncode in (0, 1):
         merged = merge.stdout.splitlines()[0]
-        stat = git.stdout("diff", "--stat", "origin/main^{tree}", merged)
+        stat = git.stdout("diff", "--stat", f"{git.ORIGIN_MAIN}^{{tree}}", merged)
         if stat:
             print(stat)
 
 
-def _follow(b, target, opts, report):
-    """Move b, the current branch, to target where it can. Returns the outcome, or None when
-    git refused to reset."""
-    was = git.rev_parse(b)
-    if git.is_ancestor(b, target):
+def _follow(b, target, label, opts, report):
+    """Move b, the current branch, to target where it can. Returns the outcome."""
+    local_ref = git.head_ref(b)
+    was = git.rev_parse(local_ref)
+    if git.is_ancestor(local_ref, target):
         if not git.fast_forward(target):
             report.notes.append(f"{b} blocked")
             return "blocked"
         report.came = f"{was}..{target}"
         report.notes.append(f"{b} up")
         return "up"
-    if git.is_ancestor(target, b):
-        report.notes.append(f"{b} ahead of origin/{b}, push it")
+    if git.is_ancestor(target, local_ref):
+        report.notes.append(f"{b} ahead of {label}, push it")
         return "ahead"
 
     if not opts.apply:
         report.local = f"{target}..{was}"
-        keep = f", rebase onto {target} keeps both" if b != "main" else ""
+        keep = f", rebase onto {label} keeps both" if b != "main" else ""
         report.notes += [f"{b} diverged{keep}", f"{b} reset (dry-run)"]
         return "diverged"
     git.wipe(opts.bin)
     if not git.tracked_clean():
         report.notes.append("dirty")
         return "blocked"
-    if not git.do("reset", "--quiet", "--hard", target):  # pragma: no cover
-        return None
+    if not git.do("reset", "--quiet", "--keep", target):
+        report.notes.append(f"{b} blocked")
+        return "blocked"
     report.local = f"{target}..{was}"
     report.came = f"{was}..{target}"
     report.notes.append(f"{b} reset")

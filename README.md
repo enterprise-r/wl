@@ -40,10 +40,10 @@ flowchart LR
 
 ## Install
 
-Needs `git`, `gh` (unless running in no-gh or local mode), and Python 3.12 or newer, standard
-library only; the installer also needs bash 4.4 or newer and `curl`. It asks what to check out
-(`main`, a tag or another branch), whether to add bash completion, and whether to add the agent
-skill:
+Needs `git` 2.45 or newer, `gh` 2.49 or newer (unless running in no-gh or local mode), and
+Python 3.12 or newer, standard library only; the installer also needs bash 4.4 or newer and
+`curl`. It asks what to check out (`main`, a tag or another branch), whether to add bash
+completion, and whether to add the agent skill:
 
 ```sh
 bash <(curl -fsSL https://raw.githubusercontent.com/enterprise-r/wl/main/install.sh)

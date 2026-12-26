@@ -2,12 +2,29 @@
 
 import os
 import subprocess
+from pathlib import Path
+
+ORIGIN_MAIN = "refs/remotes/origin/main"
+FETCH = ("fetch", "--prune", "--quiet", "--no-auto-maintenance")
+PUSH = ("-c", "advice.pushUpdateRejected=false", "push", "--quiet")
+
+
+def head_ref(branch):
+    return f"refs/heads/{branch}"
+
+
+def remote_ref(branch):
+    return f"refs/remotes/origin/{branch}"
 
 
 def run(*args, stderr=None):
     """Run a git command and return CompletedProcess, letting its errors through."""
     return subprocess.run(
-        ["git", *args], check=False, stdout=subprocess.PIPE, stderr=stderr, text=True
+        ["git", "-c", "log.showSignature=false", *args],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=stderr,
+        text=True,
     )
 
 
@@ -36,22 +53,59 @@ def fast_forward(target):
     return do("-c", "advice.diverging=false", "merge", "--quiet", "--ff-only", target)
 
 
-FETCH = ("fetch", "--prune", "--quiet", "--no-auto-maintenance")
-
-
 def fetch(*args):
     return do(*FETCH, *args)
 
 
 def on_origin(branch):
     """Ask origin whether it has branch, or None when it cannot be reached."""
-    p = run("ls-remote", "--exit-code", "origin", f"refs/heads/{branch}")
+    p = run(
+        "ls-remote",
+        "--exit-code",
+        "origin",
+        head_ref(branch),
+        stderr=subprocess.DEVNULL,
+    )
     return {0: True, 2: False}.get(p.returncode)
+
+
+def too_old():
+    """True when git is older than 2.45, the first that refuses to reset a branch another
+    worktree has."""
+    major, minor = stdout("version").split()[2].split(".")[:2]
+    return (int(major), int(minor)) < (2, 45)
 
 
 def head_branch():
     """Return current branch short name, or None if detached."""
-    return stdout("symbolic-ref", "--quiet", "--short", "HEAD")
+    ref = stdout("symbolic-ref", "--quiet", "HEAD") or ""
+    return ref.removeprefix("refs/heads/") if ref.startswith("refs/heads/") else None
+
+
+def rebase_state(name, cwd="."):
+    """The lines of file name of a rebase in progress in the worktree at cwd, of either
+    backend, or None."""
+    for folder in ("rebase-merge", "rebase-apply"):
+        path = Path(cwd, stdout("-C", cwd, "rev-parse", "--git-path", f"{folder}/{name}"))
+        try:
+            return path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+    return None
+
+
+def rebasing():
+    """True when a git rebase is in progress, as git status tells it: a rebase-merge folder,
+    or a rebase-apply folder without the applying file of git am."""
+    merge = Path(stdout("rev-parse", "--git-path", "rebase-merge"))
+    apply = Path(stdout("rev-parse", "--git-path", "rebase-apply"))
+    return merge.is_dir() or (apply.is_dir() and not (apply / "applying").exists())
+
+
+def rebase_branch():
+    """Short branch name of an in-progress rebase, or None."""
+    head = (rebase_state("head-name") or [""])[0]
+    return head.removeprefix("refs/heads/") if head.startswith("refs/heads/") else None
 
 
 def has_ref(ref):
@@ -60,12 +114,12 @@ def has_ref(ref):
 
 def has_branch(branch):
     """Return True if branch exists locally."""
-    return ok("show-ref", "--verify", "--quiet", f"refs/heads/{branch}")
+    return ok("show-ref", "--verify", "--quiet", head_ref(branch))
 
 
 def upstream_gone(branch):
     """True when branch tracks an upstream whose ref is gone."""
-    upstream = stdout("for-each-ref", "--format=%(upstream)", f"refs/heads/{branch}")
+    upstream = stdout("for-each-ref", "--format=%(upstream)", head_ref(branch))
     return bool(upstream) and not has_ref(upstream)
 
 
@@ -85,19 +139,32 @@ def is_ancestor(anc, desc):
 def landed(commit, merged_shas=()):
     """True when origin/main contains commit, merging it into origin/main changes nothing,
     or its SHA is in merged_shas."""
-    if is_ancestor(commit, "origin/main"):
+    if is_ancestor(commit, ORIGIN_MAIN):
         return True
-    merge = stdout("merge-tree", "--write-tree", "origin/main", commit)
-    main_tree = stdout("rev-parse", "origin/main^{tree}")
+    merge = stdout("merge-tree", "--write-tree", ORIGIN_MAIN, commit)
+    main_tree = stdout("rev-parse", f"{ORIGIN_MAIN}^{{tree}}")
     if merge and main_tree and merge.splitlines()[0] == main_tree:
         return True
     return bool(merged_shas) and rev_parse(commit) in merged_shas
 
 
+def main_ahead():
+    """True when local main has commits origin/main does not."""
+    return has_branch("main") and not is_ancestor(head_ref("main"), ORIGIN_MAIN)
+
+
+def switch_main():
+    """Switch to main reset to origin/main, so check main_ahead first: True if it did, else
+    git's error is on stderr, as when another worktree has main. main keeps its upstream, or
+    tracks origin/main when new."""
+    track = "--no-track" if has_branch("main") else "--track"
+    return do("switch", "--quiet", "-C", "main", track, ORIGIN_MAIN)
+
+
 def patch_id(commit):
     """The stable patch-id of what commit changes over origin/main."""
     diff = subprocess.run(
-        ["git", "diff", "--no-color", "--no-ext-diff", f"origin/main...{commit}"],
+        ["git", "diff", "--no-color", "--no-ext-diff", f"{ORIGIN_MAIN}...{commit}"],
         check=False,
         capture_output=True,
     )
@@ -116,14 +183,15 @@ def tracked_clean():
 
 def dirty():
     """Return True if the working tree has uncommitted or untracked changes."""
-    return bool(stdout("status", "--porcelain", strip=False))
+    return bool(stdout("status", "--porcelain", "--untracked-files=normal", strip=False))
 
 
 def wipe(enabled):
-    """Reset working tree and clean untracked files when enabled (BIN=1)."""
+    """Reset working tree and clean untracked files when enabled (BIN=1), git saying what it
+    could not."""
     if enabled:
-        run("reset", "--quiet", "--hard", "HEAD")
-        run("clean", "-fdq")
+        do("reset", "--quiet", "--hard", "HEAD")
+        do("clean", "-fdq")
 
 
 # The lease: origin/<branch> as last taken into <branch>. A forced push replaces nothing newer.
@@ -135,8 +203,8 @@ def _lease_ref(branch):
 
 def save_lease(branch):
     """Save origin/<branch> as the lease when <branch> contains it."""
-    remote = rev_parse(f"refs/remotes/origin/{branch}")
-    if remote and is_ancestor(remote, branch):
+    remote = rev_parse(remote_ref(branch))
+    if remote and is_ancestor(remote, head_ref(branch)):
         run("update-ref", _lease_ref(branch), remote)
 
 
@@ -144,24 +212,23 @@ def drop_lease(branch):
     ok("update-ref", "-d", _lease_ref(branch))
 
 
-def lease_refusal(branch, remote):
+def lease_refusal(branch, remote, local):
     """The lines saying why origin/<branch>, at remote, may not be replaced; none when it is
-    the saved lease or in <branch>."""
-    if is_ancestor(remote, branch):
+    the saved lease or in local."""
+    if is_ancestor(remote, local):
         return []
     saved = rev_parse(_lease_ref(branch))
     if saved == remote:
         return []
-    log = stdout("log", "--reverse", "--format=origin %h %s", f"{branch}..{remote}") or ""
+    log = stdout("log", "--reverse", "--format=origin %h %s", f"{local}..{remote}") or ""
     why = "moved on origin since up" if saved else "never up"
     return [*log.splitlines(), f"{branch} {why}, rebase it"]
 
 
-def push_lease(branch, sha, commit=None):
-    """Force-push branch, or commit as branch, over origin at sha with lease and update the
-    saved lease."""
-    ref = f"{commit}:refs/heads/{branch}" if commit else branch
-    if not do("push", "--quiet", f"--force-with-lease={branch}:{sha}", "origin", ref):
+def push_lease(branch, sha, commit):
+    """Force-push commit as branch over origin at sha with lease and update the saved lease."""
+    target = head_ref(branch)
+    if not do(*PUSH, f"--force-with-lease={target}:{sha}", "origin", f"{commit}:{target}"):
         return False
     save_lease(branch)
     return True
@@ -169,32 +236,38 @@ def push_lease(branch, sha, commit=None):
 
 def own_base(branch, remote):
     """Where local commits of branch start: the lease when branch contains it, else fork point,
-    and never before its merge-base with origin/main."""
+    and never before its merge-base with origin/main. None when branch and remote share no
+    history."""
+    local = head_ref(branch)
+    base = stdout("merge-base", remote, local)
+    if not base:
+        return None
     saved = rev_parse(_lease_ref(branch))
-    if saved and is_ancestor(saved, branch):
+    if saved and is_ancestor(saved, local):
         base = saved
     else:
-        base = stdout("merge-base", "--fork-point", remote, branch) or stdout(
-            "merge-base", remote, branch
-        )
-    main = stdout("merge-base", "origin/main", branch)
+        base = stdout("merge-base", "--fork-point", remote, local) or base
+    main = stdout("merge-base", ORIGIN_MAIN, local)
     return main if main and is_ancestor(base, main) else base
 
 
-def unpush(branch):
-    """Delete origin/<branch>. Returns (ok, line): ok is False only when origin refused for a
-    reason other than branch protection (GH013, GH006). line says why it is still there, empty
-    when it is gone, also when another deleted it first, as GitHub does on merge. Git speaks
+def unpush(branch, expected):
+    """Delete origin/<branch> only if it is still at expected. Returns (ok, line): ok is False
+    only when origin refused for a reason other than branch protection (GH013, GH006). line
+    says why it is still there, empty when it is gone, also when another deleted it first, as
+    GitHub does on merge. Removes any stale local remote-tracking ref when gone. Git speaks
     English, its reasons read by prefix."""
+    target = head_ref(branch)
     p = subprocess.run(
-        ["git", "push", "origin", "--delete", branch],
-        env={**os.environ, "LC_ALL": "C"},
+        ["git", *PUSH, "origin", f"--force-with-lease={target}:{expected}", f":{target}"],
         check=False,
+        env={**os.environ, "LC_ALL": "C"},
+        text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        text=True,
     )
     if p.returncode == 0 or on_origin(branch) is False:
+        ok("update-ref", "-d", remote_ref(branch), expected)
         return True, ""
     if "GH013" in p.stdout or "GH006" in p.stdout:
         return True, f"kept origin/{branch} (protected)"

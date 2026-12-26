@@ -10,3 +10,4 @@ GROUPS = {
     "Inspect": inspect.COMMANDS,
 }
 COMMANDS = {name: handler for group in GROUPS.values() for name, handler in group.items()}
+READ_ONLY = frozenset(inspect.COMMANDS) | {"checks", "branches"}

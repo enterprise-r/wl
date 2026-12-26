@@ -2,6 +2,8 @@
 
 import json
 import os
+import shutil
+import subprocess
 import unittest
 
 from tests.fixture import FORK_GH, PR_OPEN_GH, SandboxCase
@@ -334,6 +336,9 @@ class Unready(SandboxCase):
         self.git("fetch", "-q", "--prune", "origin")
         self.git("branch", "-q", "-D", "main")
         for step, out in (
+            (("push",), (1, ["no origin/main"])),
+            (("pr",), (1, ["no origin/main"])),
+            (("close", "--no-gh"), (1, ["no origin/main"])),
             (("ready", "--no-gh"), (1, ["no origin/main"])),
             (("fixup", tip), (1, ["no origin/main"])),
             (("sign",), (1, ["no origin/main"])),
@@ -347,8 +352,70 @@ class Unready(SandboxCase):
         self.git("push", "-q", "origin", "--delete", "w")
         self.assertEqual(self.wl("up"), (1, ["no origin/main"]))
 
+    def test_branch_scope_finds_the_branch_being_rebased(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("switch", "-q", "main")
+        self.commit("f", "c\n", "Main c")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "w")
+        p = subprocess.run(
+            ["git", "rebase", "origin/main"],
+            check=False,
+            cwd=self.repo,
+            env=self.env,
+            capture_output=True,
+        )
+        self.assertNotEqual(p.returncode, 0)
+        msg = "rebase in progress, finish or abort it"
+        self.assertEqual(self.wl("push", env={"BRANCH": "w"}), (1, [msg]))
+        self.assertEqual(self.wl("push", env={"BRANCH": "other"}), (0, []))
+
+    def test_a_git_older_than_2_45_stops_commands_that_act(self):
+        self.commit("f", "b\n", "Say b [w]")
+        real = shutil.which("git")
+        shim = os.path.join(self.dir, "bin", "git")
+        with open(shim, "w") as f:
+            f.write(
+                "#!/bin/sh\n"
+                "for a; do last=$a; done\n"
+                '[ "$last" = version ] && echo "git version 2.44.2" && exit 0\n'
+                f'exec "{real}" "$@"\n'
+            )
+        os.chmod(shim, 0o755)
+        self.assertEqual(self.wl("push"), (2, []))
+        self.assertEqual(self.stderr, "wl: needs git 2.45 or newer\n")
+        self.assertEqual(self.wl("worklog")[0], 0)
+
+    def test_log_show_signature_and_hidden_untracked_config_do_not_break_wl(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        n = int(self.env["GIT_CONFIG_COUNT"])
+        exotic = {
+            "GIT_CONFIG_COUNT": str(n + 2),
+            f"GIT_CONFIG_KEY_{n}": "log.showSignature",
+            f"GIT_CONFIG_VALUE_{n}": "true",
+            f"GIT_CONFIG_KEY_{n + 1}": "status.showUntrackedFiles",
+            f"GIT_CONFIG_VALUE_{n + 1}": "no",
+        }
+        self.assertEqual(self.wl("sign", "--local", env=exotic), (0, ["-"]))
+        self.assertEqual(self.wl("ready", "--no-gh", env=exotic), (0, ["-"]))
+        self.assertEqual(self.wl("close", "--no-gh", env=exotic)[0], 0)
+        code, out = self.wl("worklog", "--json", env=exotic)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.loads(out[0])["commits"][0]["subject"], "Say b")
+        with open(os.path.join(self.repo, "untracked.txt"), "w") as f:
+            f.write("u\n")
+        self.assertEqual(self.wl("dirty", env=exotic), (0, ["?? untracked.txt"]))
+        self.assertEqual(
+            self.wl("reset", env=exotic), (0, ["?? untracked.txt", "reset (dry-run)"])
+        )
+        self.assertIn("dirty", self.wl("tips", env=exotic)[1][0])
+        self.assertEqual(self.wl("reset", "--apply", env=exotic), (0, ["reset"]))
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "untracked.txt")))
+
     def test_detached_steps_say_so(self):
         self.git("switch", "-q", "--detach")
+        self.assertEqual(self.wl("push", env={"BRANCH": "w"}), (0, []))
         for step in ("checks", "up"):
             with self.subTest(step):
                 self.assertEqual(self.wl(step), (1, ["detached"]))

@@ -52,9 +52,9 @@ def _line(opts):
 
 
 def _main(_opts):
-    if not git.has_ref("origin/main"):
+    if not git.has_ref(git.ORIGIN_MAIN):
         return 0, None, "no origin/main"
-    counts = plus_minus("HEAD...origin/main")
+    counts = plus_minus(f"HEAD...{git.ORIGIN_MAIN}")
     if counts is None:  # pragma: no cover
         return 0, None, "no origin/main"
     return 0, counts, format_plus_minus(counts)

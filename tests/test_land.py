@@ -88,22 +88,143 @@ class Close(PullRequestCase):
         self.git("push", "-q", "origin", "w:main")
         self.assertEqual(self.wl("close"), (0, ["w closed"]))
 
-    def test_a_dirty_checkout_warns_on_dry_run_and_is_refused_before_landing(self):
+    def test_close_only_accepts_open_pull_requests_targeting_main(self):
+        self.prs(check_run("test"))
+        path = os.path.join(self.dir, "bin", "prs")
+        with open(path) as f:
+            prs = json.load(f)
+        prs[0]["baseRefName"] = "other"
+        with open(path, "w") as f:
+            json.dump(prs, f)
+        self.assertEqual(self.wl("close", "--apply"), (1, ["w has no open pull request"]))
+        self.assertNotEqual(self.git("rev-parse", "origin/main"), self.tip)
+        listed = [c for c in self.calls() if c.startswith("pr list") and "--base main" in c]
+        self.assertTrue(listed, self.calls())
+
+    def test_close_refuses_when_local_main_has_unpushed_commits(self):
+        self.prs(check_run("test"))
+        old_origin_main = self.git("rev-parse", "origin/main")
+        self.git("switch", "-q", "main")
+        self.commit("m", "m\n", "Local main")
+        self.git("switch", "-q", "w")
+        for args in ((), ("--apply",), ("--no-merge",), ("--no-merge", "--apply")):
+            with self.subTest(args):
+                self.assertEqual(
+                    self.wl("close", *args),
+                    (1, ["main has local commits, switch to main to resolve"]),
+                )
+                self.assertEqual(self.git("rev-parse", "origin/main"), old_origin_main)
+                self.assertEqual(self.git("branch", "--show-current"), "w")
+
+    def test_close_lands_once_local_main_commits_are_moved_as_skill_says(self):
+        self.prs(check_run("test"))
+        self.git("switch", "-q", "main")
+        local = self.commit("m", "m\n", "Local main")
+        self.git("switch", "-q", "w")
+        self.assertEqual(self.wl("close", "--apply")[0], 1)
+        self.git("branch", "-q", "m", "main")
+        self.git("branch", "-q", "-f", "main", "origin/main")
+        self.assertEqual(
+            self.wl("close", "--apply"), (0, ["w fast-forwarded", "r#94 closed", "w closed"])
+        )
+        self.assertEqual(self.git("rev-parse", "main"), self.tip)
+        self.assertEqual(self.git("rev-parse", "m"), local)
+
+    def test_landed_close_closes_pr_and_issues_before_a_blocked_switch_to_main(self):
+        self.prs(check_run("test"))
+        self.git("push", "-q", "origin", "w:main")
+        other = self.other("main")
+        with open(os.path.join(other, "extra"), "w") as f:
+            f.write("from main\n")
+        self.git("add", "extra", cwd=other)
+        self.git("commit", "-q", "-m", "Add extra", cwd=other)
+        self.git("push", "-q", "origin", "main", cwd=other)
+        with open(os.path.join(self.repo, "extra"), "w") as f:
+            f.write("untracked\n")
+        self.assertEqual(
+            self.wl("close"),
+            (1, ["warning: dirty checkout!", "#5 closed", "r#94 closed", "main blocked"]),
+        )
+        self.assertIn("extra", self.stderr)
+        self.assertEqual(self.git("branch", "--show-current"), "w")
+        with open(os.path.join(self.repo, "extra")) as f:
+            self.assertEqual(f.read(), "untracked\n")
+
+    def test_landed_close_refuses_when_local_main_has_unpushed_commits(self):
+        self.prs(check_run("test"))
+        self.git("push", "-q", "origin", "w:main")
+        self.git("switch", "-q", "main")
+        self.commit("m", "m\n", "Local main")
+        self.git("switch", "-q", "w")
+        self.assertEqual(
+            self.wl("close"), (1, ["main has local commits, switch to main to resolve"])
+        )
+        self.assertFalse([c for c in self.calls() if c.endswith(("close", "completed"))])
+        self.assertEqual(self.git("branch", "--show-current"), "w")
+
+    def test_close_refuses_a_checkout_with_uncommitted_changes(self):
         self.prs(check_run("test"))
         with open(os.path.join(self.repo, "f"), "w") as f:
-            f.write("dirty\n")
-        code, out = self.wl("close")
-        self.assertEqual(
-            (code, out[0], out[-1]), (0, "warning: dirty checkout!", "w closed (dry-run)")
-        )
+            f.write("edit\n")
         self.assertEqual(self.wl("close", "--apply"), (1, ["dirty"]))
         self.assertNotEqual(self.git("rev-parse", "origin/main"), self.tip)
-        self.assertEqual(self.git("branch", "--show-current"), "w")
+
+    def test_close_refuses_an_unborn_branch_whose_origin_has_commits(self):
+        self.git("switch", "-q", "--orphan", "unb")
+        self.git("push", "-q", "origin", f"{self.tip}:refs/heads/unb")
         self.assertEqual(
-            self.wl("close", "--apply", env={"BIN": "1"}),
-            (0, ["w fast-forwarded", "r#94 closed", "w closed"]),
+            self.wl("close", "--no-gh", "--apply"), (1, ["unb differs from origin/unb"])
         )
-        self.assertEqual(self.git("rev-parse", "origin/main"), self.tip)
+        self.assertNotEqual(self.git("rev-parse", "origin/main"), self.tip)
+
+    def test_close_asks_gh_only_for_pull_requests_on_main(self):
+        self.prs(check_run("test"))
+        with open(os.path.join(self.dir, "bin", "merged"), "w") as f:
+            json.dump([{"headRefOid": self.tip, "baseRefName": "other"}], f)
+        with open(os.path.join(self.dir, "bin", "gh"), "w") as f:
+            f.write(
+                '#!/bin/sh\nd=$(dirname "$0")\n'
+                'case " $* " in *" merged "*) f=merged ;; *) f=prs ;; esac\n'
+                "while [ $# -gt 0 ]; do case $1 in --base) b=$2 ;; esac; shift; done\n"
+                'exec jq --arg b "$b" "map(select((.baseRefName // \\$b) == \\$b))" "$d/$f"\n'
+            )
+        self.assertEqual(
+            self.wl("close")[1],
+            ["w fast-forwarded (dry-run)", "r#94 closed (dry-run)", "w closed (dry-run)"],
+        )
+
+    def test_close_says_when_git_does_not_delete_the_branch(self):
+        self.git("push", "-q", "origin", "w:main")
+        self.git("switch", "-q", "-c", "v", "origin/main")
+        self.commit("v", "v\n", "Add v [v]")
+        self.git("push", "-q", "-u", "origin", "v", "v:main")
+        self.git("worktree", "add", "-q", "--force", os.path.join(self.dir, "wt-v"), "v")
+        self.assertEqual(self.wl("close", "--no-gh"), (1, ["v not deleted"]))
+        self.assertIn("used by worktree", self.stderr)
+
+    def test_close_says_which_issue_gh_does_not_close(self):
+        self.prs(check_run("test"))
+        self.assertEqual(
+            self.wl("close", "--apply", env={"FAIL_GH": "issue close"}),
+            (1, ["w fast-forwarded", "r#94 not closed", "w closed"]),
+        )
+
+    def test_discarding_close_says_when_gh_does_not_close_the_pull_request(self):
+        self.prs()
+        self.assertEqual(
+            self.wl("close", "--no-merge", "--apply", env={"FAIL_GH": "pr close"}),
+            (1, ["#5 not closed", "w discarded"]),
+        )
+
+    def test_a_comment_after_requested_changes_does_not_hide_them(self):
+        self.prs(
+            check_run("test"),
+            reviews=[
+                review("r", "CHANGES_REQUESTED", self.tip),
+                review("r", "COMMENTED", self.tip, at="2026-01-02T00:00:00Z"),
+            ],
+        )
+        self.assertEqual(self.wl("close", "--apply"), (1, ["#5 has changes requested"]))
 
 
 class Refusals(PullRequestCase):
@@ -124,7 +245,7 @@ class Refusals(PullRequestCase):
         self.prs(check_run("test"), reviews=[review("r", "CHANGES_REQUESTED", self.tip)])
         with open(os.path.join(self.dir, "bin", "prs")) as f:
             [pr] = json.load(f)
-        pr["isDraft"], pr["latestReviews"] = True, pr["reviews"]
+        pr["isDraft"] = True
         with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
             json.dump([pr], f)
         self.assertEqual(
@@ -197,11 +318,17 @@ class Refusals(PullRequestCase):
         self.git("worktree", "add", "-q", wt, "w")
         self.assertEqual(
             self.wl("prune", "--apply", env={**env, "SAYS": "no"}),
-            (1, ["origin/w not deleted: ! [remote rejected] w (pre-receive hook declined)"]),
+            (
+                1,
+                [
+                    "origin/w not deleted: ! [remote rejected] w (pre-receive hook declined)",
+                    "w not deleted",
+                ],
+            ),
         )
         self.assertEqual(
             self.wl("prune", "--apply", env={**env, "SAYS": "GH013: rules"}),
-            (1, ["kept origin/w (protected)"]),
+            (1, ["kept origin/w (protected)", "w not deleted"]),
         )
         self.git("worktree", "remove", wt)
         self.assertEqual(
@@ -225,6 +352,7 @@ class Refusals(PullRequestCase):
         }
         german = subprocess.run(
             ["git", "push", "origin", "--delete", "w"],
+            check=False,
             cwd=self.repo,
             env={**self.env, **env},
             capture_output=True,
@@ -241,9 +369,57 @@ class Refusals(PullRequestCase):
 class Prune(SandboxCase):
     """prune lists every branch that --apply deletes, and keeps what has not landed."""
 
+    # gh pr list: the stub's pull requests on its --base.
     gh = """#!/bin/sh
-cat "$(dirname "$0")/prs"
+while [ $# -gt 0 ]; do case $1 in --base) b=$2 ;; esac; shift; done
+exec jq --arg b "$b" 'map(select((.baseRefName // $b) == $b))' "$(dirname "$0")/prs"
 """
+
+    def test_prune_removes_stale_remote_ref_when_deleted_elsewhere(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w", "w:main")
+        self.git("switch", "-q", "main")
+        hook = os.path.join(self.origin, "hooks", "pre-receive")
+        with open(hook, "w") as f:
+            f.write(
+                "#!/bin/sh\nwhile read old new ref; do\n"
+                '  [ "$ref" != refs/heads/w ] || { git update-ref -d "$ref"; exit 1; }\ndone\n'
+            )
+        os.chmod(hook, 0o755)
+        code, out = self.wl("prune", "--no-gh", "--apply")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(
+            subprocess.run(
+                ["git", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/w"],
+                check=False,
+                cwd=self.repo,
+                env=self.env,
+            ).returncode,
+            1,
+        )
+
+    def test_prune_ignores_non_main_merged_pr_and_colliding_local_tag(self):
+        tip = self.commit("f", "b\n", "Unmerged [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("tag", "w", "origin/main")
+        self.git("switch", "-q", "main")
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            json.dump(
+                [
+                    {
+                        "headRefName": "w",
+                        "headRefOid": tip,
+                        "baseRefName": "release",
+                        "isCrossRepository": False,
+                    }
+                ],
+                f,
+            )
+        self.assertEqual(self.wl("prune", "--apply"), (0, ["-"]))
+        self.assertEqual(self.git("rev-parse", "refs/heads/w"), tip)
+        self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), tip)
+        self.git("push", "-q", "origin", ":refs/heads/w")
+        self.assertEqual(self.wl("prune", "--no-gh"), (0, ["kept w (unmerged)"]))
 
     def test_a_landed_branch_level_with_its_upstream_is_listed_too(self):
         self.commit("f", "b\n", "Say b [w]")

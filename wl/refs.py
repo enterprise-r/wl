@@ -122,9 +122,9 @@ def subject_at(lines):
     )
 
 
-def commit_msg(path):
+def commit_msg(path, branch=None):
     """Tag the commit message file at path when on a workline and not merging."""
-    branch = workline()
+    branch = branch or workline()
     if not branch or _git("rev-parse", "-q", "--verify", "MERGE_HEAD"):
         return 0
     lines = Path(path).read_text(encoding="utf-8").split("\n")
@@ -143,12 +143,15 @@ def rewrite_todo(path):  # pragma: no cover, run as ready's rebase editor
 
 def main(argv=None):  # pragma: no cover, run as ready's rebase editor
     argv = sys.argv[1:] if argv is None else list(argv)
-    if len(argv) != 2 or argv[0] not in ("commit-msg", "todo"):
-        print("usage: refs commit-msg <file>\n       refs todo <file>", file=sys.stderr)
-        return 2
-    if argv[0] == "todo":
+    if len(argv) == 2 and argv[0] == "todo":
         return rewrite_todo(argv[1])
-    return commit_msg(argv[1])
+    if len(argv) in (2, 3) and argv[0] == "commit-msg":
+        return commit_msg(argv[-1], argv[1] if len(argv) == 3 else None)
+    print(
+        "usage: refs commit-msg [branch] <file>\n       refs todo <file>",
+        file=sys.stderr,
+    )
+    return 2
 
 
 if __name__ == "__main__":  # pragma: no cover, run as ready's rebase editor

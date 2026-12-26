@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import completion, gh, git, refs, usage
-from .commands import COMMANDS
+from .commands import COMMANDS, READ_ONLY
 from .version import read_version
 
 HELP = {"-h", "--help"}
@@ -89,6 +89,8 @@ def main(argv=None):
     except UsageError as e:
         print(f"wl: {e}", file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        return 130
 
 
 def _dispatch(cmd, args):
@@ -126,8 +128,14 @@ def _dispatch(cmd, args):
     os.chdir(top)
 
     anywhere = not opts.branch or hasattr(handler, "ANY_BRANCH")
-    if not anywhere and git.head_branch() != opts.branch:
+    if not anywhere and (git.head_branch() or git.rebase_branch()) != opts.branch:
         return 0
+    if cmd not in READ_ONLY:
+        if git.too_old():
+            raise UsageError("needs git 2.45 or newer")
+        if git.rebasing():
+            print("rebase in progress, finish or abort it")
+            return 1
     if opts.upstream and opts.gh:
         fork = gh.fork_of()
         if not fork:

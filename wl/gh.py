@@ -11,7 +11,6 @@ import time
 
 from . import git
 
-
 # origin as a fork, as fork_of gives it, once --upstream has wl work on its parent.
 FORK = None
 
@@ -26,6 +25,15 @@ def run(*args, env=None):
         capture_output=True,
         text=True,
     )
+
+
+def parse_json(text, kind):
+    """Parse JSON text expecting an instance of kind, else None."""
+    try:
+        found = json.loads(text)
+    except ValueError:
+        return None
+    return found if isinstance(found, kind) else None
 
 
 def repository():
@@ -59,17 +67,16 @@ def hushed(*args, env=None):
 
 
 def prs(state, fields, *args):
-    """List the workline's pull requests in state: those not from a fork, or under --upstream
-    those from origin. Returns None when gh failed."""
+    """List the workline's pull requests targeting main in state: those not from a fork, or
+    under --upstream those from origin. Returns None when gh failed."""
     fields += ",headRepositoryOwner" if FORK else ",isCrossRepository"
-    p = hushed("pr", "list", "--state", state, *args, "--json", fields, "-q", ".")
+    p = hushed(
+        "pr", "list", "--state", state, "--base", "main", *args, "--json", fields, "-q", "."
+    )
     if p.returncode != 0:
         return None
-    try:
-        found = json.loads(p.stdout.strip() or "[]")
-    except ValueError:
-        return None
-    if not isinstance(found, list):
+    found = parse_json(p.stdout.strip() or "[]", list)
+    if found is None:
         return None
     return [pr for pr in found if _ours(pr)]
 
@@ -97,9 +104,9 @@ def fork_of():
     owner, name = origin().split("/")
     fields = ("-f", f"owner={owner}", "-f", f"repo={name}", "-f", f"query={FORK_QUERY}")
     p = hushed("api", "graphql", *fields, "--jq", ".data.repository")
-    if p.returncode != 0:
+    repo = parse_json(p.stdout, dict) if p.returncode == 0 else None
+    if repo is None:
         return None
-    repo = json.loads(p.stdout)
     parent = repo["parent"]
     if not parent:
         return {}
@@ -292,11 +299,11 @@ def checks(pr):
 def _wait_head(branch, pr):
     """Wait briefly for the PR head to catch up to origin/<branch> after a push, or None on gh
     error."""
-    remote = git.rev_parse(f"refs/remotes/origin/{branch}")
+    remote = git.rev_parse(git.remote_ref(branch))
     if not remote or not pr["head"] or pr["head"] == remote:
         return pr
     if git.fetch("origin"):
-        remote = git.rev_parse(f"refs/remotes/origin/{branch}")
+        remote = git.rev_parse(git.remote_ref(branch))
     deadline = time.monotonic() + HEAD_WAIT
     while remote and pr["head"] and pr["head"] != remote and time.monotonic() < deadline:
         time.sleep(HEAD_POLL)
@@ -337,11 +344,8 @@ def passed(shas):
     )
     fields = ("-F", "owner={owner}", "-F", "repo={repo}", "-f", f"query={query}")
     p = hushed("api", "graphql", *fields, "--jq", ".data.repository")
-    try:
-        repo = json.loads(p.stdout) if p.returncode == 0 else None
-    except ValueError:
-        repo = None
-    if not isinstance(repo, dict):
+    repo = parse_json(p.stdout, dict) if p.returncode == 0 else None
+    if repo is None:
         return None
     out = set()
     for i, sha in enumerate(shas):
@@ -365,15 +369,17 @@ def open_pr(branch, fields):
     return None if found is None else next(iter(found), {})
 
 
-def new_body(existing, issues, pending=None):
-    """Build a pull request body: the commit subjects over origin/main, then a Closes line for
-    each issue, those of the existing body first. pending, the shas whose checks have not
-    passed, lists each subject as a task, checked where its checks passed. With none, each
+def new_body(existing, issues, tip, pending=None):
+    """Build a pull request body: the commit subjects over origin/main up to tip, then a Closes
+    line for each issue, those of the existing body first. pending, the shas whose checks have
+    not passed, lists each subject as a task, checked where its checks passed. With none, each
     subject keeps its dash."""
     if pending is None:
-        commits = git.stdout("log", "--reverse", "--format=- %s", "origin/main..HEAD")
+        commits = git.stdout("log", "--reverse", "--format=- %s", f"{git.ORIGIN_MAIN}..{tip}")
     else:
-        log = git.stdout("log", "--reverse", "--format=%H %s", "origin/main..HEAD") or ""
+        log = (
+            git.stdout("log", "--reverse", "--format=%H %s", f"{git.ORIGIN_MAIN}..{tip}") or ""
+        )
         lines = []
         for line in log.splitlines():
             sha, subject = line.partition(" ")[::2]

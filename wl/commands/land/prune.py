@@ -17,15 +17,15 @@ def run(opts):
             return 1
         merged = tips_by_branch(prs)
 
-    on_origin = [] if opts.local else prunable_on_origin(merged)
+    on_origin = {} if opts.local else prunable_on_origin(merged)
     here, unmerged = prunable_here(on_origin, merged)
     if not on_origin and not here and not unmerged:
         print("-")
     ok = True
-    for b in on_origin:
-        ok &= _delete_on_origin(b, opts.apply)
-    for b in here:
-        ok &= _delete_here(b, opts.apply)
+    for b, sha in on_origin.items():
+        ok &= _delete_on_origin(b, sha, opts.apply)
+    for b, sha in here.items():
+        ok &= _delete_here(b, sha, opts.apply)
     for b in unmerged:
         print(f"kept {b} (unmerged)")
     return 0 if ok else 1
@@ -40,48 +40,48 @@ def tips_by_branch(prs):
 
 
 def prunable_on_origin(merged):
-    """The branches on origin at the tip of a merged pull request, given merged as tips by
-    branch, or landed by git alone when merged is None; never main or archive/."""
+    """{branch: sha} of branches on origin at the tip of a merged pull request, given merged as
+    tips by branch, or landed by git alone when merged is None; never main or archive/."""
     refs = git.stdout(
         "for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", "refs/remotes/origin"
     )
-    names = []
+    found = {}
     for line in (refs or "").splitlines():
         b, sha = line.split()
         if b in ("main", "HEAD") or b.startswith("archive/"):
             continue
         if git.landed(sha) if merged is None else sha in merged.get(b, ()):
-            names.append(b)
-    return names
+            found[b] = sha
+    return found
 
 
 def prunable_here(on_origin, merged):
-    """(landed, unmerged): the local branches that are landed, and those whose upstream is gone
-    or among on_origin with commits not landed; never main, the current one, or one with no
-    upstream."""
+    """(landed, unmerged): {branch: sha} of local branches that are landed, and those whose
+    upstream is gone or among on_origin with commits not landed; never main, the current one,
+    or one with no upstream."""
     current = git.head_branch()
     refs = git.stdout(
         "for-each-ref",
-        "--format=%(refname:short)\t%(upstream)\t%(upstream:track)",
+        "--format=%(refname:lstrip=2)\t%(objectname)\t%(upstream)\t%(upstream:track)",
         "refs/heads",
         strip=False,
     )
-    landed, unmerged = [], []
+    landed, unmerged = {}, []
     for line in (refs or "").splitlines():
-        b, upstream, track = line.split("\t")
+        b, sha, upstream, track = line.split("\t")
         if not upstream or b in ("main", current):
             continue
         upstream_name = upstream.removeprefix("refs/remotes/origin/")
-        if git.landed(b, (merged or {}).get(upstream_name, ())):
-            landed.append(b)
+        if git.landed(sha, (merged or {}).get(upstream_name, ())):
+            landed[b] = sha
         elif track == "[gone]" or upstream_name in on_origin:
             unmerged.append(b)
     return landed, unmerged
 
 
-def _delete_on_origin(b, apply):
-    tip = git.rev_parse(f"refs/remotes/origin/{b}", "--short")
-    ok, refusal = git.unpush(b) if apply else (True, "")
+def _delete_on_origin(b, sha, apply):
+    tip = sha[:7]
+    ok, refusal = git.unpush(b, sha) if apply else (True, "")
     if refusal:
         print(refusal)
     else:
@@ -89,11 +89,10 @@ def _delete_on_origin(b, apply):
     return ok
 
 
-def _delete_here(b, apply):
-    tip = git.rev_parse(f"refs/heads/{b}", "--short")
+def _delete_here(b, sha, apply):
     if apply:
-        if not git.do("branch", "--quiet", "-D", b):
+        if not workline.delete_branch(b, sha):
             return False
         git.drop_lease(b)
-    done(f"deleted {b} at {tip}", apply)
+    done(f"deleted {b} at {sha[:7]}", apply)
     return True

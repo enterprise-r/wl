@@ -20,7 +20,7 @@ class Move:
         b, rc = workline.current()
         if rc is not None:
             return rc
-        if not git.has_ref("origin/main"):
+        if not git.has_ref(git.ORIGIN_MAIN):
             print("no origin/main")
             return 1
         sha = _target(b, opts.target)
@@ -53,7 +53,7 @@ def _target(b, given):
     """The SHA of the commit over origin/main that given names by a prefix, alone or leading a
     line of the list; without given, of the one commit there, a repeated subject counting once.
     None once said why not."""
-    log = git.stdout("log", "--reverse", "--format=%H %h %s", "origin/main..HEAD") or ""
+    log = git.stdout("log", "--reverse", "--format=%H %h %s", f"{git.ORIGIN_MAIN}..HEAD") or ""
     commits = [line.split(" ", 2) for line in log.splitlines()]
     firsts = {}
     for c in commits:

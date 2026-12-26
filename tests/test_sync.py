@@ -70,6 +70,90 @@ class Up(SandboxCase):
         self.assertEqual([c["subject"] for c in reset["commits"]], ["Say c"])
         self.assertEqual([c["subject"] for c in reset["dropped"]], ["Say b"])
 
+    def test_diverged_reset_preserves_colliding_untracked_files_and_keeps_unrelated(self):
+        self.git("push", "-q", "-u", "origin", "w")
+        other = self.other()
+        with open(os.path.join(other, "g"), "w") as f:
+            f.write("from origin\n")
+        self.git("add", "g", cwd=other)
+        self.git("commit", "-q", "-m", "Add g", cwd=other)
+        self.git("push", "-q", "origin", "w", cwd=other)
+        head = self.commit("f", "b\n", "Say b")
+        with open(os.path.join(self.repo, "g"), "w") as f:
+            f.write("my untracked g\n")
+        with open(os.path.join(self.repo, "keep"), "w") as f:
+            f.write("unrelated\n")
+        self.assertEqual(self.wl("up", "--apply"), (1, ["w blocked"]))
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        with open(os.path.join(self.repo, "g")) as f:
+            self.assertEqual(f.read(), "my untracked g\n")
+        code, out = self.wl("up", "--apply", "--json")
+        self.assertEqual((code, json.loads(out[0])["outcome"]), (1, "blocked"))
+        self.assertEqual(json.loads(out[0])["note"], "w blocked")
+        os.remove(os.path.join(self.repo, "g"))
+        self.assertEqual(self.wl("up", "--apply")[0], 0)
+        with open(os.path.join(self.repo, "keep")) as f:
+            self.assertEqual(f.read(), "unrelated\n")
+
+    def test_joining_local_workline_behind_origin_updates_atomically_and_sets_tracking(self):
+        self.git("push", "-q", "origin", "main:v")
+        self.git("branch", "-q", "v", "main")  # local v behind origin/v, no upstream set
+        other = self.other("v")
+        with open(os.path.join(other, "g"), "w") as f:
+            f.write("g\n")
+        self.git("add", "g", cwd=other)
+        self.git("commit", "-q", "-m", "Add g [v]", cwd=other)
+        remote_tip = self.git("rev-parse", "HEAD", cwd=other)
+        self.git("push", "-q", "origin", "v", cwd=other)
+        self.git("switch", "-q", "main")
+        old_v = self.git("rev-parse", "v")
+        with open(os.path.join(self.repo, "g"), "w") as f:
+            f.write("untracked\n")
+        self.assertEqual(self.wl("up", "v"), (1, ["v blocked"]))
+        self.assertEqual(self.git("branch", "--show-current"), "main")
+        self.assertEqual(self.git("rev-parse", "v"), old_v)
+        os.remove(os.path.join(self.repo, "g"))
+        code, out = self.wl("up", "v")
+        self.assertEqual((code, out[-1]), (0, "v joined"))
+        self.assertIn("Add g [v]", out[0])
+        self.assertEqual(self.git("branch", "--show-current"), "v")
+        self.assertEqual(self.git("rev-parse", "HEAD"), remote_tip)
+        self.assertEqual(self.git("rev-parse", "--abbrev-ref", "v@{u}"), "origin/v")
+
+    def test_leaving_works_without_local_main_and_ignores_colliding_branch_tag(self):
+        self.commit("f", "b\n", "Unmerged [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("push", "-q", "origin", "--delete", "w")
+        self.git("tag", "w", "origin/main")
+        code, out = self.wl("up")
+        self.assertEqual((code, out[-1]), (1, "w unmerged"))
+        self.assertEqual(self.git("branch", "--show-current"), "w")
+        self.git("push", "-q", "origin", "refs/heads/w:refs/heads/main")
+        self.git("branch", "-q", "-D", "main")
+        self.git("remote", "add", "upstream", self.origin)
+        self.git("fetch", "-q", "upstream")
+        n = int(self.env["GIT_CONFIG_COUNT"])
+        no_guess = {
+            "GIT_CONFIG_COUNT": str(n + 1),
+            f"GIT_CONFIG_KEY_{n}": "checkout.guess",
+            f"GIT_CONFIG_VALUE_{n}": "false",
+        }
+        code, out = self.wl("up", env=no_guess)
+        self.assertEqual((code, out[-1]), (0, "w on main"))
+        self.assertEqual(self.git("branch", "--show-current"), "main")
+        self.assertEqual(self.git("rev-parse", "--abbrev-ref", "main@{u}"), "origin/main")
+
+    def test_leaving_landed_workline_never_rewinds_main_when_post_checkout_hook_fails(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w", "w:main")
+        self.git("push", "-q", "origin", "--delete", "w")
+        origin_main = self.git("rev-parse", "origin/main")
+        env = self.failing_hook("post-checkout")
+        self.assertEqual(self.wl("up", env=env), (1, ["w blocked"]))
+        self.assertEqual(self.git("branch", "--show-current"), "main")
+        self.assertEqual(self.git("rev-parse", "main"), origin_main)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
     def test_a_dirty_diverged_reset_is_refused_unless_bin(self):
         self.git("push", "-q", "-u", "origin", "w")
         other = self.other()
@@ -161,7 +245,7 @@ class Up(SandboxCase):
         self.commit("g", "g\n", "Main g")
         self.git("switch", "-q", "w")
         self.assertEqual(self.wl("up"), (1, ["main blocked"]))
-        self.assertIn("Not possible to fast-forward", self.stderr)
+        self.assertEqual(self.git("branch", "--show-current"), "w")
 
     def test_joining_says_what_keeps_it_on_main(self):
         self.git("push", "-q", "origin", "main:v")
@@ -256,6 +340,16 @@ class Reset(SandboxCase):
         self.assertEqual(self.wl("reset", "--apply"), (0, ["reset"]))
         self.assertEqual(self.wl("reset"), (0, ["-"]))
 
+    def test_apply_exits_1_when_git_cannot_discard_a_path(self):
+        ro = os.path.join(self.repo, "ro")
+        os.makedirs(ro)
+        with open(os.path.join(ro, "x"), "w") as f:
+            f.write("x\n")
+        os.chmod(ro, 0o555)
+        self.addCleanup(lambda: os.chmod(ro, 0o755))
+        self.assertEqual(self.wl("reset", "--apply"), (1, ["reset failed"]))
+        self.assertTrue(os.path.exists(os.path.join(ro, "x")))
+
 
 class Treeat(SandboxCase):
     """treeat detaches HEAD at the commit a line of tips names."""
@@ -313,6 +407,30 @@ class Branch(SandboxCase):
         self.git("push", "-q", "origin", "main:v", cwd=self.other("main"))
         self.assertEqual(self.wl("branch", "v"), (0, ["v"]))
         self.assertEqual(self.git("rev-parse", "--abbrev-ref", "v@{u}"), "origin/v")
+
+    def test_branch_does_not_fall_back_to_origin_main_when_dirty_blocks_origin_branch(self):
+        other = self.other("main")
+        with open(os.path.join(other, "f"), "w") as f:
+            f.write("from v\n")
+        self.git("commit", "-q", "-am", "Say v", cwd=other)
+        self.git("push", "-q", "origin", "HEAD:refs/heads/v", cwd=other)
+        self.git("fetch", "-q", "origin")
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("local dirty\n")
+        self.assertEqual(self.wl("branch", "v"), (1, ["v blocked"]))
+        self.assertEqual(self.git("branch", "--show-current"), "w")
+        self.assertEqual(self.git("branch", "--list", "v"), "")
+
+    def test_branch_keeps_offline_new_branch_and_fetches_before_wiping_under_bin(self):
+        self.git("remote", "set-url", "origin", os.path.join(self.dir, "offline"))
+        self.assertEqual(self.wl("branch", "off"), (0, ["off"]))
+        self.assertEqual(self.git("branch", "--show-current"), "off")
+        self.git("update-ref", "-d", "refs/remotes/origin/main")
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("keep me\n")
+        self.assertEqual(self.wl("branch", "nope", env={"BIN": "1"}), (1, ["no origin/main"]))
+        with open(os.path.join(self.repo, "f")) as f:
+            self.assertEqual(f.read(), "keep me\n")
 
     def test_a_failing_post_checkout_hook_is_not_silent(self):
         env = {**self.failing_hook("post-checkout"), "GH": "0"}
@@ -383,6 +501,11 @@ class Sign(SandboxCase):
         )
         self.assertEqual(self.git("status", "--porcelain"), "")
         self.assertEqual(self.git("log", "--format=%G?", "origin/main..HEAD"), "G")
+
+    def test_orphan_branch_unsigned_root_reports_no_merge_base(self):
+        self.git("switch", "-q", "--orphan", "alone")
+        self.commit("a", "a\n", "Alone [alone]", "--no-gpg-sign")
+        self.assertEqual(self.wl("sign", "--local"), (1, ["no merge base"]))
 
 
 class Rebase(SandboxCase):
@@ -520,6 +643,21 @@ class Rebase(SandboxCase):
         os.remove(os.path.join(self.repo, "g"))
         self.commit("g", "h\n", "Add h [w]")
         self.assertEqual(self.wl("rebase", "--apply"), (1, ["w conflicts, rebase by hand"]))
+
+    def test_unrelated_histories_and_unborn_branch_are_handled_cleanly(self):
+        self.git("switch", "-q", "--orphan", "unborn")
+        self.assertEqual(self.wl("rebase", "--local"), (0, ["-"]))
+        self.commit("a", "a\n", "Orphan local [unborn]")
+        other = self.other("main")
+        self.git("switch", "-q", "--orphan", "unborn", cwd=other)
+        self.commit_in(other, "b", "b\n", "Orphan remote [unborn]")
+        self.git("push", "-q", "origin", "unborn", cwd=other)
+        self.assertEqual(
+            self.wl("rebase"), (1, ["unborn shares no history with origin/unborn"])
+        )
+        self.assertEqual(
+            self.wl("rebase", "--apply"), (1, ["unborn shares no history with origin/unborn"])
+        )
 
     def test_conflicts_abort_cleanly_and_dirty_refused_unless_bin(self):
         self.commit("f", "b\n", "Say b [w]")

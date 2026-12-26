@@ -4,7 +4,7 @@ from ... import git, parse
 from ...output import emit, git_read, git_text
 
 OPTS = {"--json"}
-RANGE = "origin/main..HEAD"
+RANGE = f"{git.ORIGIN_MAIN}..HEAD"
 
 
 def run(opts):
@@ -12,12 +12,12 @@ def run(opts):
     if b == "main":
         emit({"branch": b, "base": None, "commits": []}) if opts.json else print("-")
         return 0
-    if not git.has_ref("origin/main"):
+    if not git.has_ref(git.ORIGIN_MAIN):
         emit({"branch": b, "base": None, "commits": []}) if opts.json else print(
             "no origin/main"
         )
         return 0
-    base = git.stdout("merge-base", "origin/main", "HEAD")
+    base = git.stdout("merge-base", git.ORIGIN_MAIN, "HEAD")
     if not base:
         print("no merge base")
         return 1

@@ -109,6 +109,8 @@ class Graft(SandboxCase):
         self.git("push", "-q", "origin", ":refs/pull/3/head")
         self.assertEqual(self.wl("graft", "3", "x"), (1, ["fetch failed"]))
         self.assertEqual(self.wl("graft", "3", "x", env={"FAIL": "view"}), (1, ["gh failed"]))
+        self.git("update-ref", "-d", "refs/heads/main", cwd=self.origin)
+        self.assertEqual(self.wl("graft", "3", "x"), (1, ["no origin/main"]))
         self.git("remote", "set-url", "origin", os.path.join(self.dir, "gone"))
         self.assertEqual(self.wl("graft", "3", "x"), (1, ["fetch failed"]))
 

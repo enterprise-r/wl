@@ -43,8 +43,8 @@ esac
 exit 0
 """
 
-# gh pr list runs jq over the stub's pull requests; gh pr checks --watch finishes them, as
-# bin/finished has them, then as bin/later has them where there is one.
+# gh pr list runs jq over the stub's pull requests on its --base; gh pr checks --watch finishes
+# them, as bin/finished has them, then as bin/later has them where there is one.
 LANDING_GH = """#!/bin/sh
 d=$(dirname "$0")
 echo "$*" >>"$d/calls"
@@ -56,8 +56,8 @@ case "$1 $2" in
       *" merged "*) echo '[]' >"$d/merged"; set -- "$@" --file "$d/merged" ;;
       *) set -- "$@" --file "$d/prs" ;;
     esac
-    while [ $# -gt 0 ]; do case $1 in -q) q=$2 ;; --file) f=$2 ;; esac; shift; done
-    exec jq -r "$q" "$f" ;;
+    while [ $# -gt 0 ]; do case $1 in -q) q=$2 ;; --file) f=$2 ;; --base) b=$2 ;; esac; shift; done
+    exec jq -r --arg b "$b" "map(select((.baseRefName // \\$b) == \\$b)) | $q" "$f" ;;
 esac
 """
 
@@ -272,7 +272,6 @@ class PullRequestCase(SandboxCase):
             "url": "https://github.com/o/r/pull/5",
             "headRefOid": self.tip if head is None else head,
             "isDraft": False,
-            "latestReviews": [],
             "reviewDecision": decision,
             "reviews": list(reviews),
             "isCrossRepository": False,

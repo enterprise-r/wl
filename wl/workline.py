@@ -35,14 +35,14 @@ def fetch(*args):
 
 def push(*args):
     """Push to origin, or print push failed under git's error. Returns True on success."""
-    if git.do("push", "--quiet", "origin", *args):
+    if git.do(*git.PUSH, "origin", *args):
         return True
     print("push failed")
     return False
 
 
-def push_lease(branch, sha, commit=None):
-    """Force-push with lease, or print push failed under git's error.
+def push_lease(branch, sha, commit):
+    """Force-push commit as branch with lease, or print push failed under git's error.
     Returns True on success."""
     if git.push_lease(branch, sha, commit):
         return True
@@ -50,9 +50,21 @@ def push_lease(branch, sha, commit=None):
     return False
 
 
-def has_commits():
-    """True if HEAD has commits over origin/main."""
-    return int(git.stdout("rev-list", "--count", "origin/main..HEAD") or "0") > 0
+def delete_branch(branch, sha):
+    """Delete branch when it is still at sha, else keep it, saying so. Returns True when
+    deleted."""
+    if git.rev_parse(git.head_ref(branch)) != sha:
+        print(f"{branch} moved locally, kept")
+        return False
+    if not git.do("branch", "--quiet", "-D", branch):
+        print(f"{branch} not deleted")
+        return False
+    return True
+
+
+def has_commits(tip):
+    """True if tip has commits over origin/main."""
+    return int(git.stdout("rev-list", "--count", f"{git.ORIGIN_MAIN}..{tip}") or "0") > 0
 
 
 def warn_dirty():
@@ -67,17 +79,18 @@ def has_unsigned(rev_range):
     return any(mark not in SIGNED for mark in marks.splitlines())
 
 
-def fixups():
+def fixups(tip):
     """List `<sha> <subject>` of fixup!, squash!, and amend! commits over origin/main."""
-    log = git.stdout("log", "--reverse", "--format=%h %s", "origin/main..HEAD") or ""
+    log = git.stdout("log", "--reverse", "--format=%h %s", f"{git.ORIGIN_MAIN}..{tip}") or ""
     return [
         line for line in log.splitlines() if re.match(r"[0-9a-f]+ (fixup|squash|amend)!", line)
     ]
 
 
-def untagged():
+def untagged(tip):
     """List `tag <sha> <subject>` of commits over origin/main missing a workline tag."""
-    log = git.stdout("log", "--reverse", "--format=pick %h %s", "origin/main..HEAD") or ""
+    rev = f"{git.ORIGIN_MAIN}..{tip}"
+    log = git.stdout("log", "--reverse", "--format=pick %h %s", rev) or ""
     return [
         "tag " + line.removeprefix("reword ")
         for line in refs.todo(log.splitlines())
@@ -87,9 +100,13 @@ def untagged():
 
 def rebase(branch, *args):
     """Rebase as args say. When it stops, abort and say why: its conflicts, or git's error.
-    Returns False then."""
+    Returns False then. Interrupted, it aborts too."""
     git.save_lease(branch)
-    p = git.run("rebase", "--quiet", *args, stderr=subprocess.PIPE)
+    try:
+        p = git.run("rebase", "--quiet", *args, stderr=subprocess.PIPE)
+    except BaseException:
+        git.ok("rebase", "--abort")
+        raise
     if p.returncode == 0:
         return True
     conflicts = git.stdout("diff", "--name-only", "--diff-filter=U")
