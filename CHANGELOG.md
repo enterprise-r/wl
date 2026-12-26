@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
+## 0.2.0 - 202612.26
+
+Battle tested. Commands act on what they inspected, and a fault leaves work intact with a way
+forward. Needs git 2.45 or newer and gh 2.49 or newer.
+
+- A rewrite or a landing keeps a branch that has moved since it was inspected.
+- Fault-injection and concurrency tests cover rewriting and landing.
+
 ## 0.1.1 - 202612.26
 
 End of early-days legacy: `wl` stands on its own as a layer over `git` and `gh`, works from
