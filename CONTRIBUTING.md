@@ -3,7 +3,8 @@
 Pull requests are welcome. `main` is a linear history of commits signed by a maintainer, each
 of which passed the checks, and it moves only by fast-forward: no merge, squash or rebase
 button lands here. GitHub enforces the history and the signatures. A maintainer reviews each
-pull request, and it lands once approved, with its checks passed.
+pull request, and it lands once approved, with its checks passed. This is how this repository
+guards its `main`, not part of `wl`: each project guards its own.
 
 ## The flow
 

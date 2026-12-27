@@ -10,8 +10,7 @@ share one.
 `wl` is new, in open beta: we use it every day, on Linux only so far
 ([#85](https://github.com/enterprise-r/wl/issues/85)). Updates are safe to take: every change
 reaches this repository's `main` reviewed, signed and fast-forwarded, as
-[CONTRIBUTING.md](CONTRIBUTING.md) describes. That is how we guard our own `main`, not part of
-`wl`: each project guards its own. Try it, and
+[CONTRIBUTING.md](CONTRIBUTING.md) describes. Try it, and
 [tell us](https://github.com/enterprise-r/wl/issues) how it goes.
 
 The [wl dojo](https://www.enterprise-r.com/blog/wl-dojo/) is the way in: nine katas, from a
