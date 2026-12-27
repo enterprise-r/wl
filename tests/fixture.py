@@ -185,10 +185,10 @@ class SandboxCase(unittest.TestCase):
         self.git("commit", "-q", *args, "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def wl(self, *args, env=None, timeout=None):
+    def wl(self, *args, cwd=None, env=None, timeout=None):
         p = subprocess.run(
             [WL, *args],
-            cwd=self.repo,
+            cwd=cwd or self.repo,
             env={**self.env, **(env or {})},
             check=False,
             capture_output=True,

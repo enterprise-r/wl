@@ -83,10 +83,19 @@ class UsageError(Exception):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
-    if not argv:
-        print(usage.overview(), file=sys.stderr)
-        return 2
     try:
+        while argv[:1] == ["-C"]:
+            if len(argv) < 2 or not argv[1]:
+                raise UsageError("-C needs a path")
+            path, argv = argv[1], argv[2:]
+            try:
+                os.chdir(path)
+            except OSError as e:
+                print(f"wl: cannot change to {path}: {e.strerror}", file=sys.stderr)
+                return 1
+        if not argv:
+            print(usage.overview(), file=sys.stderr)
+            return 2
         return _dispatch(argv[0], argv[1:])
     except UsageError as e:
         print(f"wl: {e}", file=sys.stderr)

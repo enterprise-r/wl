@@ -29,7 +29,7 @@ def _summary(handler):
 
 
 def overview():
-    lines = ["usage: wl <command> [options]"]
+    lines = ["usage: wl [-C <path>] <command> [options]"]
     for title, commands in GROUPS.items():
         lines += ["", f"{title}:"]
         lines += [f"  {name:<9} {_summary(h)}" for name, h in commands.items()]

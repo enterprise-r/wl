@@ -98,6 +98,7 @@ install() {
   if git -C "$dir" show-ref --quiet --verify "refs/tags/$ref"; then
     git -C "$dir" switch --quiet --detach "refs/tags/$ref"
   else
+    # The checkout's own wl, maybe older than -C.
     (cd "$dir" && REMOTE=1 bin/wl branch "$ref" && bin/wl up --apply) >&2
   fi
 

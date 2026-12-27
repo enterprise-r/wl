@@ -16,6 +16,7 @@ class Help(SandboxCase):
             {*COMMANDS, "commit-msg", "completion"},
             {(line.split() or [""])[0] for line in out},
         )
+        self.assertEqual(out[0], "usage: wl [-C <path>] <command> [options]")
         self.assertLessEqual(max(map(len, out)), 80)
 
     def test_command_help_lists_exactly_its_options(self):

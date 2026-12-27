@@ -195,6 +195,8 @@ but `graft` and `close` refuse it: they act as maintainer of the repository `gh`
 ## Commands
 
 `wl --help` lists the commands and `wl <command> --help` the options of one.
+`wl -C <path> <command>` runs as if started in `<path>`, as `git -C` does; each further `-C`
+resolves from the one before. It comes before the command only.
 
 - `status`: branch, dirty count, ahead/behind upstream (`line`: `!PUSH` when never pushed,
   `!GONE` when its upstream was deleted, `!HEAD` when detached) and `origin/main` (`main`), and
