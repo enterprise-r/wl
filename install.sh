@@ -42,6 +42,16 @@ ours() {
   fi
 }
 
+# Prints path $1 for a shell, from ~ when it is in $HOME.
+from_home() {
+  if [[ $1 == "$HOME"/* ]]; then
+    # shellcheck disable=SC2088 # a ~ for the reader's shell to expand
+    printf '~/%q\n' "${1#"$HOME"/}"
+  else
+    printf '%q\n' "$1"
+  fi
+}
+
 # Stops when one of $@ is a directory, which make_room does not replace.
 check_room() {
   local target
@@ -131,7 +141,7 @@ install() {
 
   echo "wl $ref in $dir"
   if [[ $(git -C "$dir" branch --show-current) ]]; then
-    echo "update: wl up --apply in $dir"
+    echo "update: wl -C $(from_home "$dir") up --apply"
   else
     echo "update: run the installer again for another tag"
   fi

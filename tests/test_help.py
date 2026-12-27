@@ -1,8 +1,11 @@
 import os
+import shlex
 import unittest
 
 from tests.fixture import SandboxCase
 from wl.commands import COMMANDS
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class Help(SandboxCase):
@@ -17,7 +20,16 @@ class Help(SandboxCase):
             {(line.split() or [""])[0] for line in out},
         )
         self.assertEqual(out[0], "usage: wl [-C <path>] <command> [options]")
-        self.assertLessEqual(max(map(len, out)), 80)
+        self.assertLessEqual(max(map(len, out[:-1])), 80)
+
+    def test_overview_ends_with_the_line_that_updates_wl_from_home_as_tilde(self):
+        for home, checkout in (
+            (os.path.dirname(ROOT), f"~/{os.path.basename(ROOT)}"),
+            (self.dir, shlex.quote(ROOT)),
+        ):
+            with self.subTest(home):
+                out = self.wl("--help", env={"HOME": home})[1]
+                self.assertEqual(out[-2:], ["To update wl, run:", f"# wl -C {checkout} up"])
 
     def test_command_help_lists_exactly_its_options(self):
         for name, handler in COMMANDS.items():

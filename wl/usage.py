@@ -1,5 +1,8 @@
 """Help text, derived from each command's docstring and OPTS."""
 
+import shlex
+from pathlib import Path
+
 from .commands import COMMANDS, GROUPS
 
 # option: (value, environment form, effect)
@@ -45,8 +48,19 @@ def overview():
         "--apply: without it they print what they would do, marked (dry-run). push and",
         "up act at once when they only fast-forward, and close when the workline has",
         "landed. The README lists every mode.",
+        "",
+        "To update wl, run:",
+        f"# wl -C {_checkout()} up",
     ]
     return "\n".join(lines)
+
+
+def _checkout():
+    """wl's own checkout, for a shell, from ~ when it is in the home directory."""
+    path, home = Path(__file__).resolve().parent.parent, Path.home().resolve()
+    if path.is_relative_to(home):
+        return "~/" + shlex.quote(str(path.relative_to(home)))
+    return shlex.quote(str(path))
 
 
 def command(name):

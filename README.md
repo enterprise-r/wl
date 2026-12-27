@@ -51,9 +51,11 @@ bash <(curl -fsSL https://raw.githubusercontent.com/enterprise-r/wl/main/install
 
 It clones into `$XDG_DATA_HOME/wl`, by default `~/.local/share/wl`, puts a `wl` that runs it in
 `~/.local/bin`, lists each file it writes or removes outside the checkout, and never edits
-`~/.bashrc`. To update a branch, `wl up --apply` in the checkout; to change what is installed,
-run the installer again. To uninstall, `install.sh --uninstall` in the checkout removes and
-lists what it installed, and prints the command that removes the checkout.
+`~/.bashrc`. To update a branch, `wl -C ~/.local/share/wl up`, as `wl --help` shows at its end;
+with `--apply`, as the installer prints it, it also resets a branch force-pushed on origin. To
+change what is installed, run the installer again. To uninstall, `install.sh --uninstall` in
+the checkout removes and lists what it installed, and prints the command that removes the
+checkout.
 
 By hand, clone and put its `bin` on `PATH`:
 

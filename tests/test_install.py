@@ -66,7 +66,7 @@ class Install(SandboxCase):
                     f"installed {self.completions}",
                     *(f"installed {s}" for s in self.skills),
                     f"wl main in {self.checkout}",
-                    f"update: wl up --apply in {self.checkout}",
+                    "update: wl -C ~/.local/share/wl up --apply",
                     f"uninstall: {self.checkout}/install.sh --uninstall",
                 ],
             ),
@@ -89,6 +89,12 @@ class Install(SandboxCase):
         for s in self.skills:
             self.assertTrue(os.path.isfile(os.path.join(s, "SKILL.md")))
         self.assertEqual(sorted(os.listdir(self.home)), [".agents", ".claude", ".local"])
+
+    def test_update_line_names_a_checkout_outside_home_in_full(self):
+        data = os.path.join(self.dir, "data")
+        self.env["XDG_DATA_HOME"] = data
+        code, out = self.install("\n\n\n")
+        self.assertEqual((code, out[-2]), (0, f"update: wl -C {data}/wl up --apply"))
 
     def test_rerun_moves_to_a_tag_and_drops_what_is_declined(self):
         self.install("\n\n\n")
@@ -115,7 +121,7 @@ class Install(SandboxCase):
         self.assertEqual(self.install("main\nnone\nno\n")[0], 0, self.stderr)
         self.assertEqual(self.git("branch", "--show-current", cwd=self.checkout), "main")
 
-    def test_rerun_or_wl_up_on_main_fast_forwards(self):
+    def test_rerun_or_the_update_line_on_main_fast_forwards(self):
         self.install("\n\n\n")
         tip = self.commit("f", "c\n", "Say c")
         self.git("push", "-q", "origin", "main")
@@ -124,8 +130,8 @@ class Install(SandboxCase):
         tip = self.commit("f", "d\n", "Say d")
         self.git("push", "-q", "origin", "main")
         up = subprocess.run(
-            [self.link, "up", "--apply"],
-            cwd=self.checkout,
+            [self.link, "-C", self.checkout, "up", "--apply"],
+            cwd=self.home,
             check=False,
             env=self.env,
             capture_output=True,
