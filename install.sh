@@ -84,7 +84,7 @@ install() {
   python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null ||
     die "needs Python 3.12 or newer as python3"
 
-  refs=$(git ls-remote --refs "$repo" 'refs/heads/*' 'refs/tags/*')
+  refs=$(git ls-remote --refs "$repo" 'refs/heads/*' 'refs/tags/v*')
   mapfile -t tags < <(printf '%s' "$refs" | sed -n 's|.*refs/tags/||p' | sort -rV)
   mapfile -t heads < <(printf '%s' "$refs" | sed -n 's|.*refs/heads/||p')
   ref=$(choose "Check out ($(printf '%s ' main "${tags[@]}")or another branch)" \

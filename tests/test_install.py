@@ -8,7 +8,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class Install(SandboxCase):
-    """install.sh from origin, a wl release history tagged v0.2.0 and v0.10.0."""
+    """install.sh from origin, a wl release history tagged v0.2.0 and v0.10.0, and a tag
+    that names no release."""
 
     def setUp(self):
         super().setUp()
@@ -24,6 +25,7 @@ class Install(SandboxCase):
         self.git("tag", "v0.2.0")
         self.commit("f", "b\n", "Say b")
         self.git("tag", "v0.10.0")
+        self.git("tag", "demo")
         self.git("push", "-q", "--tags", "origin", "main")
         self.home = os.path.join(self.dir, "home")
         os.makedirs(self.home)
@@ -199,7 +201,7 @@ class Install(SandboxCase):
         self.assertIn("usage: install.sh [--uninstall]", self.stderr)
 
     def test_asks_again_until_a_choice_and_fails_with_no_answer(self):
-        self.assertEqual(self.install("v9\n")[0], 1)
-        self.assertEqual(self.stderr.count("Check out"), 2)
+        self.assertEqual(self.install("demo\nv9\n")[0], 1)
+        self.assertEqual(self.stderr.count("Check out"), 3)
         self.assertIn("no answer: run it as bash <(curl ...)", self.stderr)
         self.assertFalse(os.path.lexists(self.checkout))
