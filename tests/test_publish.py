@@ -210,7 +210,7 @@ class Ready(SandboxCase):
         self.git("push", "-q", "origin", "w", cwd=other)
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
         code, out = self.wl("ready", "--no-gh")
-        self.assertEqual((code, out[-1]), (1, "w never up, rebase it"))
+        self.assertEqual((code, out[-1]), (1, self.refused("never up")))
         self.assertRegex(out[-2], r"^origin [0-9a-f]+ Say c \[w\]$")
 
     def test_a_dirty_apply_is_refused(self):

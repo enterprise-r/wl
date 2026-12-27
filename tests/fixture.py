@@ -200,6 +200,11 @@ class SandboxCase(unittest.TestCase):
         self.stderr = p.stderr
         return p.returncode, p.stdout.strip().splitlines()
 
+    def refused(self, why, cwd=None):
+        """The line push says when it will not replace origin/w, as it is fetched in cwd."""
+        tip = self.git("rev-parse", "--short", "origin/w", cwd=cwd)
+        return f"w {why}, rebase it or git push --force-with-lease=w:{tip} origin w"
+
     def members(self, *args):
         code, out = self.wl(*args, "--json")
         self.assertEqual(code, 0, out)

@@ -37,8 +37,9 @@ environment form of each.
 - `wl up --apply` resets a diverged workline to `origin/<w>`, dropping the commits its dry run
   lists as `local`: keep them with `wl rebase` instead, unless they are to go.
 - Run `wl up` before any rewrite, with `wl` or `git`. It saves what is on `origin` as the lease
-  a forced push checks, so nobody's commits are overwritten. Never force-push with `git`; push
-  the rewrite with `wl push --apply`.
+  a forced push checks, so nobody's commits are overwritten. Push the rewrite with
+  `wl push --apply`. Force-push with `git` only as `wl push` names it, where it refuses to drop
+  `origin` commits, and only once a member approves dropping them.
 - Apply `rebase` with `--local --apply`: it skips the fetch, so it does what the list showed.
 
 ## Steps
@@ -116,7 +117,7 @@ with git's error where git refused.
 | `<b> moved locally, kept`                                             | `<b>` gained commits while `wl` deleted it: look at them before deleting `<b>`                 |
 | `<b> shares no history with origin/<b>`                               | unrelated histories: reconcile them with `git` before pushing                                  |
 | `<b> not a workline name`                                             | rename it lowercase, with no `/`: `git branch -m <w>`                                          |
-| `<b> never up, rebase it` / `<b> moved on origin since up, rebase it` | review the `origin` commits listed, then `wl rebase` as for `diverged`                         |
+| `<b> never up, rebase it or git push ...` / `<b> moved on origin ...` | review the `origin` commits listed, then `wl rebase`; to drop them, the `git push` it names    |
 | `<b> unsigned, sign it`                                               | `wl sign --apply`, then `wl push --apply`                                                      |
 | `origin/main behind <o/r>'s main, up it`                              | `wl up`, then `wl rebase --local --apply` and `wl push --apply`                                |
 | `origin not a fork, drop UPSTREAM=1`                                  | unset `UPSTREAM=1` in this checkout                                                            |

@@ -97,7 +97,7 @@ class ParallelRewrites(ConcurrencyCase):
         self.git("commit", "-q", "--amend", "-m", "Bob rewritten [w]", cwd=bob)
         code, out = self.wl_in(bob, "push", "--apply")
         self.assertEqual(code, 1)
-        self.assertEqual(out[-1], "w moved on origin since up, rebase it")
+        self.assertEqual(out[-1], self.refused("moved on origin since up"))
         self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), alice_tip)
 
         self.assertEqual(self.wl_in(bob, "rebase", "--apply")[0], 0)
@@ -320,7 +320,7 @@ class StaleLeases(ConcurrencyCase):
 
         self.git("commit", "-q", "--amend", "-m", "Old edited [w]")
         code, out = self.wl("push", "--apply")
-        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
+        self.assertEqual((code, out[-1]), (1, self.refused("moved on origin since up")))
         self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), recreated)
 
     def test_local_rewrite_before_remote_move_refuses_push(self):
@@ -332,7 +332,7 @@ class StaleLeases(ConcurrencyCase):
         self.git("push", "-q", "origin", "w", cwd=bob)
 
         code, out = self.wl("push", "--apply")
-        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
+        self.assertEqual((code, out[-1]), (1, self.refused("moved on origin since up")))
         self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), bob_sha)
 
     def test_paused_ready_individual_walk_refuses_after_colleague_pushes(self):
@@ -351,7 +351,7 @@ class StaleLeases(ConcurrencyCase):
         self.git("push", "-q", "origin", "w", cwd=bob)
 
         code, out = self.wl("ready", "--individual", "--apply")
-        self.assertEqual((code, out[-1]), (1, "w moved on origin since up, rebase it"))
+        self.assertEqual((code, out[-1]), (1, self.refused("moved on origin since up")))
         self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), bob_sha)
 
     def test_missing_lease_after_raw_git_push_refuses_rewrite(self):
@@ -361,9 +361,9 @@ class StaleLeases(ConcurrencyCase):
         self.git("push", "-q", "origin", "w")
         self.git("commit", "-q", "--amend", "-m", "fixup! Base [w]")
         code, out = self.wl("push", "--apply")
-        self.assertEqual((code, out[-1]), (1, "w never up, rebase it"))
+        self.assertEqual((code, out[-1]), (1, self.refused("never up")))
         code, out = self.wl("ready", "--no-gh", "--apply")
-        self.assertEqual((code, out[-1]), (1, "w never up, rebase it"))
+        self.assertEqual((code, out[-1]), (1, self.refused("never up")))
 
 
 class ConcurrentFixupsAndFolds(ConcurrencyCase):

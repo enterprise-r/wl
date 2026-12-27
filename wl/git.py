@@ -215,8 +215,8 @@ def drop_lease(branch):
 
 
 def lease_refusal(branch, remote, local):
-    """The lines saying why origin/<branch>, at remote, may not be replaced; none when it is
-    the saved lease or in local."""
+    """The lines saying why origin/<branch>, at remote, may not be replaced, and git's forced
+    push that would, only over remote; none when it is the saved lease or in local."""
     if is_ancestor(remote, local):
         return []
     saved = rev_parse(_lease_ref(branch))
@@ -224,7 +224,8 @@ def lease_refusal(branch, remote, local):
         return []
     log = stdout("log", "--reverse", "--format=origin %h %s", f"{local}..{remote}") or ""
     why = "moved on origin since up" if saved else "never up"
-    return [*log.splitlines(), f"{branch} {why}, rebase it"]
+    force = f"git push --force-with-lease={branch}:{stdout('rev-parse', '--short', remote)} origin {branch}"
+    return [*log.splitlines(), f"{branch} {why}, rebase it or {force}"]
 
 
 def push_lease(branch, sha, commit):
