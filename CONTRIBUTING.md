@@ -2,8 +2,7 @@
 
 Pull requests are welcome. `main` is a linear history of commits signed by a maintainer, each
 of which passed the checks, and it moves only by fast-forward: no merge, squash or rebase
-button lands here. GitHub enforces the history and the signatures. A maintainer reviews each
-pull request, and it lands once approved, with its checks passed.
+button lands here. Nobody pushes to `main` directly — not even a maintainer or `wl close`.
 
 ## The flow
 
@@ -16,6 +15,7 @@ sequenceDiagram
     participant P as Pull request n
     participant M as Maintainer
     participant W as Workline w
+    participant A as Gatekeeper app
     participant main as main
     C->>P: open from a fork
     M->>P: review, with Test passing
@@ -25,7 +25,8 @@ sequenceDiagram
     M->>W: wl rebase --apply, wl sign --apply, wl push --apply
     M->>W: wl pr --apply, wl ready --individual --apply
     Note over W: Test and bookkeeping pass on each commit
-    M->>main: fast-forward to w
+    M->>W: approve with /ff
+    A->>main: fast-forward to w
 ```
 
 ## Contributors
@@ -67,12 +68,37 @@ run it with `--apply`. It opens `<w>` where `#<n>` branched from `main`, retarge
 it and fast-forwards `<w>` to the head it names.
 
 Then, as for any workline: `wl rebase --apply` when `graft` says `<w> not on origin/main`,
-`wl sign --apply`, `wl push --apply`, `wl pr --apply` with the issues `#<n>` closes, and
-`wl ready --individual --apply`, so that each commit passes the checks. Once it is approved, it
-lands by fast-forwarding `main`.
+`wl sign --apply`, `wl push --apply`, `wl pr --apply` with the issues `#<n>` closes (opened as
+another account with `GH_PR_USER`), and `wl ready --individual --apply`, so that each commit
+passes the checks. Land it by approving the pull request with `/ff`
+(`gh pr review <n> --approve --body /ff`) — `wl close` cannot push to `main` here
+([Guarding main](#guarding-main)). Once it lands, `wl up` returns to `main` and `wl prune`
+cleans up.
 
 A maintainer's own work is a workline from the start, with no graft.
 
 A release is its [CHANGELOG.md](CHANGELOG.md) entry, landed as the first heading
 `## X.Y.Z - <date>`. Tag it from `main`'s tip with `gh workflow run tag.yml -f version=X.Y.Z`:
 only a maintainer may, and only the gatekeeper app creates `v*` tags.
+
+## Guarding main
+
+This repository is the dojo — a place of discipline. We train every move of a workline here
+with `wl`, except the last one: `wl close` is refused at the gate. Neither a maintainer, nor an
+agent, nor an organization owner, nor any button on GitHub can push to `main` directly.
+
+`wl` guards `main` from afar, on your machine; it does not tell you how to guard it on the
+remote. Ultimate `main` integrity needs the server on your side, so here GitHub locks `main`
+and every `v*` release tag behind one gatekeeper app, answering only to a maintainer's `/ff`
+approval or release dispatch from `main` itself:
+
+```mermaid
+flowchart LR
+    W["Your machine<br/>wl: branch, rebase, sign, pr, ready"] -->|workline| G["GitHub<br/>checks & signatures"]
+    W --x|wl close| M(["main & v* tags"])
+    G -->|maintainer /ff| A["Gatekeeper app<br/>from main only"]
+    A -->|fast-forward / tag| M
+```
+
+`wl` ships no app and does not dictate your remote: `.github/workflows/` is only this
+repository's example, for anyone who also wants to take up github-fu.

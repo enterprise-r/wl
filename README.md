@@ -1,11 +1,17 @@
 <p align="center">
-  <a href="https://www.enterprise-r.com/blog/wl-dojo/"><img src="images/wl-icon.png" width="96" alt="wl logo"></a>
+  <a href="https://www.enterprise-r.com/blog/wl-dojo/"><img src="images/wl-icon.png" width="96" alt="wl logo: a punch with a bright green streak, spelling the letters w and l"></a>
 </p>
 
 # wl - git-fu moves
 
 Short-lived branches that land on `main` as clean, linear history, even when several people
 share one.
+
+`wl` is new, in open beta: we use it every day, on Linux only so far
+([#85](https://github.com/enterprise-r/wl/issues/85)). Updates are safe to take: every change
+reaches this repository's `main` reviewed, signed and fast-forwarded, as
+[CONTRIBUTING.md](CONTRIBUTING.md) describes. Try it, and
+[tell us](https://github.com/enterprise-r/wl/issues) how it goes.
 
 The [wl dojo](https://www.enterprise-r.com/blog/wl-dojo/) is the way in: nine katas, from a
 first workline to a shared one landed with every commit green, recorded for real on GitHub.

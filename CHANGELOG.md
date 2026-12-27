@@ -7,6 +7,20 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
+## 0.2.1 - 202612.27
+
+Open beta: anyone may install and use `wl`, and take its updates safely. Used on Linux only so
+far; after a local rewrite, `pr` and `ready` still report the branch as unpushed rather than
+diverged.
+
+- `close --review` lands only a pull request a maintainer approved at a commit that changes
+  `main` as its tip does.
+- `undo` previews and puts back the last command that moved a workline or `main`.
+- `-C <path>` runs `wl` as if started in `<path>`.
+- `wl --help` and the installer end with the line that updates `wl`.
+- Updates arrive reviewed: this repository's `main` moves only when a maintainer approves a
+  pull request.
+
 ## 0.2.0 - 202612.26
 
 Battle tested. Commands act on what they inspected, and a fault leaves work intact with a way
