@@ -7,6 +7,13 @@
 Short-lived branches that land on `main` as clean, linear history, even when several people
 share one.
 
+`wl` is new, in open beta: we use it every day, on Linux only so far
+([#85](https://github.com/enterprise-r/wl/issues/85)). Updates are safe to take: every change
+reaches this repository's `main` reviewed, signed and fast-forwarded, as
+[CONTRIBUTING.md](CONTRIBUTING.md) describes. That is how we guard our own `main`, not part of
+`wl`: each project guards its own. Try it, and
+[tell us](https://github.com/enterprise-r/wl/issues) how it goes.
+
 The [wl dojo](https://www.enterprise-r.com/blog/wl-dojo/) is the way in: nine katas, from a
 first workline to a shared one landed with every commit green, recorded for real on GitHub.
 Agents have their own: wl comes with an [agent skill](skills/wl/SKILL.md) that runs a workline
