@@ -1,0 +1,24 @@
+name: Land
+
+on:
+  # zizmor: ignore[dangerous-triggers] Land trusts only the head commit, and checks it from main.
+  workflow_run:
+    workflows: [Fast-forward]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  land:
+    if: github.event.workflow_run.conclusion == 'success'
+    permissions:
+      checks: read
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: enterprise-r/.github/.github/workflows/land.yml@main
+    # The land environment's secrets reach Land only through the caller's.
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    with:
+      sha: ${{ github.event.workflow_run.head_sha }}
+      environment: land

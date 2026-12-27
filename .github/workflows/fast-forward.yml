@@ -7,10 +7,10 @@ on:
 permissions: {}
 
 jobs:
+  # Only a signal: Land checks the approval from main, and lands it.
   fast-forward:
     if: github.event.review.state == 'approved' && github.event.review.body == '/ff'
-    permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-    uses: enterprise-r/.github/.github/workflows/fast-forward.yml@main
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    steps:
+      - run: echo "Land checks this /ff approval from main"
