@@ -220,10 +220,22 @@ tasks:
       LOCAL: "0"
     cmd: wl sign
 
+  undo:
+    desc: >-
+      List what the last command to move the current branch or origin/<w> moved, and the commits
+      it would take out and bring back. APPLY=1 puts the tip, origin/<w> and the lease back, only
+      while origin/<w> is where that command left it, and saves what it leaves, so that APPLY=1
+      again redoes. On main, it puts back what up took. BRANCH=<w> acts only on checkouts on it.
+      BIN=1 projects are reset first
+    spec: view
+    env:
+      BRANCH: ""
+    cmd: wl undo
+
   close:
     desc: >-
-      Delete a landed workline locally and on origin, with its open pull request and lease, and
-      switch to main. One not landed stays, and what APPLY=1 would do is printed. BRANCH=<w>
+      Delete a landed workline locally and on origin, with its open pull request, lease and undo
+      slot, and switch to main. One not landed stays, and what APPLY=1 would do is printed. BRANCH=<w>
       closes only checkouts on it. APPLY=1 first lands it by fast-forwarding
       origin/main, only when its open pull request is at that tip, not a draft, without changes
       requested and with its checks passed, or none 30 seconds after a change to it where its
@@ -245,7 +257,7 @@ tasks:
       List origin branches at the tip of a merged pull request, never archive/, and local ones
       landed, keeping one gone upstream with commits not landed. GH=0 judges landed by git
       alone. LOCAL=1 skips the fetch and gh, listing only local ones. APPLY=1 deletes them with
-      their leases
+      their leases and undo slots
     spec: view
     env:
       BRANCH: ""

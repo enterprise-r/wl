@@ -1,6 +1,6 @@
 """Local branch, sync, commit, and rewrite commands."""
 
-from . import branch, fixup, graft, rebase, reset, sign, treeat, up
+from . import branch, fixup, graft, rebase, reset, sign, treeat, undo, up
 
 COMMANDS = {
     "branch": branch,
@@ -12,5 +12,6 @@ COMMANDS = {
     "rebase": rebase,
     "reset": reset,
     "sign": sign,
+    "undo": undo,
     "treeat": treeat,
 }

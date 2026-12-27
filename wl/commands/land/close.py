@@ -75,7 +75,7 @@ def run(opts):
         ok &= _delete_on_origin(b, remote)
     if local and not workline.delete_branch(b, local):
         return 1
-    git.drop_lease(b)
+    git.drop_refs(b)
     print(f"{b} discarded" if opts.no_merge else f"{b} closed")
     return 0 if ok else 1
 

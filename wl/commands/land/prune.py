@@ -93,6 +93,6 @@ def _delete_here(b, sha, apply):
     if apply:
         if not workline.delete_branch(b, sha):
             return False
-        git.drop_lease(b)
+        git.drop_refs(b)
     done(f"deleted {b} at {sha[:7]}", apply)
     return True

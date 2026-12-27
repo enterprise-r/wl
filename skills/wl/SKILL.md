@@ -2,8 +2,9 @@
 name: wl
 description: >-
   Run a workline, a short-lived topic branch, through git and GitHub with wl. Use when opening,
-  joining, updating, rebasing, signing, proposing, checking, landing, closing or pruning a
-  workline, or when wl reports diverged, conflicts, never up, moved on origin or unsigned.
+  joining, updating, rebasing, signing, undoing, proposing, checking, landing, closing or
+  pruning a workline, or when wl reports diverged, conflicts, never up, moved on origin or
+  unsigned.
 ---
 
 # wl
@@ -26,8 +27,8 @@ environment form of each.
   `origin/main` (`main`), and pull request. The `pr` line adds `draft`, and `approved` or
   `changes requested`, when the pull request is a draft or has that review. `line !PUSH` means
   it was never pushed; `!GONE` means its upstream was deleted; `!HEAD` means detached.
-- `graft`, `rebase`, `sign`, `pr`, `ready`, `close`, `prune`, `reset`, a forced `push` and an
-  `up` that resets need `--apply`. Without it they print what they would do, marked
+- `graft`, `rebase`, `sign`, `undo`, `pr`, `ready`, `close`, `prune`, `reset`, a forced `push`
+  and an `up` that resets need `--apply`. Without it they print what they would do, marked
   `(dry-run)`: show that, and apply once it is approved.
 - These act at once: `branch` switches; `push` and `up` fast-forward; `close` deletes a
   workline that has landed.
@@ -41,6 +42,12 @@ environment form of each.
   `wl push --apply`. Force-push with `git` only as `wl push` names it, where it refuses to drop
   `origin` commits, and only once a member approves dropping them.
 - Apply `rebase` with `--local --apply`: it skips the fetch, so it does what the list showed.
+- `wl undo` lists what the last `wl` command to move `<w>` or `origin/<w>` moved, and `--apply`
+  puts it back, the lease too; run again, it redoes. It leaves the pull request as it is. When
+  the tip moves back, commits made since with `git` go `out` with the rest, and the redo brings
+  them back. On `main`, it puts back the tip an `up` moved, until the next `up`. An update of
+  `wl`'s own checkout that breaks `wl` is put back with `git` instead:
+  `git reset --keep main@{1}` there.
 
 ## Steps
 
@@ -139,6 +146,9 @@ with git's error where git refused.
 | `#N not retargeted, <w> left on origin` / `#N not merged, ...`        | gh's or git's error says why: fix it and finish by hand, or delete `<w>` on `origin`           |
 | `#N not at <h>, left retargeted onto <w>`                             | `#N` moved or gh failed: `<w>` holds `<h>`; review the new head, or delete `<w>` on `origin`   |
 | `<b> checked out, switch to main to join <w>`                         | find out why `<b>` is checked out; with its work committed, `wl branch main` and `wl up <w>`   |
+| `origin/<b> moved since <cmd>`                                        | someone pushed after `<cmd>`: `undo` leaves it; `wl up`, then fix forward                      |
+| `lease of <b> not put back`                                           | `undo` put back what it had moved: git's error says why, then run it again                     |
+| `<b> undo not saved`                                                  | done, but `undo` cannot undo it: git's error says why                                          |
 | `push failed`                                                         | origin or a hook refused: git's error says why, then run it again                              |
 | `fetch failed`                                                        | origin not reached or a ref refused: git's error says why, then run it again                   |
 | `worktree failed`                                                     | git or a hook refused the fold its worktree: fix it, then run `wl ready` again                 |
@@ -176,4 +186,4 @@ A step that conflicts is redone with `git`:
   `LOCAL=1` or `JSON=1` too. `BRANCH=<w>` acts only where `<w>` is checked out.
 - `BIN=1` is for repositories of generated files. It discards uncommitted and untracked files
   before a step: always for `branch`, `treeat`, `close`, and `up` when it switches; for
-  `rebase`, `sign` and an `up` that resets, with `--apply`.
+  `rebase`, `sign`, `undo`, `graft` and an `up` that resets, with `--apply`.

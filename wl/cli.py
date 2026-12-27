@@ -144,7 +144,18 @@ def _dispatch(cmd, args):
             print("gh failed" if fork is None else "origin not a fork, drop UPSTREAM=1")
             return 1
         gh.FORK = fork
-    return handler.run(opts)
+    if cmd in READ_ONLY or hasattr(handler, "OWN_SLOT"):
+        return handler.run(opts)
+    names = ["main" if git.head_branch() == "main" else refs.workline()]
+    if hasattr(handler, "ANY_BRANCH"):
+        names += ["main", opts.branch]
+    watched = dict.fromkeys(n for n in names if n and (n == "main" or refs.NAME.fullmatch(n)))
+    before = {n: git.refs_of(n) for n in watched}
+    try:
+        return handler.run(opts)
+    finally:
+        for n, refs_before in before.items():
+            git.save_slot(n, cmd, *refs_before, err=opts.json)
 
 
 def _help(cmd):

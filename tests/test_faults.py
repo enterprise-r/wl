@@ -569,6 +569,58 @@ class ResetFaults(FaultCase):
                 self.assertEqual(self.real_git("status", "--porcelain"), "")
 
 
+class UndoFaults(FaultCase):
+    """Inject failure at every state-changing git step of undo, after ready and a first push.
+    Each fault leaves a slot whose undo goes on to what undo was to leave, or back from it."""
+
+    def setup_ready(self):
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.commit("g", "g\n", "fixup", f"--fixup={first}")
+        self.real_git("push", "-q", "-u", "origin", "w")
+        self.real_git("update-ref", "refs/wl/lease/w", "origin/w")
+        self.before = self.refs()
+        self.assertEqual(self.wl("ready", "--no-gh", "--apply")[1][-1], "w ready")
+        self.after = self.refs()
+
+    def setup_first_push(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.before = self.refs()
+        self.assertEqual(self.wl("push")[1][-1], "w pushed")
+        self.after = self.refs()
+
+    def refs(self):
+        origin = self.real_git(
+            "for-each-ref", "--format=%(objectname)", "refs/heads/w", cwd=self.origin
+        )
+        lease = self.real_git("for-each-ref", "--format=%(objectname)", "refs/wl/lease/w")
+        return self.real_git("rev-parse", "w"), origin, lease
+
+    def _run_undo_case(self, setup):
+        steps = self.discover_steps(setup, ("undo", "--apply"))
+        for i, desc in enumerate(steps):
+            with self.subTest(step=i, desc=desc):
+                self.fresh()
+                setup()
+                code, out = self.run_fault(i, ("undo", "--apply"))
+                # Undo goes on past its slot and the remote-tracking ref, which it only notes.
+                noted = ("refs/wl/undo/", "refs/remotes/")
+                self.assertEqual(code, 0 if any(ref in desc for ref in noted) else 1, desc)
+                self.assert_clean_invariants([self.before[0], self.after[0]])
+                for _ in range(2):
+                    if self.refs() == self.before:
+                        break
+                    rc, out = self.wl("undo", "--apply")
+                    self.assertEqual(rc, 0, f"undo recovery failed at {i} ({desc}): {out}")
+                self.assertEqual(self.refs(), self.before)
+                self.assert_clean_invariants()
+
+    def test_every_step_of_undo_after_ready_recovers(self):
+        self._run_undo_case(self.setup_ready)
+
+    def test_every_step_of_undo_after_a_first_push_recovers(self):
+        self._run_undo_case(self.setup_first_push)
+
+
 class GraftFaults(FaultCase):
     """Inject failure at every state-changing git step of graft."""
 

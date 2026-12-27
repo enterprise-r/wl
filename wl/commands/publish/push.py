@@ -38,7 +38,9 @@ def run(opts):
             return 1
         if not workline.push_lease(b, remote, head):
             return 1
-    elif not workline.push(f"{head}:{git.head_ref(b)}"):
+    elif workline.push(f"{head}:{git.head_ref(b)}"):
+        git.pushed(b, remote)
+    else:
         return 1
 
     if not git.do(

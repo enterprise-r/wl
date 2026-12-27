@@ -127,6 +127,7 @@ def rebase(branch, *args):
     conflicts = git.stdout("diff", "--name-only", "--diff-filter=U")
     git.ok("rebase", "--abort")
     if conflicts:
+        git.HANDED_OFF.add(branch)
         print(f"{branch} conflicts, rebase by hand")
     else:
         print(p.stderr.rstrip(), file=sys.stderr)

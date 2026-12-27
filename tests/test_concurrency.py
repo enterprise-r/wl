@@ -201,6 +201,21 @@ class MidFlightRaces(ConcurrencyCase):
         self.assertNotIn("git pull", self.stderr)
         self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), bob_sha)
 
+    def test_remote_update_between_fetch_and_undo_push_rejected(self):
+        self.commit("f", "b\n", "Base [w]")
+        self.assertEqual(self.wl("push")[0], 0)
+        tip = self.commit("g", "c\n", "Mine [w]")
+        self.assertEqual(self.wl("push")[0], 0)
+        bob = self.clone_on("bob")
+        bob_sha = self.commit_in(bob, "bob", "b\n", "Bob [w]")
+
+        env = self.race_env(f'"{REAL_GIT}" -C "{bob}" push -q origin w')
+        self.assertEqual(self.wl("undo", "--apply", env=env)[1][-1], "push failed")
+        self.assertIn("rejected", self.stderr)
+        self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), bob_sha)
+        self.assertEqual(self.git("rev-parse", "w"), tip)
+        self.assertEqual(self.wl("undo", "--apply"), (1, ["origin/w moved since push"]))
+
     def test_remote_update_between_fetch_and_ready_push_rejected(self):
         first = self.commit("f", "b\n", "Base [w]")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")

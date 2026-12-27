@@ -179,7 +179,7 @@ but `graft` and `close` refuse it: they act as maintainer of the repository `gh`
 | `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print nothing. `branch`, `up` and `graft` move to `<w>`, `up` saying what blocks it, and `news` reads `main` anyway. |
 | `JSON=1`         | `--json`              | Print one JSON object on a single line, `null` where text prints `-`.                                                                                               |
 | `ONTO=branch`    | `--onto main\|branch` | `rebase`: stop after `origin/<w>` instead of rebasing onto `origin/main`.                                                                                           |
-| `BIN=1`          |                       | Discard uncommitted and untracked files first: `rebase`, `sign`, `graft`, a resetting `up` with `APPLY=1`; `branch`, `treeat`, `close`, a switching `up`, always.   |
+| `BIN=1`          |                       | Discard uncommitted and untracked files: `rebase`, `sign`, `undo`, `graft`, a resetting `up` with `APPLY=1`; `branch`, `treeat`, `close`, a switching `up`, always. |
 | `MERGE=0`        | `--no-merge`          | `close`: abandon and discard the workline with its commits.                                                                                                         |
 | `REVIEW=1`       | `--review`            | `close`: land only a pull request a maintainer approved at a commit that changes `main` as its tip does.                                                            |
 | `REMOTE=1`       |                       | `branch`: switch only where `<w>` already exists locally or on `origin`.                                                                                            |
@@ -252,6 +252,16 @@ but `graft` and `close` refuse it: they act as maintainer of the repository `gh`
 - `checks`: print open PR number, URL, draft, review state, whether the patch changed since
   review, closed issues, and check state. Exits 1 when a check failed or changes are requested.
 - `sign`: re-sign locally from the first unsigned or invalid commit.
+- `undo`: put back what the last command to move the workline or `origin/<w>` moved: its tip,
+  `origin/<w>` and the lease, as they were. `rebase`, `sign`, `ready`, `fixup`, `amend`,
+  `squash`, `up` and `push` are undone so, and a rebase handed off as
+  `conflicts, rebase by hand` too. On `main`, it puts back the tip an `up` moved. The dry run
+  lists the commits it takes `out` and brings `back`, `origin out` and `origin back` where
+  `origin/<w>` moves otherwise. It moves `origin/<w>` back only while it is where that command
+  left it, deleting it after a first push, and puts back what it moved when a step fails. It
+  saves what it leaves, in `refs/wl/undo/<branch>`, so that undo again redoes. The pull
+  request's state stays: after `ready`, it says `pull request unchanged`. `close` and `prune`
+  drop the slot with the lease.
 - `close`: delete a landed workline locally and on `origin`, close its PR/issues, and switch to
   `main`. `--apply` first fast-forwards `origin/main` if the PR is at tip, not draft, without
   changes requested, and checks passed or none where its tip has no GitHub workflows (or with
@@ -511,27 +521,27 @@ does. Any other reason follows it on the line. Review asks why for each new one.
 
 ## Layout
 
-| Path                    | Role                                                                                                      |
-| ----------------------- | --------------------------------------------------------------------------------------------------------- |
-| `bin/wl`                | Runs `wl` directly from a checkout without installing                                                     |
-| `hooks/commit-msg`      | The `commit-msg` hook, for this repository or any other                                                   |
-| `install.sh`            | Interactive installer and updater                                                                         |
-| `wl/cli.py`             | CLI options, environment modes, and command dispatch                                                      |
-| `wl/version.py`         | Version `wl --version` prints, from `git describe`                                                        |
-| `tasks.yaml`            | Workline tasks for `mani`                                                                                 |
-| `wl/usage.py`           | Help text, derived from each command's docstring and options                                              |
-| `wl/completion.py`      | Shell completion script generator (`wl completion`)                                                       |
-| `wl/commands/inspect/`  | Read-only commands (`status`, `dirty`, `files`, `ds`, `news`, `tips`, `worklog`, `history`, `patch`)      |
-| `wl/commands/sync/`     | Local commands (`branch`, `up`, `graft`, `fixup`, `amend`, `squash`, `rebase`, `reset`, `sign`, `treeat`) |
-| `wl/commands/publish/`  | Publishing and review (`push`, `pr`, `ready`, `checks`)                                                   |
-| `wl/commands/land/`     | Landing and cleanup (`close`, `prune`, `branches`)                                                        |
-| `wl/refs.py`            | Commit grammar, `commit-msg` hook, and rebase todo rewriter                                               |
-| `wl/git.py`, `wl/gh.py` | `git` and `gh` wrappers, leases and pull request state                                                    |
-| `wl/workline.py`        | The checked-out workline and what its commits still need                                                  |
-| `wl/parse.py`           | Parsers of `git`'s machine-readable output                                                                |
-| `wl/output.py`          | Text and JSON output formatting                                                                           |
-| `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                                 |
-| `tests/`                | Command-level test suite, run with `tests/run`                                                            |
+| Path                    | Role                                                                                                              |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `bin/wl`                | Runs `wl` directly from a checkout without installing                                                             |
+| `hooks/commit-msg`      | The `commit-msg` hook, for this repository or any other                                                           |
+| `install.sh`            | Interactive installer and updater                                                                                 |
+| `wl/cli.py`             | CLI options, environment modes, and command dispatch                                                              |
+| `wl/version.py`         | Version `wl --version` prints, from `git describe`                                                                |
+| `tasks.yaml`            | Workline tasks for `mani`                                                                                         |
+| `wl/usage.py`           | Help text, derived from each command's docstring and options                                                      |
+| `wl/completion.py`      | Shell completion script generator (`wl completion`)                                                               |
+| `wl/commands/inspect/`  | Read-only commands (`status`, `dirty`, `files`, `ds`, `news`, `tips`, `worklog`, `history`, `patch`)              |
+| `wl/commands/sync/`     | Local commands (`branch`, `up`, `graft`, `fixup`, `amend`, `squash`, `rebase`, `reset`, `sign`, `undo`, `treeat`) |
+| `wl/commands/publish/`  | Publishing and review (`push`, `pr`, `ready`, `checks`)                                                           |
+| `wl/commands/land/`     | Landing and cleanup (`close`, `prune`, `branches`)                                                                |
+| `wl/refs.py`            | Commit grammar, `commit-msg` hook, and rebase todo rewriter                                                       |
+| `wl/git.py`, `wl/gh.py` | `git` and `gh` wrappers, leases, undo slots and pull request state                                                |
+| `wl/workline.py`        | The checked-out workline and what its commits still need                                                          |
+| `wl/parse.py`           | Parsers of `git`'s machine-readable output                                                                        |
+| `wl/output.py`          | Text and JSON output formatting                                                                                   |
+| `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                                         |
+| `tests/`                | Command-level test suite, run with `tests/run`                                                                    |
 
 ## Running with mani
 

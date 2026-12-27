@@ -246,6 +246,8 @@ def _fold_and_tag(b, signing, trial=None):
     else:
         conflicts = git.stdout("-C", worktree, "diff", "--name-only", "--diff-filter=U")
         _print_stopped_step(worktree)
+        if conflicts and not trial:
+            git.HANDED_OFF.add(b)
         print(f"{b} conflicts, rebase by hand" if conflicts else f"{b} not rebased")
     git.ok("-C", worktree, "rebase", "--abort")
     return False

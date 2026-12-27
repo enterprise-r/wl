@@ -1,7 +1,9 @@
-"""Git operations for wl: running git, refs, the working tree, and the lease of a rewrite."""
+"""Git operations for wl: running git, refs, the working tree, the lease of a rewrite and the
+undo slot."""
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 ORIGIN_MAIN = "refs/remotes/origin/main"
@@ -34,6 +36,12 @@ def stdout(*args, strip=True):
     if p.returncode != 0:
         return None
     return p.stdout.strip() if strip else p.stdout
+
+
+def _out(*args):
+    """Run git, letting stderr through, and return stripped stdout on success, else None."""
+    p = run(*args)
+    return p.stdout.strip() if p.returncode == 0 else None
 
 
 def ok(*args):
@@ -210,8 +218,17 @@ def save_lease(branch):
         run("update-ref", _lease_ref(branch), remote)
 
 
-def drop_lease(branch):
+def put_lease(branch, sha):
+    """Set the lease of branch to sha, or delete it when None: True if git did."""
+    if sha:
+        return do("update-ref", _lease_ref(branch), sha)
+    return do("update-ref", "-d", _lease_ref(branch))
+
+
+def drop_refs(branch):
+    """Delete the lease and the undo slot of branch."""
     ok("update-ref", "-d", _lease_ref(branch))
+    ok("update-ref", "-d", _slot_ref(branch))
 
 
 def lease_refusal(branch, remote, local):
@@ -229,10 +246,14 @@ def lease_refusal(branch, remote, local):
 
 
 def push_lease(branch, sha, commit):
-    """Force-push commit as branch over origin at sha with lease and update the saved lease."""
+    """Force-push commit as branch over origin at sha with lease, or only where origin has no
+    branch when sha is None, and update the saved lease."""
     target = head_ref(branch)
-    if not do(*PUSH, f"--force-with-lease={target}:{sha}", "origin", f"{commit}:{target}"):
+    if not do(
+        *PUSH, f"--force-with-lease={target}:{sha or ''}", "origin", f"{commit}:{target}"
+    ):
         return False
+    pushed(branch, sha)
     save_lease(branch)
     return True
 
@@ -277,3 +298,82 @@ def unpush(branch, expected):
     lines = [line.strip() for line in p.stdout.splitlines()] or [""]
     reasons = [line for line in lines if line.startswith(("!", "error:", "fatal:"))]
     return False, f"origin/{branch} not deleted: {reasons[0] if reasons else lines[-1]}"
+
+
+# The undo slot: where the last command to move <branch> or origin/<branch> moved them from, and
+# the lease, for undo to put back. A commit of the empty tree, its parents keeping those commits,
+# its message the command's name, then a line for each ref it moved: `tip <sha>`, `lease <sha>`
+# and `origin <sha> <sha>`, the tip it found and the tip it left there, `-` for none.
+
+# What this run of wl did that the slot keeps: origin/<branch> as its first push found it, by
+# branch, and the branches whose rebase it handed off.
+PUSHED = {}
+HANDED_OFF = set()
+
+
+def _slot_ref(branch):
+    return f"refs/wl/undo/{branch}"
+
+
+def pushed(branch, sha):
+    """Note that a push replaced origin/<branch> at sha, None when absent."""
+    PUSHED.setdefault(branch, sha)
+
+
+def refs_of(branch):
+    """(tip, lease) of branch."""
+    return rev_parse(head_ref(branch)), rev_parse(_lease_ref(branch))
+
+
+def save_slot(branch, command, tip, lease, *, err=False):
+    """Start the slot of branch from tip and lease, as they were before command ran, when it
+    moved the tip or origin/<branch>, or handed off a rebase."""
+    now = rev_parse(head_ref(branch))
+    moved = {}
+    if tip and (now != tip or branch in HANDED_OFF):
+        moved["tip"] = [tip]
+    if branch in PUSHED and (remote := rev_parse(remote_ref(branch))) != PUSHED[branch]:
+        moved["origin"] = [PUSHED[branch], remote]
+    if not now or not moved:
+        return
+    if rev_parse(_lease_ref(branch)) != lease:
+        moved["lease"] = [lease]
+    write_slot(branch, command, moved, err=err)
+
+
+def write_slot(branch, command, moved, *, err=False):
+    """Make (command, moved) the slot of branch, as slot gives them. Says so when it cannot."""
+    shas = {sha for values in moved.values() for sha in values if sha}
+    empty = _out("hash-object", "-w", "-t", "tree", os.devnull)
+    parents = [arg for sha in sorted(shas) for arg in ("-p", sha)]
+    lines = [
+        " ".join([name, *(sha or "-" for sha in values)]) for name, values in moved.items()
+    ]
+    found = empty and _out(
+        "-c",
+        "user.name=wl",
+        "-c",
+        "user.email=wl",
+        "commit-tree",
+        "--no-gpg-sign",
+        *parents,
+        "-m",
+        "\n".join([command, *lines]),
+        empty,
+    )
+    if not (found and do("update-ref", _slot_ref(branch), found)):
+        print(f"{branch} undo not saved", file=sys.stderr if err else sys.stdout)
+
+
+def slot(branch):
+    """(command, moved) of the slot of branch, moved giving each ref it holds its shas, None for
+    none; None without a slot."""
+    message = stdout("log", "-1", "--format=%B", _slot_ref(branch))
+    if not message:
+        return None
+    command, *lines = message.splitlines()
+    moved = {}
+    for line in lines:
+        name, *shas = line.split()
+        moved[name] = [None if sha == "-" else sha for sha in shas]
+    return command, moved
