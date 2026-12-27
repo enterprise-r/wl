@@ -72,3 +72,7 @@ Then, as for any workline: `wl rebase --apply` when `graft` says `<w> not on ori
 lands by fast-forwarding `main`.
 
 A maintainer's own work is a workline from the start, with no graft.
+
+A release is its [CHANGELOG.md](CHANGELOG.md) entry, landed as the first heading
+`## X.Y.Z - <date>`. Tag it from `main`'s tip with `gh workflow run tag.yml -f version=X.Y.Z`:
+only a maintainer may, and only the gatekeeper app creates `v*` tags.
