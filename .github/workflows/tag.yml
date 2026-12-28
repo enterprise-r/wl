@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: The release, X.Y.Z, as the first heading of CHANGELOG.md names it.
+        description: The release, X.Y.Z, as CHANGELOG.md's heading after Unreleased names it.
         required: true
         type: string
 
@@ -21,7 +21,7 @@ jobs:
       contents: read
     steps:
       # Maintainers release, bots never (r/docs/system/access.md). The bots' account is an owner.
-      - name: Admit a maintainer's release of the changelog's first version
+      - name: Admit a maintainer's release of the changelog's latest version
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
@@ -37,9 +37,9 @@ jobs:
           fi
           changelog=$(gh api -H "Accept: application/vnd.github.raw" \
             "repos/$GITHUB_REPOSITORY/contents/CHANGELOG.md?ref=$GITHUB_SHA")
-          first=$(grep -m1 '^## ' <<<"$changelog" || true)
-          if [[ $first != "## $VERSION - "* ]]; then
-            echo "::error::CHANGELOG.md's first heading is not $VERSION: $first"; exit 1
+          latest=$(grep '^## ' <<<"$changelog" | sed -n '/^## \[Unreleased\]$/{n;p;q}')
+          if [[ $latest != "## [$VERSION] - "* ]]; then
+            echo "::error::CHANGELOG.md's heading after Unreleased is not $VERSION: $latest"; exit 1
           fi
           if gh api --silent "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" 2>/dev/null; then
             echo "::error::v$VERSION already exists"; exit 1

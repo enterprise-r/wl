@@ -2,12 +2,15 @@
 
 All notable changes to this project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). From 1.0.0
-this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with dates as
+`YYYYMM.DD`. From 1.0.0 this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
-## 0.2.1 - 202612.27
+## [Unreleased]
+
+## [0.2.1] - 202612.27
 
 Open beta: anyone may install and use `wl`, and take its updates safely. Used on Linux only so
 far; after a local rewrite, `pr` and `ready` still report the branch as unpushed rather than
@@ -21,7 +24,7 @@ diverged.
 - Updates arrive reviewed: this repository's `main` moves only when a maintainer approves a
   pull request.
 
-## 0.2.0 - 202612.26
+## [0.2.0] - 202612.26
 
 Battle tested. Commands act on what they inspected, and a fault leaves work intact with a way
 forward. Needs git 2.45 or newer and gh 2.49 or newer.
@@ -29,7 +32,7 @@ forward. Needs git 2.45 or newer and gh 2.49 or newer.
 - A rewrite or a landing keeps a branch that has moved since it was inspected.
 - Fault-injection and concurrency tests cover rewriting and landing.
 
-## 0.1.1 - 202612.26
+## [0.1.1] - 202612.26
 
 End of early-days legacy: `wl` stands on its own as a layer over `git` and `gh`, works from
 forks, and brings its status, checks, exit codes and docs up to date.
@@ -53,10 +56,17 @@ forks, and brings its status, checks, exit codes and docs up to date.
   `wl --help`; clarified `wl`'s inception and that `git` and `gh` stay directly available
   whenever `wl` does not fit.
 
-## 0.1.0 - 202612.24
+## [0.1.0] - 202612.24
 
 The first release: a workline's life cycle on `git` and `gh`, from opening it to landing it on
 `main` by fast-forward.
+
+`wl`'s CLI reflects the taste developed over 30 years at the command line, 15 of them typing
+`git` commands, developing aliases and learning the moves. At enterprise-R, `mani` runs those
+moves across the org's repositories. Its YAML tasks soon became hard to maintain, so `wl` was
+extracted into a standalone bash script. Later it started feeding JSON to other internal tools.
+Use added features and bug fixes until it outgrew a shell file, and it became critical
+infrastructure requiring strict quality standards. This is its rewrite in Python, in the open.
 
 - **Work:** `branch` opens or switches to a workline; `up` fetches and fast-forwards, joins a
   shared workline and returns to `main` once it has landed; `graft` takes a pull request from a
@@ -77,11 +87,8 @@ The first release: a workline's life cycle on `git` and `gh`, from opening it to
 - **Install:** `install.sh` clones `main` or a tag, with bash completion and the agent skill;
   `wl --version` is `git describe` of the checkout.
 
-## Inception
-
-`wl`'s CLI reflects the taste developed over 30 years at the command line, 15 of them typing
-`git` commands, developing aliases and learning the moves. At enterprise-R, `mani` runs those
-moves across the org's repositories. Its YAML tasks soon became hard to maintain, so `wl` was
-extracted into a standalone bash script. Later it started feeding JSON to other internal tools.
-Use added features and bug fixes until it outgrew a shell file, and it became critical
-infrastructure requiring strict quality standards. This is its rewrite in Python, in the open.
+[unreleased]: https://github.com/enterprise-r/wl/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/enterprise-r/wl/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/enterprise-r/wl/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/enterprise-r/wl/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/enterprise-r/wl/releases/tag/v0.1.0

@@ -77,9 +77,11 @@ cleans up.
 
 A maintainer's own work is a workline from the start, with no graft.
 
-A release is its [CHANGELOG.md](CHANGELOG.md) entry, landed as the first heading
-`## X.Y.Z - <date>`. Tag it from `main`'s tip with `gh workflow run tag.yml -f version=X.Y.Z`:
-only a maintainer may, and only the gatekeeper app creates `v*` tags.
+A release is a section of [CHANGELOG.md](CHANGELOG.md). A workline may add its entries under
+`## [Unreleased]` as it lands. A release commit curates them into `## [X.Y.Z] - <date>`, under
+a summary of the milestone, leaves `## [Unreleased]` empty and updates the comparison links.
+Once it lands, tag it from `main`'s tip with `gh workflow run tag.yml -f version=X.Y.Z`: only a
+maintainer may, and only the gatekeeper app creates `v*` tags.
 
 ## Guarding main
 
