@@ -4,12 +4,11 @@ import itertools
 import os
 import sys
 from dataclasses import dataclass
-from pathlib import Path
 
 from . import completion, gh, git, refs, usage
 from .commands import COMMANDS, READ_ONLY
 from .modes import Modes
-from .version import read_version
+from .version import wl_version
 
 HELP = {"-h", "--help"}
 
@@ -25,6 +24,7 @@ BOOL_FLAGS = {
     "--wait": ("wait", True),
     "--individual": ("individual", True),
     "--worktree": ("worktree", True),
+    "--env": ("env_only", True),
     "--json": ("json", True),
 }
 
@@ -76,6 +76,8 @@ class Options:
     worktree: bool = False
     prefix: str = ""
     tip: str = ""
+    # env
+    env_only: bool = False
 
 
 class UsageError(Exception):
@@ -109,7 +111,7 @@ def _dispatch(cmd, args):
     if cmd == "--version":
         if args:
             raise UsageError("--version takes no arguments")
-        text = read_version(Path(__file__).resolve().parent)
+        text = wl_version()
         print(f"wl {text}" if text else "wl")
         return 0
     if cmd == "help" or cmd in HELP:
@@ -132,6 +134,8 @@ def _dispatch(cmd, args):
 
     handler = COMMANDS[cmd]
     opts = _options(cmd, handler, args)
+    if hasattr(handler, "NO_REPO"):
+        return handler.run(opts)
 
     top = git.stdout("rev-parse", "--show-toplevel")
     if not top:
@@ -249,6 +253,8 @@ def _apply_env(cmd, handler, given, opts):
     ):
         if value == "1":
             if option not in allowed:
+                if hasattr(handler, "SHOWS_MODES"):
+                    continue
                 raise UsageError(f"{cmd} takes no {mode}=1, see wl {cmd} --help")
             setattr(opts, *BOOL_FLAGS[option])
     if not opts.branch:

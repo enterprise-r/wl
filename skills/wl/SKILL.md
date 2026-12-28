@@ -79,8 +79,8 @@ environment form of each.
 
 To look: `wl worklog` (commits), `wl ds` (diff stat), `wl files` and `wl patch` (the whole
 diff, uncommitted changes included), all over `origin/main`; `wl dirty` (uncommitted files),
-`wl branches` (live branches and their pull requests, a draft marked `draft`) and `wl news`
-(`main` since midnight).
+`wl branches` (live branches and their pull requests, a draft marked `draft`), `wl news`
+(`main` since midnight) and `wl env` (tool versions and set modes, `--env` the modes alone).
 
 To land another's pull request, as one from a fork: `wl graft <n> <w>` names the head commit it
 would merge; once that is the one reviewed, `--apply` opens `<w>` with its commits merged in,
@@ -185,7 +185,8 @@ A step that conflicts is redone with `git`:
   `--upstream` ignore `UPSTREAM=1`, except `graft` and `close`, which refuse it.
 - Options have environment forms, to run a step over many repositories: `APPLY=1`, `GH=0`,
   `LOCAL=1`, `JSON=1`, `UPSTREAM=1`. A command that takes no `--local` or `--json` refuses
-  `LOCAL=1` or `JSON=1` too. `BRANCH=<w>` acts only where `<w>` is checked out.
+  `LOCAL=1` or `JSON=1` too, except `env`, which shows the modes and so refuses none.
+  `BRANCH=<w>` acts only where `<w>` is checked out.
 - `BIN=1` is for repositories of generated files. It discards uncommitted and untracked files
   before a step: always for `branch`, `treeat`, `close`, and `up` when it switches; for
   `rebase`, `sign`, `undo`, `graft` and an `up` that resets, with `--apply`.

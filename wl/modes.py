@@ -30,3 +30,7 @@ class Modes:
     def read(cls):
         """The modes of this process's environment."""
         return cls(**{f.name: os.environ.get(f.name.upper(), "") for f in fields(cls)})
+
+    def set(self):
+        """The modes set, by variable, in table order."""
+        return {f.name.upper(): v for f in fields(self) if (v := getattr(self, f.name))}

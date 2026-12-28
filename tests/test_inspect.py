@@ -2,7 +2,10 @@
 
 import json
 import os
+import platform
+import shutil
 import subprocess
+import sys
 import unittest
 
 from tests.fixture import STATUS_GH, WL, SandboxCase
@@ -414,6 +417,116 @@ class InspectJson(SandboxCase):
         for mode in ([], ["--json"]):
             self.assertEqual(self.wl("patch", "--prefix", "sub", *mode), (1, []))
             self.assertEqual(self.stderr, "sub: no origin/main\n")
+
+
+class Env(SandboxCase):
+    """env prints wl's tool versions and set modes, touching no repository or network."""
+
+    gh = (
+        "#!/bin/sh\n"
+        '[ "$1" = --version ] || exit 1\n'
+        'printf "gh version 2.106.0 (2026-11-25)\\n'
+        'https://github.com/cli/cli/releases/tag/v2.106.0\\n"\n'
+    )
+
+    def test_prints_tool_versions_and_modes_outside_a_repository(self):
+        wl_ver = self.wl("--version")[1][0].partition(" ")[2] or None
+        py_ver = platform.python_version()
+        git_ver = self.git("--version").split()[2]
+        self.assertEqual(
+            self.wl("env", cwd=self.dir),
+            (
+                0,
+                [
+                    f"wl {wl_ver or '-'}",
+                    f"python {py_ver}",
+                    f"git {git_ver}",
+                    "gh 2.106.0",
+                    "env -",
+                ],
+            ),
+        )
+        code, out = self.wl("env", "--json", cwd=self.dir)
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            json.loads(out[0]),
+            {"wl": wl_ver, "python": py_ver, "git": git_ver, "gh": "2.106.0", "env": {}},
+        )
+
+    def test_lists_set_modes_in_table_order_and_rejects_local_or_no_gh_flags(self):
+        modes = {
+            "GH_PR_USER": "bot",
+            "BRANCH": "other",
+            "LOCAL": "1",
+            "UPSTREAM": "1",
+            "GH": "0",
+            "APPLY": "1",
+            "WAIT": "",
+            "UNRELATED": "1",
+        }
+        code, out = self.wl("env", cwd=self.dir, env=modes)
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            out[-1], "env APPLY=1 GH=0 LOCAL=1 BRANCH=other UPSTREAM=1 GH_PR_USER=bot"
+        )
+        code, out = self.wl(
+            "env", cwd=self.dir, env={"JSON": "1", "LOCAL": "1", "BRANCH": "other"}
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            list(json.loads(out[0])["env"].items()),
+            [("LOCAL", "1"), ("BRANCH", "other"), ("JSON", "1")],
+        )
+        self.assertEqual(self.wl("env", "--local")[0], 2)
+        self.assertEqual(self.wl("env", "--no-gh")[0], 2)
+
+    def test_env_prints_the_modes_alone_running_no_tool(self):
+        bare = {**self.env, "PATH": "", "BIN": "1", "BRANCH": "other"}
+
+        def wl_env(*args):
+            p = subprocess.run(
+                [sys.executable, WL, "env", "--env", *args],
+                cwd=self.dir,
+                env=bare,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            return p.returncode, p.stdout
+
+        self.assertEqual(wl_env(), (0, "BRANCH=other BIN=1\n"))
+        code, out = wl_env("--json")
+        self.assertEqual(
+            (code, json.loads(out)), (0, {"env": {"BRANCH": "other", "BIN": "1"}})
+        )
+        self.assertEqual(self.wl("env", "--env", cwd=self.dir), (0, ["-"]))
+
+    def test_reports_missing_or_failing_gh_as_dash_and_null_and_fails_loud_without_git(self):
+        tools = os.path.join(self.dir, "tools")
+        os.makedirs(tools)
+        os.symlink(shutil.which("git"), os.path.join(tools, "git"))
+
+        def wl_env(path, *args):
+            p = subprocess.run(
+                [sys.executable, WL, "env", *args],
+                cwd=self.dir,
+                env={**self.env, "PATH": path},
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            return p.returncode, p.stdout, p.stderr
+
+        code, out, _ = wl_env(tools)
+        self.assertEqual((code, out.splitlines()[3]), (0, "gh -"))
+        code, out, _ = wl_env(tools, "--json")
+        self.assertEqual((code, json.loads(out)["gh"]), (0, None))
+        with open(os.path.join(self.dir, "bin", "gh"), "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        self.assertIn("gh -", self.wl("env", cwd=self.dir)[1])
+        code, out, err = wl_env("")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("No such file or directory: 'git'", err)
 
 
 if __name__ == "__main__":

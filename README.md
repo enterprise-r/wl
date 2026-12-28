@@ -176,8 +176,9 @@ export GH_PR_USER=<account> REVIEW=1
 
 Modes combine. A CLI option takes precedence over its environment form, and the environment
 column is what [`tasks.yaml`](tasks.yaml) passes. A command that takes no `--local` or `--json`
-refuses `LOCAL=1` or `JSON=1` too. One that takes no `--upstream` leaves `UPSTREAM=1` aside,
-but `graft` and `close` refuse it: they act as maintainer of the repository `gh` runs on.
+refuses `LOCAL=1` or `JSON=1` too, except `env`, which shows the modes and so refuses none. One
+that takes no `--upstream` leaves `UPSTREAM=1` aside, but `graft` and `close` refuse it: they
+act as maintainer of the repository `gh` runs on.
 
 | Environment      | Option                | Effect                                                                                                                                                              |
 | ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -291,6 +292,9 @@ resolves from the one before. It comes before the command only.
 - `patch`: unified diff from merge base with `origin/main` to the working tree (`--prefix`
   prepends a directory to paths). Only the diff goes to stdout, nothing when there is none;
   errors go to stderr.
+- `env`: versions of `wl`, `python`, `git` and `gh` (`-` when `gh` is not found or fails), and
+  the modes set in the environment (`--env` prints the modes alone, running no tool). Local
+  only, touching no repository or network.
 - `commit-msg`: git `commit-msg` hook handler that appends the workline tag to commit subjects.
 - `completion`: print the shell completion script (`bash`).
 
@@ -519,6 +523,22 @@ Every commit object (`up`, `news`, `worklog`, `history`) carries its parsed gram
 }
 ```
 
+`env`:
+
+```text
+{
+  "wl": str|null,
+  "python": str,
+  "git": str,
+  "gh": str|null,
+  "env": {
+    name: value
+  }
+}
+```
+
+`env --env` keeps `env` alone.
+
 ## Tests
 
 `tests/run` runs the suite with `wl` traced, passing its arguments to `unittest`, and prints
@@ -545,7 +565,7 @@ does. Any other reason follows it on the line. Review asks why for each new one.
 | `tasks.yaml`            | Workline tasks for `mani`                                                                                         |
 | `wl/usage.py`           | Help text, derived from each command's docstring and options                                                      |
 | `wl/completion.py`      | Shell completion script generator (`wl completion`)                                                               |
-| `wl/commands/inspect/`  | Read-only commands (`status`, `dirty`, `files`, `ds`, `news`, `tips`, `worklog`, `history`, `patch`)              |
+| `wl/commands/inspect/`  | Read-only commands (`status`, `dirty`, `files`, `ds`, `news`, `tips`, `worklog`, `history`, `patch`, `env`)       |
 | `wl/commands/sync/`     | Local commands (`branch`, `up`, `graft`, `fixup`, `amend`, `squash`, `rebase`, `reset`, `sign`, `undo`, `treeat`) |
 | `wl/commands/publish/`  | Publishing and review (`push`, `pr`, `ready`, `checks`)                                                           |
 | `wl/commands/land/`     | Landing and cleanup (`close`, `prune`, `branches`)                                                                |

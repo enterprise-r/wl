@@ -92,10 +92,15 @@ def on_origin(branch):
     return {0: True, 2: False}.get(p.returncode)
 
 
+def version():
+    """The version `git version` prints (`git version <v> ...`)."""
+    return stdout("version").split()[2]
+
+
 def too_old():
     """True when git is older than 2.45, the first that refuses to reset a branch another
     worktree has."""
-    major, minor = stdout("version").split()[2].split(".")[:2]
+    major, minor = version().split(".")[:2]
     return (int(major), int(minor)) < (2, 45)
 
 

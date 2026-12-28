@@ -338,3 +338,10 @@ tasks:
     env:
       BRANCH: ""
     cmd: eval "$_FIELD"; _p=$(_field path); wl patch --prefix "${_p:-$(_field name)}"
+
+  env:
+    desc: >-
+      The modes set as wl sees them in each checkout: the shell's, the project's in mani.yaml
+      and the task arguments. JSON=1 gives them as one object
+    spec: view
+    cmd: wl env --env

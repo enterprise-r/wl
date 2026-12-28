@@ -10,6 +10,12 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
 ## [Unreleased]
 
+### Added
+
+- `wl env` prints the versions of `wl`, `python`, `git` and `gh`, and the modes set in the
+  environment, touching no repository or network; `--env` prints the modes alone. Its `mani`
+  task shows them for each checkout, with the modes `mani.yaml` sets for each project.
+
 ### Changed
 
 - A push says GitHub's banner offering a pull request for a new branch as `!PR`, passing on
