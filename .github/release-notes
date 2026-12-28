@@ -1,0 +1,117 @@
+#!/bin/bash
+# Prints the release notes of X.Y.Z from the CHANGELOG.md on stdin: the body of its section,
+# the one after `## [Unreleased]`, with hard-wrapped paragraphs, list items and blockquotes
+# joined onto one line (as GitHub release notes render newlines), while keeping headings,
+# fenced code blocks, tables, alerts and rules intact. Fails when that section is another
+# release's or empty.
+#
+#   .github/release-notes 0.2.2 < CHANGELOG.md
+set -euo pipefail
+version=${1:?usage: release-notes X.Y.Z < CHANGELOG.md}
+
+VERSION=$version awk '
+  function open_fence(s,    t, f) {
+    t = s
+    sub(/^ */, "", t)
+    if (match(t, /^```+/)) {
+      f = substr(t, 1, RLENGTH)
+      if (index(substr(t, RLENGTH + 1), "`") == 0) return f
+    } else if (match(t, /^~~~+/)) {
+      return substr(t, 1, RLENGTH)
+    }
+    return ""
+  }
+  function is_close(s, f,    t) {
+    t = s
+    sub(/^ */, "", t)
+    sub(/ *$/, "", t)
+    return length(t) >= length(f) && t ~ ("^" substr(f, 1, 1) "+$")
+  }
+  function flush() {
+    if (line == "") return
+    if (gap && out) print ""
+    print line
+    line = ""; gap = 0; qprefix = ""; out = 1
+  }
+  function emit(s) {
+    flush()
+    if (gap && out) print ""
+    print s
+    gap = 0; out = 1
+  }
+  BEGIN {
+    version = ENVIRON["VERSION"]
+    head = "## [" version "] - "
+  }
+  fence != "" {
+    if (on) print
+    if (is_close($0, fence)) fence = ""
+    next
+  }
+  {
+    mark = open_fence($0)
+    if (mark != "") {
+      if (on) emit($0)
+      fence = mark
+      next
+    }
+  }
+  !on {
+    if (/^## /) {
+      if (seen) {
+        if (index($0, head) == 1) { on = 1; next }
+        bad = $0; failed = 1; exit 1
+      }
+      seen = ($0 == "## [Unreleased]")
+    }
+    next
+  }
+  /^## |^\[[^]]+\]: / { exit 0 }
+  /^[ \t]*$/ { flush(); gap = 1; next }
+  /^#+ / && index($0, " ") <= 7 { emit($0); next }
+  /^ *\|/ { emit($0); next }
+  /^ *---+[ \t]*$|^ *\*\*\*+[ \t]*$|^ *___+[ \t]*$/ { emit($0); next }
+  /^ *>/ {
+    match($0, /^ *(> *)+/)
+    p = substr($0, 1, RLENGTH)
+    rest = substr($0, RLENGTH + 1)
+    if (rest ~ /^[ \t]*$/ || rest ~ /^\[![A-Z]+\][ \t]*$/ ||
+        rest ~ /^\|/ || (rest ~ /^#+ / && index(rest, " ") <= 7)) {
+      emit($0); next
+    }
+    if (rest ~ /^([-*+] |[0-9]+\. )/) {
+      flush(); line = $0; qprefix = p; next
+    }
+    if (qprefix != "" && qprefix == p) {
+      line = line " " rest
+    } else {
+      flush(); line = $0; qprefix = p
+    }
+    next
+  }
+  /^ *([-*+] |[0-9]+\. )/ { flush(); line = $0; next }
+  {
+    if (qprefix != "") flush()
+    if (line == "") {
+      line = $0
+    } else {
+      sub(/^ +/, "")
+      line = line " " $0
+    }
+  }
+  END {
+    if (failed) {
+      print "release-notes: the heading after Unreleased is not " version ": " bad > "/dev/stderr"
+      exit 1
+    }
+    if (!on) {
+      print "release-notes: the heading after Unreleased is not " version ": " > "/dev/stderr"
+      exit 1
+    }
+    flush()
+    if (!out) {
+      print "release-notes: the " version " section is empty" > "/dev/stderr"
+      exit 1
+    }
+  }
+'

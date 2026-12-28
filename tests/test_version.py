@@ -1,4 +1,4 @@
-"""A checkout reads `git describe`: annotated tags only."""
+"""A checkout reads `git describe` over its `v*` tags, the releases."""
 
 import os
 import shutil
@@ -44,16 +44,22 @@ class Version(unittest.TestCase):
         self.git("commit", "-q", "--allow-empty", "-m", "start")
         self.git("tag", "-a", "v1.0.0", "-m", "1.0.0")
         self.git("commit", "-q", "--allow-empty", "-m", "day")
-        self.git("tag", "light")
+        self.git("tag", "stray")
 
-    def test_a_directory_without_an_annotated_tag_has_no_version(self):
+    def test_a_directory_without_a_release_tag_has_no_version(self):
         self.git("init", "-q")
         self.git("commit", "-q", "--allow-empty", "-m", "start")
+        self.git("tag", "stray")
         self.assertEqual(version.read_version(self.dir), "")
 
-    def test_a_lightweight_tag_is_not_named_and_an_annotated_one_is(self):
+    def test_a_stray_tag_is_not_named_and_an_annotated_release_is(self):
         self.tag()
         self.assertRegex(version.read_version(self.dir), r"^v1\.0\.0-1-g[0-9a-f]+$")
+
+    def test_a_lightweight_release_is_named(self):
+        self.tag()
+        self.git("tag", "v1.1.0")
+        self.assertEqual(version.read_version(self.dir), "v1.1.0")
 
     def test_the_callers_git_dir_is_not_read(self):
         self.tag()

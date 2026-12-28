@@ -10,6 +10,9 @@ on:
 
 permissions: {}
 
+# A second dispatch waits, and then finds the first one's tag.
+concurrency: tag
+
 jobs:
   tag:
     runs-on: ubuntu-slim
@@ -20,8 +23,12 @@ jobs:
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Maintainers release, bots never (r/docs/system/access.md). The bots' account is an owner.
       - name: Admit a maintainer's release of the changelog's latest version
+        id: admit
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
@@ -35,28 +42,48 @@ jobs:
           if [ "$ACTOR" = enterprise-r-bots ] || [[ ! $role =~ ^(maintain|admin)$ ]]; then
             echo "::error::$ACTOR is not a maintainer"; exit 1
           fi
-          changelog=$(gh api -H "Accept: application/vnd.github.raw" \
-            "repos/$GITHUB_REPOSITORY/contents/CHANGELOG.md?ref=$GITHUB_SHA")
-          latest=$(grep '^## ' <<<"$changelog" | sed -n '/^## \[Unreleased\]$/{n;p;q}')
-          if [[ $latest != "## [$VERSION] - "* ]]; then
-            echo "::error::CHANGELOG.md's heading after Unreleased is not $VERSION: $latest"; exit 1
+          if ! err=$(.github/release-notes "$VERSION" <CHANGELOG.md 2>&1 >"$RUNNER_TEMP/notes.md"); then
+            echo "::error::$err"; exit 1
           fi
-          if gh api --silent "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" 2>/dev/null; then
-            echo "::error::v$VERSION already exists"; exit 1
+          # A re-run keeps the commit and finds its tag there: it publishes, or is done.
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" \
+            --jq ".[] | select(.ref == \"refs/tags/v$VERSION\") | .object.sha")
+          if [ -n "$tagged" ]; then
+            if [ "$tagged" != "$GITHUB_SHA" ]; then
+              echo "::error::v$VERSION already exists"; exit 1
+            fi
+            released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+              --jq ".[] | select(.tag_name == \"v$VERSION\") | .id")
+            if [ -n "$released" ]; then
+              echo "::notice::v$VERSION is released"; echo "step=done" >>"$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "step=publish" >>"$GITHUB_OUTPUT"
+          else
+            echo "step=tag" >>"$GITHUB_OUTPUT"
           fi
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        if: steps.admit.outputs.step != 'done'
         id: app
         with:
           client-id: ${{ vars.LAND_APP_CLIENT_ID }}
           private-key: ${{ secrets.LAND_APP_PRIVATE_KEY }}
           permission-contents: write
-      # Annotated, as wl --version reads it. Creating the ref also guards against a race.
+      # Lightweight: GitHub signs no tag objects, and a release on a lightweight tag shows its
+      # commit's signature. wl --version reads v* tags only. Creating the ref guards against a race.
       - name: Tag main's tip
+        if: steps.admit.outputs.step == 'tag'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           TAG: v${{ inputs.version }}
         run: |
           set -euo pipefail
-          sha=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$TAG" -f message="$TAG" \
-            -f object="$GITHUB_SHA" -f type=commit --jq .sha)
-          gh api --silent "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$sha"
+          gh api --silent "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" \
+            -f sha="$GITHUB_SHA"
+      - name: Publish the release from its changelog section
+        if: steps.admit.outputs.step != 'done'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: v${{ inputs.version }}
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md"

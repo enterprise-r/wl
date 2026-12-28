@@ -10,6 +10,10 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
 ## [Unreleased]
 
+### Fixed
+
+- Release tags show their commit's signature as Verified.
+
 ## [0.2.1] - 202612.27
 
 Open beta: anyone may install and use `wl`, and take its updates safely. Used on Linux only so

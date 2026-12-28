@@ -80,8 +80,19 @@ A maintainer's own work is a workline from the start, with no graft.
 A release is a section of [CHANGELOG.md](CHANGELOG.md). A workline may add its entries under
 `## [Unreleased]` as it lands. A release commit curates them into `## [X.Y.Z] - <date>`, under
 a summary of the milestone, leaves `## [Unreleased]` empty and updates the comparison links.
-Once it lands, tag it from `main`'s tip with `gh workflow run tag.yml -f version=X.Y.Z`: only a
-maintainer may, and only the gatekeeper app creates `v*` tags.
+`.github/release-notes X.Y.Z < CHANGELOG.md` prints the notes it will publish, or why it is
+refused. Once it lands, release it from `main`'s tip with
+`gh workflow run tag.yml -f version=X.Y.Z`: only a maintainer may. The gatekeeper app, the only
+creator of `v*` tags, tags the commit and publishes the release with the section as its notes.
+If publishing fails, re-run the failed run (`gh run rerun <id>`): it keeps the commit,
+publishes what is missing and passes once released. A published release is immutable but for
+its title and notes. Past the 30 days GitHub keeps a run for re-runs, a maintainer publishes a
+tag left without a release by hand, from the same section:
+
+```sh
+git show vX.Y.Z:CHANGELOG.md | .github/release-notes X.Y.Z |
+  gh release create vX.Y.Z --verify-tag --title vX.Y.Z --notes-file -
+```
 
 ## Guarding main
 

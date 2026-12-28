@@ -70,8 +70,8 @@ git clone https://github.com/enterprise-r/wl.git ~/.local/share/wl
 export PATH=~/.local/share/wl/bin:$PATH
 ```
 
-`wl --version` is `git describe` of the checkout, annotated tags only: `v0.1.0` on that release
-and `v0.1.0-<n>-g<sha>` after it.
+`wl --version` is `git describe` of the checkout, `v*` tags only: `v0.1.0` on that release and
+`v0.1.0-<n>-g<sha>` after it.
 
 Bash completion loads at the first `wl` tab, with bash-completion 2:
 
