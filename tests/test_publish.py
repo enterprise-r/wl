@@ -11,6 +11,7 @@ from tests.fixture import (
     PR_OPEN_GH,
     STATUS_GH,
     STEP_GH,
+    WL,
     PullRequestCase,
     SandboxCase,
     check_run,
@@ -574,6 +575,48 @@ class Push(SandboxCase):
         self.commit("f", "b\n", "Say b [w]")
         self.assertEqual(self.wl("push"), (1, ["push failed"]))
         self.assertIn("not today", self.stderr)
+
+    def test_githubs_banner_on_a_new_branch_is_said_as_pr(self):
+        self.github_origin()
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("push"), (0, ["!PR", "w pushed"]))
+        self.assertEqual(self.stderr, "")
+
+    def test_other_remote_messages_pass_through_around_the_banner(self):
+        self.github_origin()
+        self.commit("f", "b\n", "Say b [w]")
+        env = {"BEFORE": "hook says hi\\n", "AFTER": "\\nalert: x\\n"}
+        self.assertEqual(self.wl("push", env=env), (0, ["!PR", "w pushed"]))
+        said = [line.rstrip() for line in self.stderr.splitlines()]
+        self.assertEqual(said, ["remote: hook says hi", "remote:", "remote: alert: x"])
+        self.commit("f", "c\n", "Say c [w]")
+        env = {"BEFORE": "\\nnote\\n\\n"}
+        self.assertEqual(self.wl("push", env=env), (0, ["w pushed"]))
+        said = [line.rstrip() for line in self.stderr.splitlines()]
+        self.assertEqual(said, ["remote:", "remote: note", "remote:"])
+
+    def test_remote_messages_pass_through_byte_for_byte(self):
+        self.github_origin()
+        self.commit("f", "b\n", "Say b [w]")
+        p = subprocess.run(
+            [WL, "push"],
+            cwd=self.repo,
+            env={**self.env, "BEFORE": "caf\\0351\\n"},
+            check=False,
+            capture_output=True,
+        )
+        self.assertEqual((p.returncode, p.stdout), (0, b"!PR\nw pushed\n"))
+        self.assertEqual(p.stderr.rstrip(), b"remote: caf\xe9")
+
+    def test_a_failed_push_says_all_origin_said(self):
+        self.refusing_origin()
+        self.commit("f", "b\n", "Say b [w]")
+        says = "Create a pull request for 'w' on GitHub by visiting:\n  https://h/pull/new/w"
+        self.assertEqual(
+            self.wl("push", env={"REFUSE": "w", "SAYS": says}), (1, ["push failed"])
+        )
+        self.assertIn("remote: Create a pull request for 'w'", self.stderr)
+        self.assertIn("remote:   https://h/pull/new/w", self.stderr)
 
     def test_dirty_checkout_warns_even_with_nothing_to_push(self):
         with open(os.path.join(self.repo, "new"), "w") as f:

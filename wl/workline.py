@@ -35,7 +35,7 @@ def fetch(*args):
 
 def push(*args):
     """Push to origin, or print push failed under git's error. Returns True on success."""
-    if git.do(*git.PUSH, "origin", *args):
+    if git.push(*args):
         return True
     print("push failed")
     return False

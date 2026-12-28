@@ -187,6 +187,16 @@ class Undo(SandboxCase):
         self.assertEqual(self.refs(), (tip, tip, tip))
         self.assertEqual(self.wl("status", "--local", "--field", "line"), (0, []))
 
+    def test_githubs_banner_on_putting_origin_w_back_is_said_as_pr(self):
+        self.github_origin()
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("push"), (0, ["!PR", "w pushed"]))
+        self.assertEqual(self.wl("undo", "--apply")[1][-1], "origin/w back before push")
+        self.assertEqual(
+            self.wl("undo", "--apply")[1][-2:], ["!PR", "origin/w back before undo"]
+        )
+        self.assertEqual(self.stderr, "")
+
     def test_undo_refuses_once_origin_moved(self):
         self.commit("f", "b\n", "Say b [w]")
         self.assertEqual(self.wl("push"), (0, ["w pushed"]))

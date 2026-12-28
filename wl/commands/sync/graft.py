@@ -52,14 +52,14 @@ def run(opts):
         print("dirty")
         return 1
     target = git.head_ref(b)
-    if not git.do(*git.PUSH, "origin", f"--force-with-lease={target}:", f"{base}:{target}"):
+    if not git.push(f"--force-with-lease={target}:", f"{base}:{target}"):
         print(f"{b} not opened on origin")
         return 1
     print(f"{b} opened on origin at {base[:7]}")
     if gh.hushed("pr", "edit", n, "--base", b).returncode != 0:
         print(f"#{n} not retargeted, {b} left on origin")
         return 1
-    if not git.do(*git.PUSH, "origin", f"{head}:{target}"):
+    if not git.push(f"{head}:{target}"):
         print(f"#{n} not merged, left retargeted onto {b}")
         return 1
     p = gh.hushed("pr", "view", n, "--json", "headRefOid")

@@ -2,6 +2,7 @@
 undo slot."""
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +10,20 @@ from pathlib import Path
 ORIGIN_MAIN = "refs/remotes/origin/main"
 FETCH = ("fetch", "--prune", "--quiet", "--no-auto-maintenance")
 PUSH = ("-c", "advice.pushUpdateRejected=false", "push", "--quiet")
+# Remote messages a push may print, each a block of remote: lines with at most one blank one
+# either side, and the indicator it says them with.
+REMOTE_RULES = (
+    (
+        "!PR",
+        re.compile(
+            rb"^(?:remote:[ \t]*\n)?"
+            rb"remote: Create a pull request for '([^'\n]+)' on GitHub by visiting:[ \t]*\n"
+            rb"remote:[ \t]+https?://\S+/pull/new/\1[ \t]*\n"
+            rb"(?:remote:[ \t]*\n)?",
+            re.M,
+        ),
+    ),
+)
 
 
 def head_ref(branch):
@@ -245,13 +260,30 @@ def lease_refusal(branch, remote, local):
     return [*log.splitlines(), f"{branch} {why}, rebase it or {force}"]
 
 
+def push(*args):
+    """Push to origin as args say: True if it did. Its stderr passes through byte for byte, but
+    once it did, the remote messages of REMOTE_RULES, said as their indicators on a line. It is
+    held until git exits, so the output of a pre-push hook comes only then."""
+    p = subprocess.run(["git", *PUSH, "origin", *args], check=False, capture_output=True)
+    said, found = p.stderr, []
+    if p.returncode == 0:
+        for indicator, pattern in REMOTE_RULES:
+            said, n = pattern.subn(b"", said)
+            if n:
+                found.append(indicator)
+    sys.stderr.flush()
+    sys.stderr.buffer.write(said)
+    sys.stderr.buffer.flush()
+    if found:
+        print(" ".join(found))
+    return p.returncode == 0
+
+
 def push_lease(branch, sha, commit):
     """Force-push commit as branch over origin at sha with lease, or only where origin has no
     branch when sha is None, and update the saved lease."""
     target = head_ref(branch)
-    if not do(
-        *PUSH, f"--force-with-lease={target}:{sha or ''}", "origin", f"{commit}:{target}"
-    ):
+    if not push(f"--force-with-lease={target}:{sha or ''}", f"{commit}:{target}"):
         return False
     pushed(branch, sha)
     save_lease(branch)

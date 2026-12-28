@@ -74,6 +74,17 @@ class Graft(SandboxCase):
             (0, [f"{self.git('rev-parse', '--short', 'HEAD')} N Add g", "x signed (dry-run)"]),
         )
 
+    def test_githubs_banner_on_the_new_workline_is_said_as_pr(self):
+        self.github_origin()
+        main = self.git("rev-parse", "main")
+        out = [
+            "!PR",
+            f"x opened on origin at {main[:7]}",
+            f"#3 at {self.head[:7]} merged into x",
+        ]
+        self.assertEqual(self.wl("graft", "3", "x", "--apply"), (0, out))
+        self.assertEqual(self.stderr, "")
+
     def test_refuses_what_it_cannot_graft(self):
         needs = "graft needs a pull request number and a workline"
         for args, out in [

@@ -114,6 +114,7 @@ with git's error where git refused.
 | Output                                                                | Next                                                                                           |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `<b> pushed (dry-run)`                                                | rewritten: review the `origin` lines, then `wl push --apply`                                   |
+| `!PR`                                                                 | the push opened the workline on GitHub, with no pull request: `wl pr` when it is ready         |
 | `<b> not on origin/main, rebase it`                                   | `wl up`, `wl rebase --local --apply`, then `wl push --apply`                                   |
 | `<b> diverged, rebase onto origin/<b> keeps both`                     | keep both with `wl rebase` (`--onto branch` as follower), or drop `local` with `wl up --apply` |
 | `<b> conflicts, rebase by hand`                                       | step aborted; redo it with `git` (below), resolve, then run the `wl` step again                |

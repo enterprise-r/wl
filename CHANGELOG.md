@@ -10,6 +10,11 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
 ## [Unreleased]
 
+### Changed
+
+- A push says GitHub's banner offering a pull request for a new branch as `!PR`, passing on
+  what else `origin` says.
+
 ### Fixed
 
 - Release tags show their commit's signature as Verified.

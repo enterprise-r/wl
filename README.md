@@ -306,8 +306,10 @@ Exit codes let commands chain with `&&`:
 - `2`: a command line or mode `wl` cannot run, said on stderr.
 
 `-` means nothing to do; off `BRANCH=<w>`, but for an `up` blocked from joining, and for an
-empty `patch`, nothing is printed. What each other output asks for next is in the
-[`wl` skill](skills/wl/SKILL.md#outputs), for people and agents alike.
+empty `patch`, nothing is printed. A push passes on what `origin` says, but for GitHub's banner
+offering a pull request for a new branch: it says `!PR` instead, on a line of its own. What
+each other output asks for next is in the [`wl` skill](skills/wl/SKILL.md#outputs), for people
+and agents alike.
 
 ## Commit grammar
 

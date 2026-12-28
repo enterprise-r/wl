@@ -241,6 +241,21 @@ class SandboxCase(unittest.TestCase):
             )
         os.chmod(hook, 0o755)
 
+    def github_origin(self):
+        """Make origin say $BEFORE, then GitHub's banner for each branch a push creates, as
+        GitHub does, then $AFTER."""
+        hook = os.path.join(self.origin, "hooks", "post-receive")
+        with open(hook, "w") as f:
+            f.write(
+                '#!/bin/sh\nprintf %b "${BEFORE:-}"\nwhile read old new ref; do\n'
+                "  case $old in *[!0]*) continue ;; esac\n  b=${ref#refs/heads/}\n"
+                "  printf '\\nCreate a pull request for '\\''%s'\\'' on GitHub by visiting:\\n'"
+                ' "$b"\n'
+                "  printf '     https://github.com/o/r/pull/new/%s\\n\\n' \"$b\"\n"
+                'done\nprintf %b "${AFTER:-}"\n'
+            )
+        os.chmod(hook, 0o755)
+
     def calls(self):
         """The gh calls the stub recorded."""
         with open(os.path.join(self.dir, "bin", "calls")) as f:
