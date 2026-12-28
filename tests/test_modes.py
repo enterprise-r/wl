@@ -2,12 +2,24 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
+from dataclasses import fields
 
 from tests.fixture import FORK_GH, PR_OPEN_GH, SandboxCase
 from wl.commands import COMMANDS
+from wl.modes import Modes
+
+README = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "README.md")
+
+
+class Table(unittest.TestCase):
+    def test_modes_are_the_environment_column_of_the_readme_table_in_its_order(self):
+        with open(README, encoding="utf-8") as f:
+            column = re.findall(r"^\| `([A-Z_]+)=", f.read(), re.MULTILINE)
+        self.assertEqual([f.name.upper() for f in fields(Modes)], list(dict.fromkeys(column)))
 
 
 class Upstream(SandboxCase):

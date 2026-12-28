@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import completion, gh, git, refs, usage
 from .commands import COMMANDS, READ_ONLY
+from .modes import Modes
 from .version import read_version
 
 HELP = {"-h", "--help"}
@@ -235,42 +236,45 @@ def _set_value(opts, option, value):
 def _apply_env(cmd, handler, given, opts):
     """Set opts from the environment, where the command line did not. UPSTREAM=1 is for the
     commands that take --upstream; one of a maintainer refuses it, any other leaves it."""
-    env, allowed = os.environ, handler.OPTS
-    if env.get("APPLY") == "1":
+    modes, allowed = Modes.read(), handler.OPTS
+    if modes.apply == "1":
         opts.apply = True
-    if env.get("GH") == "0":
+    if modes.gh == "0":
         opts.gh = False
-    if env.get("BIN") == "1":
+    if modes.bin == "1":
         opts.bin = True
-    for mode, option in (("JSON", "--json"), ("LOCAL", "--local")):
-        if env.get(mode) == "1":
+    for mode, value, option in (
+        ("JSON", modes.json, "--json"),
+        ("LOCAL", modes.local, "--local"),
+    ):
+        if value == "1":
             if option not in allowed:
                 raise UsageError(f"{cmd} takes no {mode}=1, see wl {cmd} --help")
             setattr(opts, *BOOL_FLAGS[option])
     if not opts.branch:
-        opts.branch = env.get("BRANCH", "")
-    if env.get("UPSTREAM") == "1":
+        opts.branch = modes.branch
+    if modes.upstream == "1":
         if hasattr(handler, "MAINTAINER"):
             raise UsageError(f"{cmd} is for a maintainer, drop UPSTREAM=1")
         opts.upstream = "--upstream" in allowed
 
-    if cmd == "branch" and env.get("REMOTE") == "1":
+    if cmd == "branch" and modes.remote == "1":
         opts.remote = True
-    if cmd == "rebase" and "--onto" not in given and env.get("ONTO"):
-        _set_value(opts, "--onto", env["ONTO"])
-    if cmd == "close" and env.get("MERGE") == "0":
+    if cmd == "rebase" and "--onto" not in given and modes.onto:
+        _set_value(opts, "--onto", modes.onto)
+    if cmd == "close" and modes.merge == "0":
         opts.no_merge = True
-    if cmd == "close" and env.get("REVIEW") == "1":
+    if cmd == "close" and modes.review == "1":
         opts.review = True
-    if cmd == "ready" and env.get("INDIVIDUAL") == "1" and opts.gh and not opts.local:
+    if cmd == "ready" and modes.individual == "1" and opts.gh and not opts.local:
         opts.individual = True
     if cmd == "checks":
         # APPLY=1 waits too, unless WAIT says otherwise.
-        opts.wait = opts.wait or (env.get("WAIT") or env.get("APPLY")) == "1"
+        opts.wait = opts.wait or (modes.wait or modes.apply) == "1"
     if cmd == "pr":
-        opts.user = env.get("GH_PR_USER", "")
-        if env.get("ALL") == "1":
+        opts.user = modes.gh_pr_user
+        if modes.all == "1":
             opts.replace_closes = True
         if "--draft" not in given:
-            opts.draft = env.get("DRAFT") == "1"
-            opts.no_draft = env.get("DRAFT") == "0"
+            opts.draft = modes.draft == "1"
+            opts.no_draft = modes.draft == "0"

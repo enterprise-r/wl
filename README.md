@@ -541,6 +541,7 @@ does. Any other reason follows it on the line. Review asks why for each new one.
 | `install.sh`            | Interactive installer and updater                                                                                 |
 | `wl/cli.py`             | CLI options, environment modes, and command dispatch                                                              |
 | `wl/version.py`         | Version `wl --version` prints, from `git describe`                                                                |
+| `wl/modes.py`           | Modes read from the environment, in the order of the [Modes](#modes) table                                        |
 | `tasks.yaml`            | Workline tasks for `mani`                                                                                         |
 | `wl/usage.py`           | Help text, derived from each command's docstring and options                                                      |
 | `wl/completion.py`      | Shell completion script generator (`wl completion`)                                                               |
