@@ -47,7 +47,9 @@ class Status(SandboxCase):
 
     def test_pr_names_only_the_open_pull_request_of_the_workline(self):
         self.prs("v")
-        self.assertEqual(self.wl("status", "--field", "pr"), (0, ["-"]))
+        self.assertEqual(self.wl("status", "--field", "pr"), (0, ["!PR"]))
+        self.assertEqual(self.members("status", "--field", "pr"), {"pr": None})
+        self.assertIn("pr !PR", self.wl("status")[1])
         self.prs("v", "w")
         self.assertEqual(self.wl("status", "--field", "pr"), (0, ["origin#6"]))
         self.git("switch", "-q", "main")

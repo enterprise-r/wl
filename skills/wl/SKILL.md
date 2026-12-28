@@ -25,8 +25,9 @@ environment form of each.
 
 - Run `wl status` first: branch, uncommitted files, ahead and behind its upstream (`line`) and
   `origin/main` (`main`), and pull request. The `pr` line adds `draft`, and `approved` or
-  `changes requested`, when the pull request is a draft or has that review. `line !PUSH` means
-  it was never pushed; `!GONE` means its upstream was deleted; `!HEAD` means detached.
+  `changes requested`, when the pull request is a draft or has that review, and is `!PR` with
+  none. `line !PUSH` means it was never pushed; `!GONE` means its upstream was deleted; `!HEAD`
+  means detached.
 - `graft`, `rebase`, `sign`, `undo`, `pr`, `ready`, `close`, `prune`, `reset`, a forced `push`
   and an `up` that resets need `--apply`. Without it they print what they would do, marked
   `(dry-run)`: show that, and apply once it is approved.

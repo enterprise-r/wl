@@ -208,8 +208,9 @@ resolves from the one before. It comes before the command only.
 
 - `status`: branch, dirty count, ahead/behind upstream (`line`: `!PUSH` when never pushed,
   `!GONE` when its upstream was deleted, `!HEAD` when detached) and `origin/main` (`main`), and
-  open pull request (`pr`). The `pr` line adds `draft`, and `approved` or `changes requested`,
-  when the pull request is a draft or has that review (`pr wl#12 draft approved`).
+  open pull request (`pr`, `!PR` when a workline has none). The `pr` line adds `draft`, and
+  `approved` or `changes requested`, when the pull request is a draft or has that review
+  (`pr wl#12 draft approved`).
 - `dirty`: short status of the working tree.
 - `files`: files changed over `origin/main` and not yet pushed, with their git status letters.
 - `ds`: diff stat of the branch against `origin/main` (`--worktree` includes uncommitted

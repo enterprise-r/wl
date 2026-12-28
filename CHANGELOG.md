@@ -13,7 +13,7 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 ### Changed
 
 - A push says GitHub's banner offering a pull request for a new branch as `!PR`, passing on
-  what else `origin` says.
+  what else `origin` says; `status` says `pr !PR` on a workline with none.
 
 ### Fixed
 

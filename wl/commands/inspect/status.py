@@ -68,7 +68,7 @@ def _pr(opts):
     if pr is None:
         return 1, None, "gh failed"
     if not pr:
-        return 0, None, "-"
+        return 0, None, "!PR"
     review = gh.review_state(pr)
     val = {
         "name": f"{gh.repository().rsplit('/', 1)[-1]}#{pr['number']}",

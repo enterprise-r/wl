@@ -43,9 +43,9 @@ tasks:
     desc: >-
       Workline state of each checkout: branch, changed files, ahead and behind its upstream
       and origin/main, and its workline's open pull request. The PR column adds draft, and
-      approved or changes requested, when the pull request is a draft or has that review.
-      LOCAL=1 skips the fetch and, as GH=0, the pull request. BRANCH=<w> reports only
-      checkouts on it
+      approved or changes requested, when the pull request is a draft or has that review, and
+      is !PR with none. LOCAL=1 skips the fetch and, as GH=0, the pull request. BRANCH=<w>
+      reports only checkouts on it
     spec: view
     env:
       LOCAL: "0"
