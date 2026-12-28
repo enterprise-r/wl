@@ -10,6 +10,10 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
 ## [Unreleased]
 
+## [0.2.2] - 202612.29
+
+For early adopters: fewer tokens in what `wl` says, and `wl env` to attach to an issue.
+
 ### Added
 
 - `wl env` prints the versions of `wl`, `python`, `git` and `gh`, and the modes set in the
@@ -102,7 +106,8 @@ infrastructure requiring strict quality standards. This is its rewrite in Python
 - **Install:** `install.sh` clones `main` or a tag, with bash completion and the agent skill;
   `wl --version` is `git describe` of the checkout.
 
-[unreleased]: https://github.com/enterprise-r/wl/compare/v0.2.1...HEAD
+[unreleased]: https://github.com/enterprise-r/wl/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/enterprise-r/wl/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/enterprise-r/wl/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/enterprise-r/wl/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/enterprise-r/wl/compare/v0.1.0...v0.1.1
