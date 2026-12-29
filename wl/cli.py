@@ -26,6 +26,7 @@ BOOL_FLAGS = {
     "--worktree": ("worktree", True),
     "--env": ("env_only", True),
     "--json": ("json", True),
+    "--remote": ("remote", True),
 }
 
 # option: (attribute of Options, values it takes, any when None)
@@ -196,16 +197,15 @@ def _options(cmd, handler, args):
     opts = Options()
     flags = _flags(cmd, args)
     opts.target = " ".join(args[len(flags) :])
-    given = _apply_args(cmd, handler, flags, opts)
-    _apply_env(cmd, handler, given, opts)
+    _apply_args(cmd, handler, flags, opts)
+    _apply_env(cmd, handler, opts)
     if opts.local:
         opts.gh = False
     return opts
 
 
 def _apply_args(cmd, handler, args, opts):
-    """Set opts from the command line. Returns the options given."""
-    given = set()
+    """Set opts from the command line."""
     args = iter(args)
     for arg in args:
         if not arg.startswith("-") and not opts.pull and hasattr(handler, "PULL"):
@@ -216,7 +216,6 @@ def _apply_args(cmd, handler, args, opts):
             continue
         if arg not in handler.OPTS:
             raise UsageError(f"unexpected {arg}, see wl {cmd} --help")
-        given.add(arg)
         if arg in BOOL_FLAGS:
             setattr(opts, *BOOL_FLAGS[arg])
         else:
@@ -224,7 +223,6 @@ def _apply_args(cmd, handler, args, opts):
             if value is None:
                 raise UsageError(f"{arg} needs a value")
             _set_value(opts, arg, value)
-    return given
 
 
 def _set_value(opts, option, value):
@@ -238,8 +236,8 @@ def _set_value(opts, option, value):
     setattr(opts, attr, value)
 
 
-def _apply_env(cmd, handler, given, opts):
-    """Set opts from the environment, where the command line did not. UPSTREAM=1 is for the
+def _apply_env(cmd, handler, opts):
+    """Set opts from the modes in the environment. UPSTREAM=1 is for the
     commands that take --upstream; one of a maintainer refuses it, any other leaves it."""
     modes, allowed = Modes.read(), handler.OPTS
     if modes.apply == "1":
@@ -265,23 +263,9 @@ def _apply_env(cmd, handler, given, opts):
             raise UsageError(f"{cmd} is for a maintainer, drop UPSTREAM=1")
         opts.upstream = "--upstream" in allowed
 
-    if cmd == "branch" and modes.remote == "1":
-        opts.remote = True
-    if cmd == "rebase" and "--onto" not in given and modes.onto:
-        _set_value(opts, "--onto", modes.onto)
-    if cmd == "close" and modes.merge == "0":
-        opts.no_merge = True
     if cmd == "close" and modes.review == "1":
         opts.review = True
     if cmd == "ready" and modes.individual == "1" and opts.gh and not opts.local:
         opts.individual = True
-    if cmd == "checks":
-        # APPLY=1 waits too, unless WAIT says otherwise.
-        opts.wait = opts.wait or (modes.wait or modes.apply) == "1"
     if cmd in ("pr", "ready"):
         opts.user = modes.gh_pr_user
-    if cmd == "pr":
-        if modes.all == "1":
-            opts.replace_closes = True
-        if "--draft" not in given:
-            opts.draft = modes.draft == "1"

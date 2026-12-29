@@ -1149,6 +1149,10 @@ class Checks(PullRequestCase):
         self.prs(check_run("test", None, "IN_PROGRESS"))
         self.prs(check_run("test", "FAILURE"), name="finished")
         self.assertEqual(self.checks(), (0, "closes o/r#94, checks running: test"))
+        self.assertEqual(
+            self.wl("checks", env={"WAIT": "1", "APPLY": "1"})[1][0].split(" ", 2)[2],
+            "closes o/r#94, checks running: test",
+        )
         self.assertEqual(self.checks("--wait"), (1, "closes o/r#94, checks failed: test"))
         self.assertIn("pr checks 5 --watch", self.calls())
 

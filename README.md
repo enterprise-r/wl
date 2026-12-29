@@ -178,31 +178,32 @@ export GH_PR_USER=<account> REVIEW=1
 
 ## Modes
 
-Modes combine. A CLI option takes precedence over its environment form, and the environment
-column is what [`tasks.yaml`](tasks.yaml) passes. A command that takes no `--local` or `--json`
-refuses `LOCAL=1` or `JSON=1` too, except `env`, which shows the modes and so refuses none. One
-that takes no `--upstream` leaves `UPSTREAM=1` aside, but `graft` and `close` refuse it: they
-act as maintainer of the repository `gh` runs on.
+The environment holds modes, and the settings a project or machine keeps for one command; a CLI
+option takes precedence over its environment form. An option with no environment form is chosen
+for one run: its [mani task](#running-with-mani) takes it as a variable. A command that takes
+no `--local` or `--json` refuses `LOCAL=1` or `JSON=1` too, except `env`, which shows the modes
+and so refuses none. One that takes no `--upstream` leaves `UPSTREAM=1` aside, but `graft` and
+`close` refuse it: they act as maintainer of the repository `gh` runs on.
 
-| Environment      | Option                | Effect                                                                                                                                                              |
-| ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APPLY=1`        | `--apply`             | Rewrite, land or delete; without it, print the same marked `(dry-run)`. `push` and `up` always fast-forward, and `close` always deletes a landed workline.          |
-| `GH=0`           | `--no-gh`             | Run without GitHub, as when it fails or costs too much: no `gh` call, `git` and `origin` as usual. `pr` and `checks` refuse.                                        |
-| `LOCAL=1`        | `--local`             | Run without the network: no fetch, push or `gh` call.                                                                                                               |
-| `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print nothing. `branch`, `up` and `graft` move to `<w>`, `up` saying what blocks it, and `news` reads `main` anyway. |
-| `JSON=1`         | `--json`              | Print one JSON object on a single line, `null` where text prints `-`.                                                                                               |
-| `ONTO=branch`    | `--onto main\|branch` | `rebase`: stop after `origin/<w>` instead of rebasing onto `origin/main`.                                                                                           |
-| `BIN=1`          |                       | Discard uncommitted and untracked files: `rebase`, `sign`, `undo`, `graft`, a resetting `up` with `APPLY=1`; `branch`, `treeat`, `close`, a switching `up`, always. |
-| `MERGE=0`        | `--no-merge`          | `close`: abandon and discard the workline with its commits.                                                                                                         |
-| `REVIEW=1`       | `--review`            | `close`: land only a pull request a maintainer approved at a commit that changes `main` as its tip does.                                                            |
-| `REMOTE=1`       |                       | `branch`: switch only where `<w>` already exists locally or on `origin`.                                                                                            |
-| `INDIVIDUAL=1`   | `--individual`        | `ready`: push and check one commit at a time on its open pull request, refusing a workline with none.                                                               |
-| `WAIT=1`         | `--wait`              | `checks`: wait until running or pending checks finish.                                                                                                              |
-| `ALL=1`          | `--replace-closes`    | `pr`: replace existing `Closes` lines instead of keeping them.                                                                                                      |
-| `DRAFT=1`        | `--draft`             | `pr`: return an open PR to draft.                                                                                                                                   |
-| `UPSTREAM=1`     | `--upstream`          | Work from a fork on its parent: `gh` runs there on the fork's pull requests, `up` syncs the fork's `main` first, and commits need no signature.                     |
-| `GH_PR_USER=<u>` |                       | `pr`: open or edit pull requests using `gh auth token --user <u>`.                                                                                                  |
-|                  | `--closes <list>`     | `pr`: comma- or space-separated issues to add as `Closes` lines.                                                                                                    |
+| Environment      | Option                | Effect                                                                                                                                                                                                  |
+| ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APPLY=1`        | `--apply`             | Rewrite, land or delete; without it, print the same marked `(dry-run)`. `push` and `up` always fast-forward, and `close` always deletes a landed workline.                                              |
+| `GH=0`           | `--no-gh`             | Run without GitHub, as when it fails or costs too much: no `gh` call, `git` and `origin` as usual. `pr` and `checks` refuse.                                                                            |
+| `LOCAL=1`        | `--local`             | Run without the network: no fetch, push or `gh` call.                                                                                                                                                   |
+| `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print nothing. `branch`, `up` and `graft` move to `<w>`, `up` saying what blocks it, and `news` reads `main` anyway.                                     |
+| `JSON=1`         | `--json`              | Print one JSON object on a single line, `null` where text prints `-`.                                                                                                                                   |
+| `BIN=1`          |                       | Discard uncommitted and untracked files: `rebase`, `sign`, `undo`, `graft`, a resetting `up` with `APPLY=1`; `branch`, `treeat`, `close`, a switching `up`, always.                                     |
+| `REVIEW=1`       | `--review`            | `close`: land only a pull request a maintainer approved at a commit that changes `main` as its tip does.                                                                                                |
+| `INDIVIDUAL=1`   | `--individual`        | `ready`: push and check one commit at a time on its pull request, taking a draft out of draft or opening it ready for review first. Left aside under `LOCAL=1` or `GH=0`, where `--individual` refuses. |
+| `UPSTREAM=1`     | `--upstream`          | Work from a fork on its parent: `gh` runs there on the fork's pull requests, `up` syncs the fork's `main` first, and commits need no signature.                                                         |
+| `GH_PR_USER=<u>` |                       | `pr` and `ready`: open pull requests, and `pr` edits them, as `gh auth token --user <u>`.                                                                                                               |
+|                  | `--onto main\|branch` | `rebase`: stop after `origin/<w>` instead of rebasing onto `origin/main`.                                                                                                                               |
+|                  | `--remote`            | `branch`: switch only where `<w>` already exists locally or on `origin`.                                                                                                                                |
+|                  | `--no-merge`          | `close`: abandon and discard the workline with its commits.                                                                                                                                             |
+|                  | `--wait`              | `checks`: wait until running or pending checks finish.                                                                                                                                                  |
+|                  | `--replace-closes`    | `pr`: replace existing `Closes` lines instead of keeping them.                                                                                                                                          |
+|                  | `--draft`             | `pr`: return an open PR to draft.                                                                                                                                                                       |
+|                  | `--closes <list>`     | `pr` and `ready`: comma- or space-separated issues to add as `Closes` lines.                                                                                                                            |
 
 ## Commands
 
@@ -611,8 +612,11 @@ mani run --all pr APPLY=1 api=12,13 web=34
 - `mani` runs the same command in every selected repository and passes task arguments
   (`APPLY=1`, `BRANCH=login`, …) as environment variables. `BRANCH=<w>` lets you run a step
   across the whole tree: checkouts on `<w>` run it and all others print nothing (`branch` and
-  `up` move checkouts onto `<w>`, and `up` says which branch blocks a join). `pr` takes the
-  issues to close by project name.
+  `up` move checkouts onto `<w>`, and `up` says which branch blocks a join). `pr` and `ready`
+  take the issues to close by project name.
+- A task turns the variables of an option into the option: `ONTO=branch` into `--onto branch`,
+  `MERGE=0` into `--no-merge`, `WAIT=1` into `--wait`, `ALL=1` into `--replace-closes`,
+  `DRAFT=1` into `--draft` and `REMOTE=1` into `--remote`.
 - A table lists only the checkouts and columns with something to say.
 - `mani run --all patch BRANCH=<w> > <file>` writes the workline as one patch, its paths from
   the tree root: `git apply` takes it there with the checkouts on its base, `git apply -R` with

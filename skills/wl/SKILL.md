@@ -20,8 +20,7 @@ request. Use `git` or `gh` directly whenever `wl` does not fit — staging and c
 inspecting history or diffs, cherry-picking, hand-editing commits, non-workline branches, or
 other GitHub work — and let `wl` pick up from there.
 
-`wl --help` lists the commands and `wl <command> --help` the options of one, with the
-environment form of each.
+`wl --help` lists the commands and `wl <command> --help` the options of one.
 
 ## Rules
 
@@ -197,10 +196,11 @@ A step that conflicts is redone with `git`:
 - `--json` prints one JSON object on a single line, `null` for `-`.
 - `--upstream` works from a fork on its parent (`UPSTREAM=1`). Commands that take no
   `--upstream` ignore `UPSTREAM=1`, except `graft` and `close`, which refuse it.
-- Options have environment forms, to run a step over many repositories: `APPLY=1`, `GH=0`,
-  `LOCAL=1`, `JSON=1`, `UPSTREAM=1`. A command that takes no `--local` or `--json` refuses
-  `LOCAL=1` or `JSON=1` too, except `env`, which shows the modes and so refuses none.
-  `BRANCH=<w>` acts only where `<w>` is checked out.
+- Modes (`APPLY=1`, `GH=0`, `LOCAL=1`, `JSON=1`, `UPSTREAM=1`, `BRANCH=<w>`) and standing
+  settings (`REVIEW=1`, `INDIVIDUAL=1`, `GH_PR_USER`) may come from the environment; per-run
+  choices are flags only. A command that takes no `--local` or `--json` refuses `LOCAL=1` or
+  `JSON=1` too, except `env`, which shows them and refuses none. `BRANCH=<w>` acts only where
+  `<w>` is checked out.
 - `BIN=1` is for repositories of generated files. It discards uncommitted and untracked files
   before a step: always for `branch`, `treeat`, `close`, and `up` when it switches; for
   `rebase`, `sign`, `undo`, `graft` and an `up` that resets, with `--apply`.

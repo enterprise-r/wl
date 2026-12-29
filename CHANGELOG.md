@@ -22,6 +22,10 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
   (`<w> ready`, `<w> opened for review`, `<w> pushed` or `<w> folded`), and its dry run lists
   the commits a push would replace on `origin`.
 - `pr` opens drafts only: `DRAFT=0` is gone, as `ready` opens a pull request for review.
+- An option chosen for one run is read from the command line only: `ONTO`, `MERGE`, `WAIT`,
+  `ALL`, `DRAFT` and `REMOTE` are variables of the mani tasks, which turn them into `--onto`,
+  `--no-merge`, `--wait`, `--replace-closes`, `--draft` and `--remote`. `checks` waits only
+  with `--wait`.
 
 ### Fixed
 

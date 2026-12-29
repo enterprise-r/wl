@@ -234,25 +234,17 @@ class EnvModes(SandboxCase):
 
     gh = PR_OPEN_GH
 
-    def test_local_json_onto_bin_and_merge_have_their_environment_form(self):
+    def test_local_json_and_bin_have_their_environment_form(self):
         self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
         self.assertEqual(
             self.wl("status", "--field", "branch", env={"JSON": "1"}),
             (0, ['{"branch": "w"}']),
         )
-        self.assertEqual(
-            self.wl("close", env={"MERGE": "0", "GH": "0"})[1][-1],
-            "w discarded (dry-run)",
-        )
         self.git("switch", "-q", "main")
         self.commit("m", "m\n", "Main m")
         self.git("push", "-q", "origin", "main")
         self.git("switch", "-q", "w")
-        self.assertEqual(
-            self.wl("rebase", env={"ONTO": "branch", "LOCAL": "1"}),
-            (0, ["-"]),
-        )
         with open(os.path.join(self.repo, "f"), "w") as f:
             f.write("dirty\n")
         self.assertEqual(
@@ -267,15 +259,42 @@ class EnvModes(SandboxCase):
             self.assertIn(f"push takes no {mode}=1", self.stderr)
         self.assertEqual(self.git("ls-remote", "origin", "refs/heads/w"), "")
 
-    def test_the_modes_of_pr_have_their_environment_form(self):
+    def test_an_option_has_no_environment_form(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        options = {"MERGE": "0", "ONTO": "branch", "WAIT": "1", "ALL": "1", "DRAFT": "1"}
+        close = self.wl("close", "--no-gh", env=options)
+        self.assertEqual(close, self.wl("close", "--no-gh"))
+        self.assertEqual(
+            self.wl("close", "--no-gh", "--no-merge")[1][-1], "w discarded (dry-run)"
+        )
+        self.git("switch", "-q", "main")
+        self.commit("m", "m\n", "Main m")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "w")
+        self.assertEqual(
+            self.wl("rebase", "--local", env=options), self.wl("rebase", "--local")
+        )
+        self.assertEqual(self.wl("rebase", "--local", "--onto", "branch"), (0, ["-"]))
+
+    def test_pr_takes_its_options_on_the_command_line(self):
         self.commit("g", "g\n", "Add g [w]")
         self.git("push", "-q", "-u", "origin", "w")
-        code, out = self.wl(
-            "pr",
-            "--closes",
-            "12,13",
-            env={"ALL": "1"},
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            json.dump([{"number": 5, "isDraft": False, "isCrossRepository": False}], f)
+        self.assertEqual(
+            self.wl("pr", env={"ALL": "1", "DRAFT": "1"}),
+            (0, ["- Add g [w]", "#5 updated (dry-run)"]),
         )
+        self.assertTrue(any(c.startswith("pr view ") for c in self.calls()))
+        self.assertEqual(
+            self.wl("pr", "--draft")[1][-1], "#5 updated, returned to draft (dry-run)"
+        )
+        os.remove(os.path.join(self.dir, "bin", "prs"))
+        self.assertEqual(
+            self.wl("pr", env={"DRAFT": "0"})[1][-1], "w opened as a draft (dry-run)"
+        )
+        code, out = self.wl("pr", "--closes", "12,13", "--replace-closes")
         self.assertEqual(code, 0)
         self.assertIn("Closes #12", out)
         self.assertIn("Closes #13", out)
@@ -323,17 +342,18 @@ class OnBranch(SandboxCase):
         self.assertEqual(self.wl("branch", "v", "z")[0], 2)
 
     def test_branch_moves_to_the_workline_or_with_remote_only_to_one_that_exists(self):
+        self.assertEqual(self.wl("branch", "--remote", env={"BRANCH": "missing"}), (0, []))
         self.assertEqual(
-            self.wl("branch", env={"BRANCH": "missing", "REMOTE": "1"}),
-            (0, []),
+            self.wl("branch", env={"BRANCH": "missing", "REMOTE": "1"}), (0, ["missing"])
         )
+        self.git("switch", "-q", "w")
         self.assertEqual(self.wl("branch", env={"BRANCH": "v"}), (0, ["v"]))
         self.assertEqual(self.git("branch", "--show-current"), "v")
 
     def test_branch_remote_says_when_origin_cannot_be_reached(self):
         self.git("remote", "set-url", "origin", os.path.join(self.dir, "gone"))
         self.assertEqual(
-            self.wl("branch", env={"BRANCH": "v", "REMOTE": "1"}), (1, ["fetch failed"])
+            self.wl("branch", "--remote", env={"BRANCH": "v"}), (1, ["fetch failed"])
         )
         self.assertIn("fatal:", self.stderr)
 

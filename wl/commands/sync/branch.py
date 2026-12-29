@@ -2,7 +2,7 @@
 
 from ... import git, refs, workline
 
-OPTS = set()
+OPTS = {"--remote"}
 WORKLINE = "<w>"
 ANY_BRANCH = True  # it moves to <w>
 

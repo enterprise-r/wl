@@ -1,6 +1,6 @@
 # Workline tasks for mani: import this file from the mani.yaml of a tree
 # (README.md#running-with-mani). They need wl on PATH, which reads its modes from the
-# environment.
+# environment; a task turns any other variable of its env into the option it stands for.
 #
 # Task text is the desc, which mani list tasks prints. A task acts when run, unless its action
 # is hard to undo or has consequences for others: then its desc names APPLY=1.
@@ -98,7 +98,7 @@ tasks:
     env:
       BRANCH: ""
       REMOTE: "0"
-    cmd: wl branch
+    cmd: if [ "$REMOTE" = 1 ]; then wl branch --remote; else wl branch; fi
 
   up:
     desc: >-
@@ -146,15 +146,20 @@ tasks:
     desc: >-
       Open or update the pull request of the current workline as a draft, with a Closes line
       for each issue passed by project, like api=12,13 web=34. Closes lines already there
-      are kept; ALL=1 replaces them. DRAFT=1 returns open ones to draft. The workline must be pushed,
-      on origin/main and signed. APPLY=1 opens or updates it, as GH_PR_USER when set.
+      are kept; ALL=1 replaces them. DRAFT=1 returns open ones to draft. The workline must be
+      on origin/main, signed and pushed. APPLY=1 opens or updates it, as GH_PR_USER when set.
       BRANCH=<w> proposes only checkouts on it. GH=0 refuses
     spec: view
     env:
       ALL: "0"
       BRANCH: ""
-      DRAFT: ""
-    cmd: eval "$_FIELD"; wl pr --closes "$(printenv "$(_field name)")"
+      DRAFT: "0"
+    cmd: |
+      eval "$_FIELD"
+      set -- --closes "$(printenv "$(_field name)")"
+      [ "$ALL" != 1 ] || set -- "$@" --replace-closes
+      [ "$DRAFT" != 1 ] || set -- "$@" --draft
+      wl pr "$@"
 
   ready:
     desc: >-
@@ -196,8 +201,8 @@ tasks:
     spec: view
     env:
       BRANCH: ""
-      WAIT: "" # "0" would override APPLY=1
-    cmd: wl checks
+      WAIT: "0"
+    cmd: if [ "$WAIT" = 1 ]; then wl checks --wait; else wl checks; fi
 
   rebase:
     desc: >-
@@ -212,7 +217,7 @@ tasks:
       BRANCH: ""
       LOCAL: "0"
       ONTO: main
-    cmd: wl rebase
+    cmd: wl rebase --onto "$ONTO"
 
   sign:
     desc: >-
@@ -255,7 +260,7 @@ tasks:
     env:
       BRANCH: ""
       MERGE: "1"
-    cmd: wl close
+    cmd: if [ "$MERGE" = 0 ]; then wl close --no-merge; else wl close; fi
 
   prune:
     desc: >-

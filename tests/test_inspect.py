@@ -461,8 +461,8 @@ class Env(SandboxCase):
             "UPSTREAM": "1",
             "GH": "0",
             "APPLY": "1",
-            "WAIT": "",
-            "UNRELATED": "1",
+            "REVIEW": "",
+            "WAIT": "1",
         }
         code, out = self.wl("env", cwd=self.dir, env=modes)
         self.assertEqual(code, 0)
