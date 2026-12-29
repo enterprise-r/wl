@@ -59,8 +59,12 @@ def run(opts):
 def _refusal(b, tip, no_draft):
     """Why the workline cannot be proposed as it is, or None. From a fork, its commits need no
     signature."""
-    if git.rev_parse(git.remote_ref(b)) != tip:
+    remote = git.rev_parse(git.remote_ref(b))
+    if not remote:
         return f"{b} not pushed, push it"
+    if remote != tip:
+        how = "ahead of" if git.is_ancestor(remote, tip) else "differs from"
+        return f"{b} {how} origin/{b}, push it"
     if gh.FORK and not git.is_ancestor(gh.FORK["main"], git.ORIGIN_MAIN):
         return f"origin/main behind {gh.FORK['parent']}'s main, up it"
     if not git.is_ancestor(git.ORIGIN_MAIN, tip):

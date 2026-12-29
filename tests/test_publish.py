@@ -662,6 +662,16 @@ class Pr(SandboxCase):
         self.git("tag", "origin/w", "HEAD")
         self.assertEqual(self.wl("pr"), (1, ["w not pushed, push it"]))
 
+    def test_an_unpushed_tip_is_told_from_one_ahead_or_rewritten(self):
+        self.commit("g", "g\n", "Add g [w]")
+        self.assertEqual(self.wl("pr"), (1, ["w not pushed, push it"]))
+        self.git("push", "-q", "-u", "origin", "w")
+        self.commit("h", "h\n", "Add h [w]")
+        self.assertEqual(self.wl("pr"), (1, ["w ahead of origin/w, push it"]))
+        self.git("reset", "-q", "--soft", "HEAD~2")
+        self.git("commit", "-q", "-m", "Add g and h [w]")
+        self.assertEqual(self.wl("pr"), (1, ["w differs from origin/w, push it"]))
+
     def test_the_listing_holds_the_body_alone(self):
         self.commit("g", "g\n", "Add g [w]")
         self.git("push", "-q", "-u", "origin", "w")

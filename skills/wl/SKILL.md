@@ -134,7 +134,8 @@ with git's error where git refused.
 | `origin not a fork, drop UPSTREAM=1`                                  | unset `UPSTREAM=1` in this checkout                                                            |
 | `<cmd> is for a maintainer, drop UPSTREAM=1`                          | unset it; `graft`, `close` and `ready --individual` are a maintainer's                         |
 | `up needs gh to sync the fork, drop GH=0`                             | `wl up` with `gh`                                                                              |
-| `<b> ahead of origin/<b>, push it` / `<b> not pushed, push it`        | `wl push`                                                                                      |
+| `<b> not pushed, push it` / `<b> ahead of origin/<b>, push it`        | `wl push`                                                                                      |
+| `<b> differs from origin/<b>, push it`                                | `wl push` lists the rewrite, `wl push --apply` pushes it                                       |
 | `<b> blocked`, `dirty`, `main dirty`                                  | git's error says what: commit, move a colliding file, or `wl reset --apply`                    |
 | `main has local commits, switch to main to resolve`                   | keep them with `git branch <w2> main`, `git branch -f main origin/main`, then `wl close` again |
 | `reset failed`                                                        | git's error says which path it could not discard: fix it, then run it again                    |

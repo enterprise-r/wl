@@ -13,6 +13,7 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 ### Changed
 
 - macOS is officially supported, with the full test suite running on macOS in CI.
+- `pr` tells a branch never pushed from one ahead of `origin/<w>` or rewritten since its push.
 
 ### Fixed
 
