@@ -7,7 +7,7 @@
 Short-lived branches that land on `main` as clean, linear history, even when several people
 share one.
 
-`wl` is new, in open beta: we use it every day, on Linux only so far
+`wl` is new, in open beta: supported on Linux and macOS, experimental on Windows
 ([#85](https://github.com/enterprise-r/wl/issues/85)). Updates are safe to take: every change
 reaches this repository's `main` reviewed, signed and fast-forwarded, as
 [CONTRIBUTING.md](CONTRIBUTING.md) describes. Try it, and
@@ -47,9 +47,10 @@ flowchart LR
 ## Install
 
 Needs `git` 2.45 or newer, `gh` 2.49 or newer (unless running in no-gh or local mode), and
-Python 3.12 or newer, standard library only; the installer also needs bash 4.4 or newer and
-`curl`. It asks what to check out (`main`, a release tag or another branch), whether to add
-bash completion, and whether to add the agent skill:
+Python 3.12 or newer, standard library only; the installer also needs bash 4.4 or newer (on
+macOS, `brew install bash`; on Windows, Git Bash) and `curl`. It asks what to check out
+(`main`, a release tag or another branch), whether to add bash completion, and whether to add
+the agent skill:
 
 ```sh
 bash <(curl -fsSL https://raw.githubusercontent.com/enterprise-r/wl/main/install.sh)
@@ -73,7 +74,7 @@ export PATH=~/.local/share/wl/bin:$PATH
 `wl --version` is `git describe` of the checkout, `v*` tags only: `v0.1.0` on that release and
 `v0.1.0-<n>-g<sha>` after it.
 
-Bash completion loads at the first `wl` tab, with bash-completion 2:
+Bash completion loads at the first `wl` tab, with bash 4.4 or newer and bash-completion 2:
 
 ```sh
 mkdir -p ~/.local/share/bash-completion/completions

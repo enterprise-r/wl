@@ -10,6 +10,10 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
 ## [Unreleased]
 
+### Changed
+
+- macOS is officially supported, with the full test suite running on macOS in CI.
+
 ## [0.2.2] - 202612.29
 
 For early adopters: fewer tokens in what `wl` says, and `wl env` to attach to an issue.

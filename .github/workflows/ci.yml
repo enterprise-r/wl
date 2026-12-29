@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -35,8 +35,10 @@ jobs:
   test:
     name: Test
     needs: built
-    # Not a push of a commit this job already succeeded on.
-    if: ${{ !cancelled() && needs.built.outputs.built != 'true' }}
+    # Not a draft, and not a push of a commit this job already succeeded on.
+    if: >-
+      ${{ !cancelled() && needs.built.outputs.built != 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-latest
     timeout-minutes: 6
     permissions:
@@ -62,3 +64,25 @@ jobs:
           status: completed
           check-run-id: ${{ steps.test-check.outputs.check-run-id }}
           conclusion: ${{ job.status }}
+
+  # Not a required check, so not named Test, and not run on a push to main or a draft.
+  test-macos:
+    name: Test macOS
+    if: >-
+      ${{ github.event_name != 'push' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    runs-on: macos-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install bash
+        run: brew install bash
+      - name: Test with the coverage gate
+        run: tests/run -v
