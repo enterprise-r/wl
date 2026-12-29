@@ -189,8 +189,9 @@ A step that conflicts is redone with `git`:
 
 ## Modes
 
-- `--no-gh` works on `git` alone, the local branch in place of its pull request; `--local` also
-  skips fetch and push.
+- `--no-gh` runs without GitHub, as when it fails or costs too much: no `gh` call, `git` and
+  `origin` as usual, the local branch in place of its pull request.
+- `--local` runs without the network: no fetch, push or `gh` call.
 - `--json` prints one JSON object on a single line, `null` for `-`.
 - `--upstream` works from a fork on its parent (`UPSTREAM=1`). Commands that take no
   `--upstream` ignore `UPSTREAM=1`, except `graft` and `close`, which refuse it.

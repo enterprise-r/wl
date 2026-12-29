@@ -187,8 +187,8 @@ act as maintainer of the repository `gh` runs on.
 | Environment      | Option                | Effect                                                                                                                                                              |
 | ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APPLY=1`        | `--apply`             | Rewrite, land or delete; without it, print the same marked `(dry-run)`. `push` and `up` always fast-forward, and `close` always deletes a landed workline.          |
-| `GH=0`           | `--no-gh`             | Run on `git` alone, the local branch in place of its pull request. `pr` and `checks` refuse.                                                                        |
-| `LOCAL=1`        | `--local`             | Touch nothing on the network: skip fetch and push, and imply `--no-gh`.                                                                                             |
+| `GH=0`           | `--no-gh`             | Run without GitHub, as when it fails or costs too much: no `gh` call, `git` and `origin` as usual. `pr` and `checks` refuse.                                        |
+| `LOCAL=1`        | `--local`             | Run without the network: no fetch, push or `gh` call.                                                                                                               |
 | `BRANCH=<w>`     | `<w>`                 | Act only where `<w>` is checked out; elsewhere print nothing. `branch`, `up` and `graft` move to `<w>`, `up` saying what blocks it, and `news` reads `main` anyway. |
 | `JSON=1`         | `--json`              | Print one JSON object on a single line, `null` where text prints `-`.                                                                                               |
 | `ONTO=branch`    | `--onto main\|branch` | `rebase`: stop after `origin/<w>` instead of rebasing onto `origin/main`.                                                                                           |
@@ -196,7 +196,7 @@ act as maintainer of the repository `gh` runs on.
 | `MERGE=0`        | `--no-merge`          | `close`: abandon and discard the workline with its commits.                                                                                                         |
 | `REVIEW=1`       | `--review`            | `close`: land only a pull request a maintainer approved at a commit that changes `main` as its tip does.                                                            |
 | `REMOTE=1`       |                       | `branch`: switch only where `<w>` already exists locally or on `origin`.                                                                                            |
-| `INDIVIDUAL=1`   | `--individual`        | `ready`: push and check one commit at a time; the environment form yields to `LOCAL=1` and `GH=0`.                                                                  |
+| `INDIVIDUAL=1`   | `--individual`        | `ready`: push and check one commit at a time on its open pull request, refusing a workline with none.                                                               |
 | `WAIT=1`         | `--wait`              | `checks`: wait until running or pending checks finish.                                                                                                              |
 | `ALL=1`          | `--replace-closes`    | `pr`: replace existing `Closes` lines instead of keeping them.                                                                                                      |
 | `DRAFT=1`        | `--draft`             | `pr`: return an open PR to draft.                                                                                                                                   |
