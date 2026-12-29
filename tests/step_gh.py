@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """A gh for pull request 5 of w, which follows origin's w as GitHub does.
 
-- Each head it reports gets checks, and is added to bin/checked. They fail where the subject
-  says "breaks", are skipped where it says "idle", and do not run where it says "skips".
+- Each head it reports on a ready pull request gets checks, and is added to bin/checked. They
+  fail where the subject says "breaks", are skipped where it says "idle", and do not run where
+  it says "skips".
 - The checks of a commit in bin/running are in progress, until pr checks --watch.
 - It is a draft while bin/ready is missing; pr ready makes it, pr ready --undo removes it.
+- With bin/none there is no pull request until pr create opens it, ready for review without
+  --draft, and prints its URL; with no commit of origin's w over main, it refuses, as GitHub
+  does.
 - api graphql gives the checks of each commit the query asks for, from bin/checked.
 - pr view prints bin/body. pr edit replaces it and appends one JSON object to bin/edits: the
   origin commit it saw, and the body.
@@ -25,6 +29,7 @@ ORIGIN = os.path.join(BIN, "..", "origin")
 CHECKED = os.path.join(BIN, "checked")
 READY = os.path.join(BIN, "ready")
 RUNNING = os.path.join(BIN, "running")
+NONE = os.path.join(BIN, "none")
 
 
 def git(*args):
@@ -56,8 +61,10 @@ def runs(sha):
 
 
 def pr_list(headless):
+    if os.path.exists(NONE):
+        return []
     head = git("rev-parse", "refs/heads/w")
-    if listed(CHECKED)[-1:] != [head]:
+    if os.path.exists(READY) and listed(CHECKED)[-1:] != [head]:
         with open(CHECKED, "a") as f:
             f.write(head + "\n")
     pr = {
@@ -106,6 +113,15 @@ elif args[:2] == ["pr", "ready"]:
         os.remove(READY)
     else:
         open(READY, "w").close()
+elif args[:2] == ["pr", "create"]:
+    if not git("rev-list", "refs/heads/main..refs/heads/w"):
+        sys.exit("pull request create failed: No commits between main and w")
+    os.remove(NONE)
+    if "--draft" not in args:
+        open(READY, "w").close()
+    with open(os.path.join(BIN, "body"), "w") as f:
+        f.write(args[args.index("--body") + 1])
+    print("https://github.com/o/r/pull/5")
 elif args[:2] == ["pr", "list"]:
     print(json.dumps(pr_list(os.environ.get("HEADLESS") == str(nth("pr list")))))
 elif args[:2] == ["pr", "view"]:

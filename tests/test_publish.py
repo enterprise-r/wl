@@ -258,6 +258,13 @@ class Ready(SandboxCase):
         self.assertEqual((code, out[-2:]), (0, ["w pushed", "w ready"]))
         self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
 
+    def test_closes_needs_gh(self):
+        self.commit("f", "b\n", "Say b [w]")
+        for mode in ("--no-gh", "--local"):
+            code, out = self.wl("ready", mode, "--closes", "7")
+            self.assertEqual((code, out), (1, ["ready --closes needs gh, drop GH=0"]))
+        self.assertEqual(self.wl("ready", "--local", "--closes", "")[0], 0)
+
     def test_apply_runs_no_hook_and_takes_a_temp_path_with_a_space(self):
         self.commit("f", "b\n", "Say b")
         self.git("push", "-q", "-u", "origin", "w")
@@ -310,8 +317,77 @@ class Individual(SandboxCase):
         with open(path) as f:
             return [json.loads(line) for line in f]
 
-    def ready(self, *args):
-        return self.wl("ready", "--individual", *args)
+    def ready(self, *args, env=None):
+        return self.wl("ready", "--individual", *args, env=env)
+
+    def test_with_no_pull_request_it_opens_ready_and_walks_it(self):
+        self.commit("g", "g\n", "Add g [w]")
+        self.commit("h", "h\n", "Add h [w]")
+        open(os.path.join(self.dir, "bin", "none"), "w").close()
+        steps = ["step Add g [w]", "step Add h [w]"]
+        self.assertEqual(
+            self.ready(), (0, ["w opened for review (dry-run)", *steps, "w ready (dry-run)"])
+        )
+        opened = ["https://github.com/o/r/pull/5", "w opened for review"]
+        self.assertEqual(
+            self.ready("--apply", "--closes", "7"),
+            (0, [*opened, "step Add h [w]", "1 passed", "w ready"]),
+        )
+        self.assertIn("pr create --base main", self.calls())
+        self.assertNotIn("--draft", "\n".join(self.calls()))
+        self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
+        self.assertEqual(self.edits()[-1]["body"], "- Add g [w]\n- Add h [w]\nCloses #7")
+
+    def test_with_no_pull_request_and_origin_at_main_it_pushes_before_opening(self):
+        self.commit("g", "g\n", "Add g [w]")
+        self.commit("h", "h\n", "Add h [w]")
+        self.push("main")
+        open(os.path.join(self.dir, "bin", "none"), "w").close()
+        opened = ["https://github.com/o/r/pull/5", "w opened for review"]
+        self.assertEqual(
+            self.ready("--apply"), (0, [*opened, "step Add h [w]", "1 passed", "w ready"])
+        )
+        self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
+
+    def test_with_no_pull_request_a_failed_push_or_open_stops_it(self):
+        self.commit("g", "g\n", "Add g [w]")
+        open(os.path.join(self.dir, "bin", "none"), "w").close()
+        self.refusing_origin()
+        self.assertEqual(self.ready("--apply", env={"REFUSE": "w"}), (1, ["push failed"]))
+        self.assertEqual(
+            self.ready("--apply", env={"FAILS": "pr create 1"}), (1, ["gh failed"])
+        )
+        self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
+
+    def test_with_no_pull_request_it_opens_ready_at_origin(self):
+        self.commit("g", "g\n", "Add g [w]")
+        self.push()
+        open(os.path.join(self.dir, "bin", "none"), "w").close()
+        opened = ["https://github.com/o/r/pull/5", "w opened for review"]
+        self.assertEqual(self.ready("--apply"), (0, [*opened, "w ready"]))
+
+    def test_with_no_pull_request_a_rewritten_origin_is_pushed_before_opening(self):
+        first = self.commit("g", "g\n", "Add g [w]")
+        self.commit("g", "g2\n", "fixup", f"--fixup={first}")
+        self.git("push", "-q", "origin", "w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
+        stale = self.git("rev-parse", "origin/w")
+        open(os.path.join(self.dir, "bin", "none"), "w").close()
+        self.refusing_origin()
+        code, out = self.ready("--apply", env={"REFUSE": "w"})
+        self.assertEqual((code, out[-1]), (1, "push failed"))
+        self.assertNotIn("pr create", self.calls())
+        code, out = self.ready("--apply")
+        self.assertEqual((code, out[-2:]), (0, ["w opened for review", "w ready"]))
+        self.assertEqual(self.checked(), [self.git("rev-parse", "HEAD")])
+        self.assertNotIn(stale, self.checked())
+
+    def test_closes_stays_on_an_open_pull_request_that_stops_mid_walk(self):
+        self.commit("g", "g\n", "Add g breaks [w]")
+        self.push()
+        code, _out = self.ready("--apply", "--closes", "7")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.edits()[-1]["body"], "- [ ] Add g breaks [w]\nCloses #7")
 
     def test_it_needs_gh(self):
         self.assertEqual(
@@ -368,7 +444,7 @@ class Individual(SandboxCase):
         self.assertEqual((code, out[-1]), (1, f"w stopped at {short}, checks failed: test"))
         self.assertEqual(self.git("rev-parse", "origin/w"), broken)
         self.assertEqual(self.git("rev-parse", "HEAD"), tip)
-        self.assertNotIn("pr ready 5", self.calls())
+        self.assertEqual([c for c in self.calls() if c.startswith("pr ready")], ["pr ready 5"])
 
     def test_each_step_says_how_many_checks_passed_and_were_skipped(self):
         self.commit("f", "b\n", "Say b, idle [w]")
@@ -442,18 +518,21 @@ class Individual(SandboxCase):
         )
         self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
 
-    def test_a_ready_pull_request_is_a_draft_while_short_of_its_tip(self):
+    def test_a_draft_is_marked_ready_before_the_steps_and_a_ready_one_stays_ready(self):
         self.commit("f", "b\n", "Say b [w]")
         self.commit("g", "g\n", "Add g [w]")
         self.push()
-        open(os.path.join(self.dir, "bin", "ready"), "w").close()
         self.assertEqual(self.ready("--apply")[0], 0)
         calls = self.calls()
-        readies = [c for c in calls if c.startswith("pr ready")]
-        self.assertEqual(readies, ["pr ready 5 --undo", "pr ready 5"])
-        undo = calls.index("pr ready 5 --undo")
+        self.assertEqual([c for c in calls if c.startswith("pr ready")], ["pr ready 5"])
+        ready = calls.index("pr ready 5")
         edit = next(i for i, c in enumerate(calls) if c.startswith("pr edit"))
-        self.assertLess(undo, edit)
+        self.assertLess(ready, edit)
+        # Already ready: never returned to draft while stepping.
+        self.commit("h", "h\n", "Add h [w]")
+        os.remove(os.path.join(self.dir, "bin", "calls"))
+        self.assertEqual(self.ready("--apply")[0], 0)
+        self.assertEqual([c for c in self.calls() if c.startswith("pr ready")], [])
 
     def test_a_fold_keeps_the_checks_of_the_commits_before_it(self):
         first = self.commit("f", "b\n", "Say b [w]")
@@ -503,7 +582,7 @@ class Individual(SandboxCase):
         self.assertEqual(self.ready("--apply")[0], 1)
         self.assertEqual(self.edits(), [{"at": tip, "body": task}])
         self.assertEqual(self.git("rev-parse", "origin/w"), broken)
-        self.assertNotIn("pr ready 5", self.calls())
+        self.assertEqual([c for c in self.calls() if c.startswith("pr ready")], ["pr ready 5"])
 
     def test_the_next_walk_rewrites_the_list_from_what_is_unchecked(self):
         self.commit("f", "b\n", "Say b [w]")
@@ -563,12 +642,11 @@ class IndividualStops(SandboxCase):
         code, out = self.ready(env={"HEADLESS": "3"})
         self.assertEqual((code, out[-2:]), (1, ["step Add g [w]", f"#5 head not at {short}"]))
 
-    def test_it_stops_where_gh_will_not_return_it_to_draft(self):
-        self.commit("h", "h\n", "Add h [w]")
-        open(os.path.join(self.dir, "bin", "ready"), "w").close()
+    def test_it_stops_where_gh_will_not_take_it_out_of_draft(self):
         code, out = self.ready(env={"FAILS": "pr ready 1"})
-        self.assertEqual((code, out[-1]), (1, "#5 not a draft"))
+        self.assertEqual((code, out[-1]), (1, "#5 still a draft"))
         self.assertEqual(self.edits(), [])
+        self.assertEqual(self.git("rev-parse", "origin/w"), self.first)
 
     def test_it_stops_where_origin_refuses_a_step(self):
         self.refusing_origin()
@@ -671,7 +749,7 @@ class Fork(SandboxCase):
         self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
         self.assertEqual(self.wl("pr")[1][-1], "w opened as a draft (dry-run)")
-        self.assertEqual(self.wl("ready"), (0, ["!PR"]))
+        self.assertEqual(self.wl("ready"), (0, ["w opened for review (dry-run)"]))
 
 
 class Pr(SandboxCase):
@@ -726,7 +804,7 @@ class Pr(SandboxCase):
 
 
 class PrOpen(SandboxCase):
-    """pr opens a draft, or with DRAFT=0 a folded workline ready for review."""
+    """pr opens a draft; ready, with no pull request open, opens it ready for review."""
 
     gh = PR_OPEN_GH
 
@@ -744,63 +822,53 @@ class PrOpen(SandboxCase):
         )
         self.assertIn("--draft", self.creates()[0].split())
 
-    def test_no_draft_opens_it_ready_for_review(self):
-        self.commit("g", "g\n", "Add g [w]")
-        self.git("push", "-q", "-u", "origin", "w")
-        self.assertEqual(
-            self.wl("pr", env={"DRAFT": "0"})[1][-1], "w opened for review (dry-run)"
-        )
-        self.assertEqual(self.wl("pr", "--apply", env={"DRAFT": "0"})[0], 0)
-        self.assertNotIn("--draft", self.creates()[0].split())
-
-    def test_no_draft_refuses_what_ready_would_fold_or_tag(self):
-        first = self.commit("g", "g\n", "Add g [w]")
-        self.commit("g", "h\n", "fixup", f"--fixup={first}")
-        self.git("push", "-q", "-u", "origin", "w")
-        self.assertEqual(self.wl("pr", env={"DRAFT": "0"}), (1, ["w not folded, ready it"]))
-        self.git("reset", "-q", "--hard", first)
-        self.commit("h", "h\n", "Add h")
-        self.git("push", "-q", "-f", "origin", "w")
-        self.assertEqual(self.wl("pr", env={"DRAFT": "0"}), (1, ["w not folded, ready it"]))
-
-    def test_a_workline_never_pushed_is_folded_pushed_and_tracked(self):
+    def test_ready_opens_a_workline_never_pushed_for_review(self):
+        self.github_origin()
         first = self.commit("f", "b\n", "Say b [w]")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
         code, out = self.wl("ready")
-        self.assertEqual((code, out[-2:]), (0, ["!PR", "w pushed (dry-run)"]))
+        self.assertEqual(
+            (code, out[-2:]), (0, ["w pushed (dry-run)", "w opened for review (dry-run)"])
+        )
         self.assertFalse(self.git("ls-remote", "origin", "refs/heads/w"))
-        code, out = self.wl("ready", "--apply")
-        self.assertEqual((code, out[-2:]), (0, ["!PR", "w pushed"]))
+        code, out = self.wl("ready", "--apply", "--closes", "7")
+        opened = ["w pushed", "https://github.com/o/r/pull/6", "w opened for review"]
+        self.assertEqual((code, out[-3:]), (0, opened))
+        self.assertNotIn("!PR", out)
         self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
         self.assertEqual(self.git("rev-parse", "--abbrev-ref", "w@{u}"), "origin/w")
         self.assertEqual(self.git("log", "--format=%s", "origin/main..origin/w"), "Say b [w]")
-
-    def test_ready_then_no_draft_proposes_a_workline_never_pushed(self):
-        self.github_origin()
-        first = self.commit("g", "g\n", "Add g [w]")
-        self.commit("g", "h\n", "fixup", f"--fixup={first}")
-        no_draft = {"DRAFT": "0"}
-        self.assertEqual(self.wl("pr", env=no_draft), (1, ["w not folded, ready it"]))
-        code, out = self.wl("ready", "--individual")
-        self.assertEqual((code, out[-1]), (1, "w has no open pull request"))
-        code, out = self.wl("ready")
-        self.assertEqual((code, out[-2:]), (0, ["!PR", "w pushed (dry-run)"]))
-        code, out = self.wl("ready", "--apply")
-        self.assertEqual((code, out[-2:]), (0, ["!PR", "w pushed"]))
-        self.assertEqual(out.count("!PR"), 1)
-        self.assertEqual(self.wl("ready", "--apply"), (0, ["!PR"]))
-        self.assertEqual(self.wl("pr", "--apply", env=no_draft)[1][-1], "w opened for review")
         self.assertNotIn("--draft", self.creates()[0].split())
+        with open(os.path.join(self.dir, "bin", "calls")) as f:
+            self.assertIn("--body - Say b [w]\nCloses #7\n", f.read())
+
+    def test_ready_with_no_gh_says_the_push_opened_no_pull_request(self):
+        self.github_origin()
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("ready", "--no-gh", "--apply"), (0, ["!PR", "w pushed"]))
+
+    def test_ready_opens_a_workline_already_pushed_for_review(self):
+        self.commit("g", "g\n", "Add g [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.assertEqual(self.wl("ready"), (0, ["w opened for review (dry-run)"]))
+        self.assertEqual(
+            self.wl("ready", "--apply"),
+            (0, ["https://github.com/o/r/pull/6", "w opened for review"]),
+        )
 
     def open_pr(self, draft):
         with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
             json.dump([{"number": 5, "isDraft": draft, "isCrossRepository": False}], f)
 
-    def test_no_draft_leaves_an_open_draft_to_ready(self):
-        self.open_pr(True)
+    def test_ready_adds_closes_as_it_marks_ready(self):
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            json.dump([{"number": 5, "url": "u", "isDraft": False}], f)
         self.commit("g", "g\n", "Add g [w]")
         self.git("push", "-q", "-u", "origin", "w")
-        self.assertEqual(self.wl("pr", env={"DRAFT": "0"}), (1, ["#5 is a draft, ready it"]))
+        code, out = self.wl("ready", "--apply", "--closes", "7")
+        self.assertEqual((code, out), (0, ["#5 u", "w ready"]))
+        with open(os.path.join(self.dir, "bin", "calls")) as f:
+            self.assertIn("pr edit 5 --body - Add g [w]\nCloses #7\n", f.read())
 
     def test_an_update_keeps_the_title(self):
         self.open_pr(False)
@@ -835,6 +903,22 @@ esac
         self.assertEqual(
             self.wl("pr", "--apply", env={"GH_PR_USER": "t"}),
             (0, ["token", "w opened as a draft"]),
+        )
+        prs = json.dumps([{"number": 5, "isDraft": True, "isCrossRepository": False}])
+        self.assertEqual(
+            self.wl("pr", "--apply", env={"GH_PR_USER": "u", "PRS": prs}),
+            (1, ["u not logged in, gh auth login"]),
+        )
+
+    def test_ready_opens_it_as_the_user_logged_in(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(
+            self.wl("ready", "--apply", env={"GH_PR_USER": "u"}),
+            (1, ["w pushed", "u not logged in, gh auth login"]),
+        )
+        self.assertEqual(
+            self.wl("ready", "--apply", env={"GH_PR_USER": "t"}),
+            (0, ["token", "w opened for review"]),
         )
 
     def test_a_draft_gh_will_not_return_says_so(self):

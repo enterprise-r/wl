@@ -22,8 +22,8 @@ sequenceDiagram
     Note over M,P: once it looks good
     M->>W: wl graft n w --apply
     P-->>W: fast-forwarded, n shows merged into w
-    M->>W: wl rebase --apply, wl sign --apply, wl push --apply
-    M->>W: wl pr --apply, wl ready --individual --apply
+    M->>W: wl rebase --apply, wl sign --apply
+    M->>W: wl ready --individual --closes <issues> --apply
     Note over W: Test and bookkeeping pass on each commit
     M->>W: approve with /ff
     A->>main: fast-forward to w
@@ -68,12 +68,11 @@ run it with `--apply`. It opens `<w>` where `#<n>` branched from `main`, retarge
 it and fast-forwards `<w>` to the head it names.
 
 Then, as for any workline: `wl rebase --apply` when `graft` says `<w> not on origin/main`,
-`wl sign --apply`, `wl push --apply`, `wl pr --apply` with the issues `#<n>` closes (opened as
-another account with `GH_PR_USER`), and `wl ready --individual --apply`, so that each commit
-passes the checks. Land it by approving the pull request with `/ff`
-(`gh pr review <n> --approve --body /ff`) — `wl close` cannot push to `main` here
-([Guarding main](#guarding-main)). Once it lands, `wl up` returns to `main` and `wl prune`
-cleans up.
+`wl sign --apply`, and `wl ready --individual --closes <issues> --apply` for the issues `#<n>`
+closes (opened as another account with `GH_PR_USER`), so that each commit passes the checks.
+Land it by approving the pull request with `/ff` (`gh pr review <n> --approve --body /ff`) —
+`wl close` cannot push to `main` here ([Guarding main](#guarding-main)). Once it lands, `wl up`
+returns to `main` and `wl prune` cleans up.
 
 A maintainer's own work is a workline from the start, with no graft.
 

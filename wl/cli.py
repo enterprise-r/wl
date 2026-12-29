@@ -58,11 +58,10 @@ class Options:
     target: str = ""
     # rebase
     onto: str = "main"
-    # pr
-    closes: str = ""
+    # pr, ready
+    closes: tuple = ()
     replace_closes: bool = False
     draft: bool = False
-    no_draft: bool = False
     user: str = ""
     # ready
     individual: bool = False
@@ -234,6 +233,8 @@ def _set_value(opts, option, value):
         raise UsageError(
             "--onto takes main or branch" if option == "--onto" else f"unknown field {value}"
         )
+    if option == "--closes":
+        value = tuple(value.replace(",", " ").split())
     setattr(opts, attr, value)
 
 
@@ -277,10 +278,10 @@ def _apply_env(cmd, handler, given, opts):
     if cmd == "checks":
         # APPLY=1 waits too, unless WAIT says otherwise.
         opts.wait = opts.wait or (modes.wait or modes.apply) == "1"
-    if cmd == "pr":
+    if cmd in ("pr", "ready"):
         opts.user = modes.gh_pr_user
+    if cmd == "pr":
         if modes.all == "1":
             opts.replace_closes = True
         if "--draft" not in given:
             opts.draft = modes.draft == "1"
-            opts.no_draft = modes.draft == "0"

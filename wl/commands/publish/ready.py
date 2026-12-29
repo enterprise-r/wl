@@ -10,7 +10,7 @@ import tempfile
 from ... import gh, git, refs, workline
 from ...output import done, log_lines
 
-OPTS = {"--apply", "--local", "--no-gh", "--individual", "--upstream"}
+OPTS = {"--apply", "--closes", "--local", "--no-gh", "--individual", "--upstream"}
 AUTOSQUASH = ("rebase", "--quiet", "-i", "--autosquash")
 REBASE_CONFIG = (
     # No hooks: the tree's commit-msg may run wl from the checkout being rebased.
@@ -35,8 +35,9 @@ def run(opts):
     if opts.individual and opts.upstream:
         print("ready --individual is for a maintainer, drop UPSTREAM=1")
         return 1
-    if opts.individual and not opts.gh:
-        print("ready --individual needs gh, drop GH=0")
+    needs_gh = "--individual" if opts.individual else "--closes" if opts.closes else None
+    if needs_gh and not opts.gh:
+        print(f"ready {needs_gh} needs gh, drop GH=0")
         return 1
     b, rc = workline.current()
     if rc is not None:
@@ -84,9 +85,6 @@ def run(opts):
     if not (rewrites or publish or opts.gh):
         print("-")
         return 0
-    if opts.individual and not n:
-        print(f"{b} has no open pull request")
-        return 1
     if n and not opts.local and not remote:
         print(f"#{n} open with no origin/{b}, fetch it")
         return 1
@@ -98,15 +96,17 @@ def run(opts):
         if remote and not rewrites and not git.is_ancestor(remote, head):
             log_lines("--format=origin %s", f"{head}..{remote}")
             log_lines("--format=local %s", f"{remote}..{head}")
+        if publish and not opts.individual:
+            done(f"{b} pushed", False)
+        if opts.individual and not n:
+            done(f"{b} opened for review", False)
         if opts.individual and not _list_steps(tip):
             return 1
     elif not _apply(b, n, draft, rewrites, publish, remote, head, opts):
         return 1
-    if opts.gh and not n and "!PR" not in git.SAID:
-        print("!PR")
-    if publish and not opts.individual:
-        done(f"{b} pushed", opts.apply)
-    if n:
+    if opts.gh and not n and not opts.individual:
+        done(f"{b} opened for review", opts.apply)
+    elif opts.gh:
         done(f"{b} ready", opts.apply)
     elif opts.local:
         done(f"{b} folded", opts.apply)
@@ -115,8 +115,9 @@ def run(opts):
 
 def _apply(b, n, draft, rewrites, publish, remote, head, opts):
     """Rewrite what is not ready and, when publish, push it with lease over origin/<b> at remote,
-    tracking it, or one commit at a time when individual, and mark the pull request n, if any.
-    Signs, but under upstream as git's config says. Returns False once said why it could not."""
+    tracking it, or one commit at a time when individual, and mark the pull request n ready.
+    With gh and no n, open it ready for review. Signs, but under upstream as git's config says.
+    Returns False once said why it could not."""
     if git.head_branch() != b or git.rev_parse(git.head_ref(b)) != head:
         print(f"{b} changed locally, run ready again")
         return False
@@ -128,16 +129,45 @@ def _apply(b, n, draft, rewrites, publish, remote, head, opts):
         if not _fold_and_tag(b, () if opts.upstream else ("--gpg-sign",)):
             return False
         head = git.rev_parse(git.head_ref(b))
+    issues = opts.closes
     if opts.individual:
-        draft = _step(b, n, remote, draft, head)
-        if draft is None:
+        at = remote
+        if not n:
+            if not at or not workline.has_commits(at) or not git.is_ancestor(at, head):
+                first = _commits(head)[0][0]
+                if not _push(b, at, first, False):
+                    return False
+                at = first
+            n, draft = _open(b, head, issues, False, opts), False
+            if not n:
+                return False
+            done(f"{b} opened for review", True)
+        if not _step(b, n, at, draft, head, issues):
             return False
+        draft = False
     elif publish:
-        if not workline.push_lease(b, remote, head):
+        if not _push(b, remote, head, not opts.gh):
             return False
-        if not git.track(b):  # pragma: no cover
-            return False
-    return not n or _mark_ready(n, draft, head)
+        done(f"{b} pushed", True)
+    if opts.gh and not n:
+        return bool(_open(b, head, issues, False, opts))
+    return not n or _mark_ready(n, draft, head, issues)
+
+
+def _push(b, remote, commit, indicate):
+    """Push commit as b with lease over origin/<b> at remote, and track it, saying !PR when
+    indicate. Returns False once said why it could not."""
+    if not workline.push_lease(b, remote, commit, indicate):
+        return False
+    return git.track(b)  # its failure, git's, passes through
+
+
+def _open(b, tip, issues, draft, opts):
+    """Open the pull request of b, its body the commits up to tip and a Closes line for each of
+    issues, a draft when draft, as opts.user when set, and print its URL. Returns its number,
+    or "" once said why gh could not."""
+    url = gh.create_pr(b, gh.new_body("", issues, tip), draft, opts.user)
+    return url.rpartition("/")[2] if url else ""
 
 
 def _commits(tip):
@@ -164,46 +194,43 @@ def _list_steps(tip):
     return steps is not None
 
 
-def _step(b, n, at, draft, head):
+def _step(b, n, at, draft, head, issues):
     """Move origin/<b> from at through each commit over origin/main whose checks have not
-    passed, waiting for them to pass on pull request n, then to head. When one is unchecked,
-    the body lists every commit as a task first, after n is back in draft and before the first
-    push. Pull request n goes back to draft before it is at a commit short of head. Waits first
-    for the checks of at, when head has it, so that moving it cancels none. Returns whether it
-    is a draft, or None once said where it stopped."""
+    passed, waiting for them to pass on pull request n, then to head. Takes a draft pull
+    request out of draft first, so checks that skip drafts run on every commit. When one is
+    unchecked, the body lists every commit as a task before the first push. Waits first for the
+    checks of at, when head has it, so that moving it cancels none. Returns False once said
+    where it stopped."""
+    if draft and not _ready(n):
+        return False
     if git.is_ancestor(at, head) and not _settled(b):
-        return None
+        return False
     steps = _unchecked(_commits(head))
     if steps is None:
-        return None
-    if not draft and any(sha != head for sha, _ in steps):
-        if gh.hushed("pr", "ready", n, "--undo").returncode != 0:
-            print(f"#{n} not a draft")
-            return None
-        draft = True
-    if not _note_pending(n, steps, head):
-        return None
+        return False
+    if not _note_pending(n, steps, head, issues):
+        return False
     for sha, subject in steps:
         print(f"step {subject}", flush=True)
         if sha != at:
             if not workline.push_lease(b, at, sha):
-                return None
+                return False
             at = sha
         pr = _settled(b)
         if pr is None:
-            return None
+            return False
         short = git.stdout("rev-parse", "--short", sha)
         if pr["head"] != sha:
             print(f"#{n} head not at {short}")
-            return None
+            return False
         if gh.checks(pr) == "failed":
             print(f"{b} stopped at {short}, {gh.check_words(pr['checks'])}")
-            return None
+            return False
         if gh.checks(pr) is None and git.has_workflows(sha):
             print(f"{b} stopped at {short}, no checks, its workflows have not run")
-            return None
+            return False
         print(gh.tally(pr["checks"]), flush=True)
-    return draft if at == head or workline.push_lease(b, at, head) else None
+    return at == head or workline.push_lease(b, at, head)
 
 
 def _settled(b):
@@ -335,11 +362,12 @@ def _print_stopped_step(worktree):
         print("fold", *m.groups())
 
 
-def _edit_body(n, tip, pending=None):
-    """Update pull request n's body from origin/main..tip. Returns False once said why."""
+def _edit_body(n, tip, issues=(), pending=None):
+    """Update pull request n's body from origin/main..tip, adding a Closes line for each of
+    issues. Returns False once said why."""
     body = gh.pr_body(n)
     edited = body is not None and gh.hushed(
-        "pr", "edit", n, "--body", gh.new_body(body, [], tip, pending)
+        "pr", "edit", n, "--body", gh.new_body(body, list(issues), tip, pending)
     )
     if not edited or edited.returncode != 0:
         print("gh failed")
@@ -347,17 +375,24 @@ def _edit_body(n, tip, pending=None):
     return True
 
 
-def _note_pending(n, steps, tip):
+def _note_pending(n, steps, tip, issues):
     """List each commit as a task on pull request n, checked where its checks passed, the
-    commits in steps unchecked. Skips the edit when steps is empty."""
-    return not steps or _edit_body(n, tip, {sha for sha, _ in steps})
+    commits in steps unchecked, adding a Closes line for each of issues. Skips the edit when
+    steps is empty."""
+    return not steps or _edit_body(n, tip, issues, {sha for sha, _ in steps})
 
 
-def _mark_ready(n, draft, tip):
-    """Update the body from the commits, and take the pull request out of draft."""
-    if not _edit_body(n, tip):
-        return False
-    if draft and gh.hushed("pr", "ready", n).returncode != 0:
+def _ready(n):
+    """Take pull request n out of draft. Returns False once said why."""
+    if gh.hushed("pr", "ready", n).returncode != 0:
         print(f"#{n} still a draft")
         return False
     return True
+
+
+def _mark_ready(n, draft, tip, issues):
+    """Update the body from the commits, adding a Closes line for each of issues, and take the
+    pull request out of draft."""
+    if not _edit_body(n, tip, issues):
+        return False
+    return not draft or _ready(n)

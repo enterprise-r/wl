@@ -274,12 +274,12 @@ class EnvModes(SandboxCase):
             "pr",
             "--closes",
             "12,13",
-            env={"DRAFT": "0", "ALL": "1"},
+            env={"ALL": "1"},
         )
         self.assertEqual(code, 0)
         self.assertIn("Closes #12", out)
         self.assertIn("Closes #13", out)
-        self.assertEqual(out[-1], "w opened for review (dry-run)")
+        self.assertEqual(out[-1], "w opened as a draft (dry-run)")
 
 
 class OnBranch(SandboxCase):

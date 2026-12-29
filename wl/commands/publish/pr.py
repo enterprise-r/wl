@@ -23,7 +23,7 @@ def run(opts):
     if not tip or not workline.has_commits(tip):
         print("-")
         return 0
-    if refusal := _refusal(b, tip, opts.no_draft):
+    if refusal := _refusal(b, tip):
         print(refusal)
         return 1
 
@@ -32,15 +32,12 @@ def run(opts):
         print("gh failed")
         return 1
     n, draft = str(pr.get("number", "")), pr.get("isDraft")
-    if opts.no_draft and draft:
-        print(f"#{n} is a draft, ready it")
-        return 1
 
     existing = gh.pr_body(n) if n and not opts.replace_closes else ""
     if existing is None:
         print("gh failed")
         return 1
-    body = gh.new_body(existing, opts.closes.replace(",", " ").split(), tip)
+    body = gh.new_body(existing, opts.closes, tip)
     undo = opts.draft and draft is False
     if not opts.apply:
         if body:
@@ -50,11 +47,11 @@ def run(opts):
     if n:
         done(f"#{n} updated" + (", returned to draft" if undo else ""), opts.apply)
     else:
-        done(f"{b} opened " + ("for review" if opts.no_draft else "as a draft"), opts.apply)
+        done(f"{b} opened as a draft", opts.apply)
     return 0
 
 
-def _refusal(b, tip, no_draft):
+def _refusal(b, tip):
     """Why the workline cannot be proposed as it is, or None. From a fork, its commits need no
     signature."""
     if gh.FORK and not git.is_ancestor(gh.FORK["main"], git.ORIGIN_MAIN):
@@ -63,8 +60,6 @@ def _refusal(b, tip, no_draft):
         return f"{b} not on origin/main, rebase it"
     if not gh.FORK and workline.has_unsigned(f"{git.ORIGIN_MAIN}..{tip}"):
         return f"{b} unsigned, sign it"
-    if no_draft and (workline.fixups(tip) or workline.untagged(tip)):
-        return f"{b} not folded, ready it"
     remote = git.rev_parse(git.remote_ref(b))
     if not remote:
         return f"{b} not pushed, push it"
@@ -77,14 +72,11 @@ def _refusal(b, tip, no_draft):
 def _propose(b, n, undo, body, opts):
     """Open or update the pull request, as opts.user when set, and print its URL. Returns False
     once said why gh could not."""
+    if not n:
+        return bool(gh.create_pr(b, body, True, opts.user))
     env = gh.user_env(opts.user)
     if env is None:
         return False
-    if not n:
-        url = gh.create_pr(b, body, not opts.no_draft, env)
-        if url:
-            print(url)
-        return bool(url)
     p = gh.run("pr", "edit", n, "--body", body, env=env)
     if gh.said_failed(p):
         return False

@@ -415,14 +415,21 @@ def said_failed(p):
     return p.returncode != 0
 
 
-def create_pr(branch, body, draft, env):
-    """Open the pull request of branch onto main, titled branch, a draft when draft, in env.
-    Returns its URL, or None once said why gh could not."""
+def create_pr(branch, body, draft, user):
+    """Open the pull request of branch onto main, titled branch, a draft when draft, as user
+    when set, and print its URL. Returns the URL, or None once said why gh could not."""
+    env = user_env(user)
+    if env is None:
+        return None
     head = f"{FORK['owner']}:{branch}" if FORK else branch
     as_draft = ("--draft",) if draft else ()
     how = (*as_draft, "--base", "main", "--head", head, "--title", branch, "--body", body)
     p = run("pr", "create", *how, env=env)
-    return None if said_failed(p) else p.stdout.strip()
+    if said_failed(p):
+        return None
+    url = p.stdout.strip()
+    print(url)
+    return url
 
 
 def new_body(existing, issues, tip, pending=None):

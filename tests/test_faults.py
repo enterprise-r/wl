@@ -315,9 +315,8 @@ class ReadyIndividualFaults(FaultCase):
         self.real_git("update-ref", "refs/wl/lease/w", "origin/w")
         with open(os.path.join(self.dir, "bin", "checked"), "w") as f:
             f.write(self.tip + "\n")
-        open(os.path.join(self.dir, "bin", "ready"), "w").close()
 
-    def test_every_step_of_ready_individual_preserves_draft_invariant_and_recovers(self):
+    def test_every_step_of_ready_individual_preserves_ready_invariant_and_recovers(self):
         steps = self.discover_steps(
             self.setup_individual, ("ready", "--individual", "--apply")
         )
@@ -342,8 +341,8 @@ class ReadyIndividualFaults(FaultCase):
                     == 0
                 )
                 if strict_ancestor:
-                    self.assertFalse(
-                        is_ready, f"PR left out of draft short of HEAD at step {i} ({desc})"
+                    self.assertTrue(
+                        is_ready, f"PR still a draft while stepping at step {i} ({desc})"
                     )
                 rc, out = self.wl("ready", "--individual", "--apply")
                 self.assertEqual(rc, 0, f"recovery failed at {i} ({desc}): {out}")

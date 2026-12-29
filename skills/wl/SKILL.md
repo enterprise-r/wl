@@ -68,12 +68,13 @@ environment form of each.
    lists the commits. The workline must be on `origin/main`, signed and pushed.
 6. Mark ready: `wl ready`, then `wl ready --apply`. It folds the fixups, tags the subjects,
    signs, pushes with lease, even a workline never pushed, and takes the pull request out of
-   draft; with none open, it says `!PR`, and `DRAFT=0 wl pr --apply` opens it ready for review.
-   Its dry run lists the commits to fold, `tag <sha>` for each subject to tag, the `origin` and
-   `local` commits of a push that replaces others, `<w> pushed (dry-run)` when it would push
-   and, with `--individual`, `step <subject>` for each commit the pull request stops at. It
-   ends with `<w> ready` once the pull request is marked ready, else `<w> pushed`, or with
-   `--local` `<w> folded`.
+   draft. With none open, it opens it ready for review, with `--closes` as `pr` takes it.
+   Skipping step 5, it proposes with no fixup ever pushed. Its dry run lists the commits to
+   fold, `tag <sha>` for each subject to tag, and with nothing to fold the `origin` and `local`
+   commits of a push that replaces others, `<w> pushed (dry-run)` when it would push and, with
+   `--individual`, `step <subject>` for each commit the pull request stops at. It ends with
+   `<w> ready` once the pull request is marked ready, `<w> opened for review` once opened,
+   `<w> pushed` with `--no-gh`, or `<w> folded` with `--local`.
 7. Follow: `wl checks`, or `wl checks --wait`. It exits 1 when a check failed or changes are
    requested.
 8. Land, once approved: `wl close --apply`. It needs the pull request at the workline's tip,
@@ -90,8 +91,9 @@ diff, uncommitted changes included), all over `origin/main`; `wl dirty` (uncommi
 
 To land another's pull request, as one from a fork: `wl graft <n> <w>` names the head commit it
 would merge; once that is the one reviewed, `--apply` opens `<w>` with its commits merged in,
-where they branched from `main`; go on from step 5 after `wl rebase --apply` (when it says
-`<w> not on origin/main`), `wl sign --apply` and `wl push --apply`.
+where they branched from `main`; then `wl rebase --apply` (when it says
+`<w> not on origin/main`), `wl sign --apply`, and `wl ready --apply` with `--closes` for
+`#<n>`'s issues (or `wl push --apply` and step 5 for a draft).
 
 To work from a fork, pass `--upstream` or set `UPSTREAM=1` in that checkout: `wl` runs `gh` on
 the fork's parent, `wl up` syncs the fork's `main` from it first, `wl pr --apply` and
@@ -121,10 +123,8 @@ with git's error where git refused.
 | Output                                                                | Next                                                                                           |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `<b> pushed (dry-run)`                                                | `push`: review the `origin` lines, then `wl push --apply`; `ready`: `wl ready --apply`         |
-| `!PR`                                                                 | on GitHub with no pull request: `wl pr`; after `ready`, `DRAFT=0 wl pr --apply`                |
-| `<b> not folded, ready it`                                            | `wl ready`, then `wl ready --apply`                                                            |
+| `!PR`                                                                 | the push opened the workline on GitHub, with no pull request: `wl pr` or `wl ready`            |
 | `<b> folded`                                                          | folded in this checkout only: `wl ready --apply` pushes it                                     |
-| `<b> has no open pull request`                                        | `--individual` checks commits on a pull request: `wl pr --apply` first                         |
 | `#N open with no origin/<b>, fetch it`                                | this clone does not track `<b>`: `git fetch origin <b>:refs/remotes/origin/<b>`                |
 | `<b> not on origin/main, rebase it`                                   | `wl up`, `wl rebase --local --apply`, then `wl push --apply`                                   |
 | `<b> diverged, rebase onto origin/<b> keeps both`                     | keep both with `wl rebase` (`--onto branch` as follower), or drop `local` with `wl up --apply` |
@@ -142,6 +142,8 @@ with git's error where git refused.
 | `origin not a fork, drop UPSTREAM=1`                                  | unset `UPSTREAM=1` in this checkout                                                            |
 | `<cmd> is for a maintainer, drop UPSTREAM=1`                          | unset it; `graft`, `close` and `ready --individual` are a maintainer's                         |
 | `up needs gh to sync the fork, drop GH=0`                             | `wl up` with `gh`                                                                              |
+| `ready --individual needs gh, drop GH=0`                              | `wl ready` with `gh`                                                                           |
+| `ready --closes needs gh, drop GH=0`                                  | `wl ready` with `gh`, or without `--closes`                                                    |
 | `<b> not pushed, push it` / `<b> ahead of origin/<b>, push it`        | `wl push`                                                                                      |
 | `<b> differs from origin/<b>, push it`                                | `wl push` lists the rewrite, `wl push --apply` pushes it                                       |
 | `<b> blocked`, `dirty`, `main dirty`                                  | git's error says what: commit, move a colliding file, or `wl reset --apply`                    |

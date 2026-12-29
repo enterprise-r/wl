@@ -14,11 +14,14 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
 - macOS is officially supported, with the full test suite running on macOS in CI.
 - `ready` publishes the folded history wherever it differs from `origin/<w>`, a workline never
-  pushed included, and says `!PR` with no pull request open: `ready --apply`, then
-  `DRAFT=0 pr --apply`, propose a workline with no fixup ever pushed. `GH=0` pushes as well;
-  `LOCAL=1` folds locally only. It ends with what it did (`<w> ready`, `<w> pushed` or
-  `<w> folded`), and its dry run lists the commits a push would replace on `origin`.
-- `pr` with `DRAFT=0` says `not folded, ready it` before it asks for a push.
+  pushed included, and opens the pull request ready for review when none is open, with
+  `--closes` as `pr` takes it. So `ready --apply` proposes a workline with no fixup ever
+  pushed. `--individual` takes a draft out of draft (or opens it ready for review) before
+  stepping, never returning it to draft, so checks that skip drafts run on every commit.
+  `--no-gh` pushes as well; `--local` folds locally only. It ends with what it did
+  (`<w> ready`, `<w> opened for review`, `<w> pushed` or `<w> folded`), and its dry run lists
+  the commits a push would replace on `origin`.
+- `pr` opens drafts only: `DRAFT=0` is gone, as `ready` opens a pull request for review.
 
 ### Fixed
 

@@ -41,10 +41,10 @@ def push(*args):
     return False
 
 
-def push_lease(branch, sha, commit):
+def push_lease(branch, sha, commit, indicate=True):
     """Force-push commit as branch with lease, or print push failed under git's error.
-    Returns True on success."""
-    if git.push_lease(branch, sha, commit):
+    indicate as git.push takes it. Returns True on success."""
+    if git.push_lease(branch, sha, commit, indicate):
         return True
     print("push failed")
     return False
