@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 from ... import gh, git, refs, workline
-from ...output import done, log_lines
+from ...output import done, log_replaced
 
 OPTS = {"--apply", "--closes", "--local", "--no-gh", "--individual", "--upstream"}
 AUTOSQUASH = ("rebase", "--quiet", "-i", "--autosquash")
@@ -94,8 +94,7 @@ def run(opts):
         if not tip:
             return 1
         if remote and not rewrites and not git.is_ancestor(remote, head):
-            log_lines("--format=origin %s", f"{head}..{remote}")
-            log_lines("--format=local %s", f"{remote}..{head}")
+            log_replaced(remote, head)
         if publish and not opts.individual:
             done(f"{b} pushed", False)
         if opts.individual and not n:

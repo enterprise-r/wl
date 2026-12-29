@@ -1,7 +1,7 @@
 """push: push to origin, with lease when rewritten."""
 
 from ... import git, workline
-from ...output import done, log_lines
+from ...output import done, log_replaced
 
 OPTS = {"--apply"}
 
@@ -31,8 +31,7 @@ def run(opts):
             print("\n".join(refusal))
             return 1
         if not opts.apply:
-            log_lines("--format=origin %s", f"{head}..{remote}")
-            log_lines("--format=local %s", f"{remote}..{head}")
+            log_replaced(remote, head)
             done(f"{b} pushed", opts.apply)
             # Rewritten without --apply: nothing pushed.
             return 1

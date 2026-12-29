@@ -52,6 +52,12 @@ def log_lines(*log_args):
         print(out)
 
 
+def log_replaced(remote, head):
+    """List the commits a push of head replaces on origin at remote, then those it brings."""
+    log_lines("--format=origin %s", f"{head}..{remote}")
+    log_lines("--format=local %s", f"{remote}..{head}")
+
+
 def done(text, applied):
     """Print what was done or, in the same words marked (dry-run), what --apply would do."""
     print(text if applied else f"{text} (dry-run)")
