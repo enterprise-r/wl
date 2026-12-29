@@ -65,11 +65,15 @@ environment form of each.
    `wl rebase --local --apply`, `wl push --apply`. A follower stops at `origin/<w>`:
    `--onto branch`.
 5. Propose: `wl pr --closes 12,13`, then with `--apply`. It opens or updates a draft whose body
-   lists the commits. The workline must be pushed, on `origin/main` and signed.
+   lists the commits. The workline must be on `origin/main`, signed and pushed.
 6. Mark ready: `wl ready`, then `wl ready --apply`. It folds the fixups, tags the subjects,
-   signs, pushes and takes the pull request out of draft. Its dry run lists the commits to
-   fold, `tag <sha>` for each subject to tag and, with `--individual`, `step <subject>` for
-   each commit the pull request stops at.
+   signs, pushes with lease, even a workline never pushed, and takes the pull request out of
+   draft; with none open, it says `!PR`, and `DRAFT=0 wl pr --apply` opens it ready for review.
+   Its dry run lists the commits to fold, `tag <sha>` for each subject to tag, the `origin` and
+   `local` commits of a push that replaces others, `<w> pushed (dry-run)` when it would push
+   and, with `--individual`, `step <subject>` for each commit the pull request stops at. It
+   ends with `<w> ready` once the pull request is marked ready, else `<w> pushed`, or with
+   `--local` `<w> folded`.
 7. Follow: `wl checks`, or `wl checks --wait`. It exits 1 when a check failed or changes are
    requested.
 8. Land, once approved: `wl close --apply`. It needs the pull request at the workline's tip,
@@ -116,8 +120,12 @@ with git's error where git refused.
 
 | Output                                                                | Next                                                                                           |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `<b> pushed (dry-run)`                                                | rewritten: review the `origin` lines, then `wl push --apply`                                   |
-| `!PR`                                                                 | the push opened the workline on GitHub, with no pull request: `wl pr` when it is ready         |
+| `<b> pushed (dry-run)`                                                | `push`: review the `origin` lines, then `wl push --apply`; `ready`: `wl ready --apply`         |
+| `!PR`                                                                 | on GitHub with no pull request: `wl pr`; after `ready`, `DRAFT=0 wl pr --apply`                |
+| `<b> not folded, ready it`                                            | `wl ready`, then `wl ready --apply`                                                            |
+| `<b> folded`                                                          | folded in this checkout only: `wl ready --apply` pushes it                                     |
+| `<b> has no open pull request`                                        | `--individual` checks commits on a pull request: `wl pr --apply` first                         |
+| `#N open with no origin/<b>, fetch it`                                | this clone does not track `<b>`: `git fetch origin <b>:refs/remotes/origin/<b>`                |
 | `<b> not on origin/main, rebase it`                                   | `wl up`, `wl rebase --local --apply`, then `wl push --apply`                                   |
 | `<b> diverged, rebase onto origin/<b> keeps both`                     | keep both with `wl rebase` (`--onto branch` as follower), or drop `local` with `wl up --apply` |
 | `<b> conflicts, rebase by hand`                                       | step aborted; redo it with `git` (below), resolve, then run the `wl` step again                |

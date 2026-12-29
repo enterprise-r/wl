@@ -109,7 +109,7 @@ class Lease(SandboxCase):
         first = self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
-        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
+        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w folded")
         self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), first)
         self.assertEqual(
             self.wl("push"),
@@ -126,7 +126,7 @@ class Lease(SandboxCase):
         self.git("push", "-q", "origin", "w", cwd=other)
         self.git("fetch", "-q", "origin")
         self.commit("f", "d\n", "fixup", f"--fixup={folded}")
-        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
+        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w folded")
         self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), folded)
         code, out = self.wl("push", "--apply")
         self.assertEqual((code, out[-1]), (1, self.refused("moved on origin since up")))

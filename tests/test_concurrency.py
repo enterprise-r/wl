@@ -796,15 +796,14 @@ class SameCheckoutInterference(ConcurrencyCase):
         self.assertEqual((code, out[-1]), (1, "w changed locally, run ready again"))
         self.assertEqual(self.git("log", "-1", "--format=%s"), "Extra [w]")
 
-    def test_ready_no_gh_retry_after_local_fold_reports_not_pushed(self):
+    def test_ready_no_gh_after_a_local_fold_pushes_it(self):
         first = self.commit("f", "b\n", "Say b [w]")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
         self.git("push", "-q", "-u", "origin", "w")
         self.git("update-ref", "refs/wl/lease/w", "origin/w")
-        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
-        self.assertEqual(
-            self.wl("ready", "--no-gh", "--apply"), (1, ["w not pushed, push it"])
-        )
+        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w folded")
+        self.assertEqual(self.wl("ready", "--no-gh", "--apply"), (0, ["w pushed"]))
+        self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
 
     def test_ready_individual_pins_tip_against_concurrent_commit_and_switch(self):
         self.commit("f", "b\n", "Say b [w]")
@@ -991,7 +990,7 @@ class ReadyRebaseHardening(ConcurrencyCase):
             f"GIT_CONFIG_VALUE_{n}": "true",
         }
         code, out = self.wl("ready", "--local", env=env)
-        self.assertEqual((code, out[-1]), (0, "w ready (dry-run)"))
+        self.assertEqual((code, out[-1]), (0, "w folded (dry-run)"))
         self.assertEqual(self.git("rev-parse", "refs/heads/checkpoint"), first)
 
     def test_consecutive_fixup_unpack_failure_after_emptied_fixup_never_drops_commit(self):
@@ -1035,7 +1034,7 @@ class ReadyRebaseHardening(ConcurrencyCase):
         s1 = self.commit("f", "b\n", "Say b")
         self.commit("f", "c\n", "squash msg", f"--squash={s1}")
         code, out = self.wl("ready", "--local", "--apply", env=cs_env)
-        self.assertEqual((code, out[-1]), (0, "w ready"), f"{out}\n{self.stderr}")
+        self.assertEqual((code, out[-1]), (0, "w folded"), f"{out}\n{self.stderr}")
         self.assertEqual(self.git("log", "-1", "--format=%s"), "Say b [w]")
 
         # 3) core.commentChar=auto with a #-prefixed subject still aborts zero-window.

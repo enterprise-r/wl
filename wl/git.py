@@ -324,6 +324,7 @@ def push(*args):
     sys.stderr.buffer.write(said)
     sys.stderr.buffer.flush()
     if found:
+        SAID.update(found)
         print(" ".join(found))
     return p.returncode == 0
 
@@ -390,6 +391,8 @@ def unpush(branch, expected):
 # branch, and the branches whose rebase it handed off.
 PUSHED = {}
 HANDED_OFF = set()
+# The indicators of REMOTE_RULES the pushes of this run said.
+SAID = set()
 
 
 def _slot_ref(branch):

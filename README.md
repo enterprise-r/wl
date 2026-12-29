@@ -154,7 +154,9 @@ sequenceDiagram
 6. Open or update the draft pull request: `wl pr --apply`. Keep adding commits, fixing earlier
    ones with `wl fixup`, `wl amend` or `wl squash`, and pushing as needed.
 7. Fold `fixup!`/`squash!`/`amend!` commits, add missing workline tags, push with lease, and
-   mark the pull request ready for review: `wl ready`, review, `wl ready --apply`.
+   mark the pull request ready for review: `wl ready`, review, `wl ready --apply`. To propose
+   ready from the start, with no fixup ever pushed, skip step 6: `wl ready --apply`, then
+   `DRAFT=0 wl pr --apply`.
 8. Check CI and review state: `wl checks` (`--wait` to wait for checks).
 9. Land by fast-forwarding `main`, closing linked issues, and deleting the branch:
    `wl close --apply`.
@@ -243,26 +245,31 @@ resolves from the one before. It comes before the command only.
 - `push`: push the workline to `origin` and track it; `--apply` force-pushes a rewritten branch
   with the saved lease.
 - `pr`: open or update the workline's pull request (draft by default). Requires the branch to
-  be pushed, on `origin/main`, and signed. `--upstream` opens it on the parent from the fork's
-  `<w>`, needing no signature but `origin/main` up to the parent's `main`.
+  be on `origin/main`, signed and pushed; with `DRAFT=0`, folded by `ready` too. `--upstream`
+  opens it on the parent from the fork's `<w>`, needing no signature but `origin/main` up to
+  the parent's `main`.
 - `ready`: fold `fixup!`/`squash!`/`amend!` commits and add missing workline tags in one
-  autosquash rebase on `origin/main`, sign, push with lease, update the PR body, and mark
-  ready. The dry run tries the fold and tags in a throwaway worktree. `--individual` moves the
-  pull request through each commit whose checks have not passed, waiting for them, then to the
-  tip, so each commit lands checked, and the dry run lists them as `step <subject>`. Each step
-  then says how many of its checks passed and how many were skipped. When one is still
-  unchecked, the body lists every commit as a task once, after the pull request is back in
-  draft and before the first push: `[x]` where checks had already passed, `[ ]` where they had
-  not. `Closes` lines stay. The walk leaves that list when it stops, and the next run rewrites
-  it from what is unchecked then; when the walk finishes, the plain subject lines replace it
-  and the pull request comes out of draft. With nothing unchecked, that edit is skipped. An
-  edit `gh` refuses stops the walk before the branch moves. The walk stops at the first commit
-  that fails or has no checks where it has workflows, leaving the pull request there, not
-  marked ready; run again, it goes on from there. A pull request already ready returns to draft
-  while short of its tip. A commit before the first one a fold or tag rewrites stays as it is,
-  with its checks. `--upstream` marks the fork's pull request ready on the parent, needing no
-  signature (signing as git's config says) but `origin/main` up to the parent's `main`; it
-  refuses `--individual`.
+  autosquash rebase on `origin/main`, sign, push with lease where the tip differs from
+  `origin/<w>`, update the PR body, and mark ready. A workline never pushed is pushed and
+  tracked, as `push` does; with no pull request open, it says `!PR`. The dry run tries the fold
+  and tags in a throwaway worktree, and says `<w> pushed (dry-run)` when it would push; with
+  nothing to fold, it lists the commits a push would replace on `origin` as `push` does. It
+  ends with `<w> ready` once it marks the pull request ready, else with `<w> pushed`, or with
+  `--local` `<w> folded`. `--individual` moves the pull request through each commit whose
+  checks have not passed, waiting for them, then to the tip, so each commit lands checked, and
+  the dry run lists them as `step <subject>`. Each step then says how many of its checks passed
+  and how many were skipped. When one is still unchecked, the body lists every commit as a task
+  once, after the pull request is back in draft and before the first push: `[x]` where checks
+  had already passed, `[ ]` where they had not. `Closes` lines stay. The walk leaves that list
+  when it stops, and the next run rewrites it from what is unchecked then; when the walk
+  finishes, the plain subject lines replace it and the pull request comes out of draft. With
+  nothing unchecked, that edit is skipped. An edit `gh` refuses stops the walk before the
+  branch moves. The walk stops at the first commit that fails or has no checks where it has
+  workflows, leaving the pull request there, not marked ready; run again, it goes on from
+  there. A pull request already ready returns to draft while short of its tip. A commit before
+  the first one a fold or tag rewrites stays as it is, with its checks. `--upstream` marks the
+  fork's pull request ready on the parent, needing no signature (signing as git's config says)
+  but `origin/main` up to the parent's `main`; it refuses `--individual`.
 - `checks`: print open PR number, URL, draft, review state, whether the patch changed since
   review, closed issues, and check state. Exits 1 when a check failed or changes are requested.
 - `sign`: re-sign locally from the first unsigned or invalid commit.

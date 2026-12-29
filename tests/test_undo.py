@@ -37,7 +37,7 @@ class Undo(SandboxCase):
         fixup = self.commit("t", "t\n", "fixup", f"--fixup={lexer}")
         self.assertEqual(self.wl("push"), (0, ["w pushed"]))
         before = self.refs()
-        self.assertEqual(self.wl("ready", "--no-gh", "--apply")[1][-1], "w ready")
+        self.assertEqual(self.wl("ready", "--no-gh", "--apply")[1][-1], "w pushed")
         folded = self.refs()
         self.assertEqual(folded[0], folded[1])
         out = [

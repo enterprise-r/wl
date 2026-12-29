@@ -80,7 +80,7 @@ class Upstream(SandboxCase):
         self.git("push", "-q", "origin", "w")
         self.git("update-ref", "refs/wl/lease/w", "origin/w")
         os.remove(os.path.join(self.dir, "bin", "calls"))
-        self.assertEqual(self.wl("ready", "--no-gh", "--apply")[1][-1], "w ready")
+        self.assertEqual(self.wl("ready", "--no-gh", "--apply")[1][-1], "w pushed")
         self.assertEqual(
             self.git("log", "--format=%s %G?", "origin/main..origin/w"), "Say b [w #3] G"
         )
@@ -125,9 +125,9 @@ exit 1
         first = self.commit("f", "b\n", "Say b [#3]")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
         self.push()
-        self.assertEqual(self.wl("ready")[1][-1], "w ready (dry-run)")
+        self.assertEqual(self.wl("ready")[1][-1], "w pushed (dry-run)")
         code, out = self.wl("ready", "--apply")
-        self.assertEqual((code, out[-1]), (0, "w ready"))
+        self.assertEqual((code, out[-1]), (0, "w pushed"))
         self.assertEqual(
             self.git("log", "--format=%s %G?", "origin/main..origin/w"), "Say b [w #3] G"
         )
@@ -137,16 +137,16 @@ exit 1
         self.git("commit", "-q", "--allow-empty", "-m", "amend! Say b", "-m", "Say b better")
         self.push()
         code, out = self.wl("ready", "--apply")
-        self.assertEqual((code, out[-1]), (0, "w ready"))
+        self.assertEqual((code, out[-1]), (0, "w pushed"))
         self.assertNotIn("detached HEAD", "\n".join(out))
 
-    def test_a_branch_never_pushed_folds_and_lands(self):
+    def test_a_branch_never_pushed_is_folded_pushed_and_lands(self):
         first = self.commit("f", "b\n", "Say b [#3]")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
-        self.assertEqual(self.wl("ready")[1][-1], "w ready (dry-run)")
+        self.assertEqual(self.wl("ready")[1][-1], "w pushed (dry-run)")
         code, out = self.wl("ready", "--apply")
-        self.assertEqual((code, out[-1]), (0, "w ready"))
-        self.assertEqual(self.git("ls-remote", "origin", "refs/heads/w"), "")
+        self.assertEqual((code, out[-1]), (0, "w pushed"))
+        self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
         self.assertEqual(
             self.git("log", "--format=%s %G?", "origin/main..HEAD"), "Say b [w #3] G"
         )
@@ -160,9 +160,9 @@ exit 1
         self.push()
         remote_tip = self.git("rev-parse", "origin/w")
         self.git("remote", "set-url", "origin", os.path.join(self.dir, "missing"))
-        self.assertEqual(self.wl("ready", "--local")[1][-1], "w ready (dry-run)")
+        self.assertEqual(self.wl("ready", "--local")[1][-1], "w folded (dry-run)")
         code, out = self.wl("ready", "--local", "--apply")
-        self.assertEqual((code, out[-1]), (0, "w ready"))
+        self.assertEqual((code, out[-1]), (0, "w folded"))
         self.assertEqual(
             self.git("log", "--format=%s %G?", "origin/main..HEAD"), "Say b [w #3] G"
         )

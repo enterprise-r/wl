@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 from ... import gh, git, refs, workline
-from ...output import done
+from ...output import done, log_lines
 
 OPTS = {"--apply", "--local", "--no-gh", "--individual", "--upstream"}
 AUTOSQUASH = ("rebase", "--quiet", "-i", "--autosquash")
@@ -77,37 +77,46 @@ def run(opts):
 
     remote = None if opts.local else git.rev_parse(git.remote_ref(b))
     rewrites = bool(folds or tags)
-    if remote and (rewrites or opts.individual):  # it force-pushes
-        if refusal := git.lease_refusal(b, remote, head):
-            print("\n".join(refusal))
-            return 1
-    elif (remote or opts.gh) and remote != head:
-        print(f"{b} not pushed, push it")
+    publish = not opts.local and (rewrites or remote != head)
+    if remote and publish and (refusal := git.lease_refusal(b, remote, head)):
+        print("\n".join(refusal))
         return 1
-    elif not rewrites and not opts.gh:
+    if not (rewrites or publish or opts.gh):
         print("-")
         return 0
-
-    if opts.gh and not n:
+    if opts.individual and not n:
         print(f"{b} has no open pull request")
+        return 1
+    if n and not opts.local and not remote:
+        print(f"#{n} open with no origin/{b}, fetch it")
         return 1
 
     if not opts.apply:
         tip = _try_fold(b, head) if rewrites else head
         if not tip:
             return 1
+        if remote and not rewrites and not git.is_ancestor(remote, head):
+            log_lines("--format=origin %s", f"{head}..{remote}")
+            log_lines("--format=local %s", f"{remote}..{head}")
         if opts.individual and not _list_steps(tip):
             return 1
-    elif not _apply(b, n, draft, rewrites, remote, head, opts):
+    elif not _apply(b, n, draft, rewrites, publish, remote, head, opts):
         return 1
-    done(f"{b} ready", opts.apply)
+    if opts.gh and not n and "!PR" not in git.SAID:
+        print("!PR")
+    if publish and not opts.individual:
+        done(f"{b} pushed", opts.apply)
+    if n:
+        done(f"{b} ready", opts.apply)
+    elif opts.local:
+        done(f"{b} folded", opts.apply)
     return 0
 
 
-def _apply(b, n, draft, rewrites, remote, head, opts):
-    """Rewrite and push what is not ready, one commit at a time when individual, and mark the
-    pull request n, if any. Signs, but under upstream as git's config says. Returns False once
-    said why it could not."""
+def _apply(b, n, draft, rewrites, publish, remote, head, opts):
+    """Rewrite what is not ready and, when publish, push it with lease over origin/<b> at remote,
+    tracking it, or one commit at a time when individual, and mark the pull request n, if any.
+    Signs, but under upstream as git's config says. Returns False once said why it could not."""
     if git.head_branch() != b or git.rev_parse(git.head_ref(b)) != head:
         print(f"{b} changed locally, run ready again")
         return False
@@ -119,11 +128,14 @@ def _apply(b, n, draft, rewrites, remote, head, opts):
         if not _fold_and_tag(b, () if opts.upstream else ("--gpg-sign",)):
             return False
         head = git.rev_parse(git.head_ref(b))
-        if remote and not opts.individual and not workline.push_lease(b, remote, head):
-            return False
     if opts.individual:
         draft = _step(b, n, remote, draft, head)
         if draft is None:
+            return False
+    elif publish:
+        if not workline.push_lease(b, remote, head):
+            return False
+        if not git.track(b):  # pragma: no cover
             return False
     return not n or _mark_ready(n, draft, head)
 

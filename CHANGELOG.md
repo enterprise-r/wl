@@ -13,10 +13,16 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 ### Changed
 
 - macOS is officially supported, with the full test suite running on macOS in CI.
-- `pr` tells a branch never pushed from one ahead of `origin/<w>` or rewritten since its push.
+- `ready` publishes the folded history wherever it differs from `origin/<w>`, a workline never
+  pushed included, and says `!PR` with no pull request open: `ready --apply`, then
+  `DRAFT=0 pr --apply`, propose a workline with no fixup ever pushed. `GH=0` pushes as well;
+  `LOCAL=1` folds locally only. It ends with what it did (`<w> ready`, `<w> pushed` or
+  `<w> folded`), and its dry run lists the commits a push would replace on `origin`.
+- `pr` with `DRAFT=0` says `not folded, ready it` before it asks for a push.
 
 ### Fixed
 
+- `pr` tells a branch never pushed from one ahead of `origin/<w>` or rewritten since its push.
 - `prune`, `up` and `close` count a branch as landed when every commit over `origin/main` makes
   the same change as one there, whitespace included, even after `main` has changed the same
   lines.

@@ -253,10 +253,6 @@ class ReadyFaults(FaultCase):
                 code, _out = self.run_fault(i, ("ready", "--apply"))
                 self.assert_faulted(code, desc)
                 self.assert_clean_invariants([self.tip])
-                if step_command(desc) == "push":  # the fold is done here: push it
-                    code, out = self.wl("ready", "--apply")
-                    self.assertEqual((code, out[-1]), (1, "w not pushed, push it"))
-                    self.assertEqual(self.wl("push", "--apply")[0], 0)
                 rc, out = self.wl("ready", "--apply")
                 self.assertEqual(rc, 0, f"ready recovery failed at {i} ({desc}): {out}")
                 self.assertEqual(
@@ -579,7 +575,7 @@ class UndoFaults(FaultCase):
         self.real_git("push", "-q", "-u", "origin", "w")
         self.real_git("update-ref", "refs/wl/lease/w", "origin/w")
         self.before = self.refs()
-        self.assertEqual(self.wl("ready", "--no-gh", "--apply")[1][-1], "w ready")
+        self.assertEqual(self.wl("ready", "--no-gh", "--apply")[1][-1], "w pushed")
         self.after = self.refs()
 
     def setup_first_push(self):

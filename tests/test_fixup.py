@@ -127,7 +127,7 @@ class Moves(SandboxCase):
         self.stage()
         self.wl("fixup")
         self.wl("amend")
-        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w ready")
+        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w folded")
         self.assertEqual(self.git("log", "--format=%s", "origin/main..HEAD"), "Say b [w]")
         self.assertEqual(self.git("show", "HEAD:f"), "c")
 
