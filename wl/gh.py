@@ -395,6 +395,36 @@ def open_pr(branch, fields):
     return None if found is None else next(iter(found), {})
 
 
+def user_env(user):
+    """wl's environment, with gh acting as user when set. None once said user is not logged
+    in."""
+    env = dict(os.environ)
+    if user:
+        token = run("auth", "token", "--user", user)
+        if token.returncode != 0:
+            print(f"{user} not logged in, gh auth login")
+            return None
+        env["GH_TOKEN"] = token.stdout.strip()
+    return env
+
+
+def said_failed(p):
+    """Print the first line of what gh said on failing. Returns whether p failed."""
+    if p.returncode != 0:
+        print(p.stderr.strip().partition("\n")[0] or "gh failed")
+    return p.returncode != 0
+
+
+def create_pr(branch, body, draft, env):
+    """Open the pull request of branch onto main, titled branch, a draft when draft, in env.
+    Returns its URL, or None once said why gh could not."""
+    head = f"{FORK['owner']}:{branch}" if FORK else branch
+    as_draft = ("--draft",) if draft else ()
+    how = (*as_draft, "--base", "main", "--head", head, "--title", branch, "--body", body)
+    p = run("pr", "create", *how, env=env)
+    return None if said_failed(p) else p.stdout.strip()
+
+
 def new_body(existing, issues, tip, pending=None):
     """Build a pull request body: the commit subjects over origin/main up to tip, then a Closes
     line for each issue, those of the existing body first. pending, the shas whose checks have

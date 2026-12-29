@@ -1,7 +1,5 @@
 """pr: open or update the pull request."""
 
-import os
-
 from ... import gh, git, workline
 from ...output import done
 
@@ -79,23 +77,16 @@ def _refusal(b, tip, no_draft):
 def _propose(b, n, undo, body, opts):
     """Open or update the pull request, as opts.user when set, and print its URL. Returns False
     once said why gh could not."""
-    env = dict(os.environ)
-    if opts.user:
-        token = gh.run("auth", "token", "--user", opts.user)
-        if token.returncode != 0:
-            print(f"{opts.user} not logged in, gh auth login")
-            return False
-        env["GH_TOKEN"] = token.stdout.strip()
-
-    if n:
-        p = gh.run("pr", "edit", n, "--body", body, env=env)
-    else:
-        as_draft = [] if opts.no_draft else ["--draft"]
-        head = f"{gh.FORK['owner']}:{b}" if gh.FORK else b
-        how = (*as_draft, "--base", "main", "--head", head, "--title", b, "--body", body)
-        p = gh.run("pr", "create", *how, env=env)
-    if p.returncode != 0:
-        print(p.stderr.strip().partition("\n")[0] or "gh failed")
+    env = gh.user_env(opts.user)
+    if env is None:
+        return False
+    if not n:
+        url = gh.create_pr(b, body, not opts.no_draft, env)
+        if url:
+            print(url)
+        return bool(url)
+    p = gh.run("pr", "edit", n, "--body", body, env=env)
+    if gh.said_failed(p):
         return False
     if undo and gh.hushed("pr", "ready", n, "--undo", env=env).returncode != 0:
         print(f"#{n} not a draft")

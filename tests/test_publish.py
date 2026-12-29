@@ -895,12 +895,14 @@ class PrUpstream(SandboxCase):
 
 
 class SilentGh(SandboxCase):
-    """A gh that fails without a word still leaves a reason."""
+    """A gh that fails without a word still leaves a reason; pr edit fails too under
+    EDIT_FAILS."""
 
     gh = """#!/bin/sh
 case "$1 $2" in
 "pr list") cat "$(dirname "$0")/prs" ;;
 "pr create" | "pr ready") exit 1 ;;
+"pr edit") [ -z "${EDIT_FAILS:-}" ] || exit 1 ;;
 esac
 """
 
@@ -916,6 +918,8 @@ esac
     def test_pr_says_gh_failed(self):
         self.prs()
         self.assertEqual(self.wl("pr", "--apply"), (1, ["gh failed"]))
+        self.prs({"number": 5, "isDraft": True, "isCrossRepository": False})
+        self.assertEqual(self.wl("pr", "--apply", env={"EDIT_FAILS": "1"}), (1, ["gh failed"]))
 
     def test_ready_says_it_is_still_a_draft(self):
         self.prs({"number": 5, "url": "u", "isDraft": True, "isCrossRepository": False})
