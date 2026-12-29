@@ -277,6 +277,11 @@ def save_lease(branch):
         run("update-ref", _lease_ref(branch), remote)
 
 
+def track(branch):
+    """Set origin/<branch> as the upstream of branch: True if git did."""
+    return do("branch", "--quiet", f"--set-upstream-to={remote_ref(branch)}", branch)
+
+
 def put_lease(branch, sha):
     """Set the lease of branch to sha, or delete it when None: True if git did."""
     if sha:

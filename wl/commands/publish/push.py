@@ -43,9 +43,7 @@ def run(opts):
     else:
         return 1
 
-    if not git.do(
-        "branch", "--quiet", f"--set-upstream-to={git.remote_ref(b)}", b
-    ):  # pragma: no cover
+    if not git.track(b):  # pragma: no cover
         return 1
     git.save_lease(b)
     print(f"{b} pushed")
