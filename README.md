@@ -91,9 +91,10 @@ ln -s ~/.local/share/wl/skills/wl ~/.claude/skills/wl
 
 ## Worklines
 
-`main` is the mainline and the only long-lived branch. A workline is a short-lived topic branch
-(`login`, `security-review`), named as its commits' tag is ("Commit grammar"), that carries one
-line of work, may be force-pushed while open, and lands by fast-forwarding `main`.
+A workline is one line of work under one name, its branch in each repository and its commits'
+tag ("Commit grammar"): [WORKLINE.md](WORKLINE.md) defines the model. `main` is the mainline
+and the only long-lived branch, and a workline's branch (`login`, `security-review`) is
+short-lived: it may be force-pushed while open and lands by fast-forwarding `main`.
 
 Anyone can work on a workline. When several people share one, whoever pushes a rewrite first is
 the **leader** for that turn; everyone else **follows** by rebasing onto the branch
@@ -331,8 +332,8 @@ are plain text.
   [`hooks/commit-msg`](hooks/commit-msg) runs it as git's hook:
   `git config core.hooksPath hooks` in this repository, or a copy in any other's hooks. Without
   it, `wl ready` adds the tags.
-- Standalone single-commit tags `[fix]` and `[bonus]` are kept as-is and do not form a
-  workline: in `--json`, they set `tag` while `workline` is `null`.
+- Standalone tags `[fix]` and `[bonus]`, an unrelated fix or improvement of one commit riding
+  along on a workline, are kept as-is: in `--json`, they set `tag` while `workline` is `null`.
 - A `Mechanical` trailer (`Mechanical: <reason>`) marks a commit that makes no substantive
   change to what its files say (such as formatting or a path rewrite). In `--json`,
   `mechanical` is `true`.

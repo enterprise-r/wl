@@ -1,7 +1,7 @@
 ---
 name: wl
 description: >-
-  Run a workline, a short-lived topic branch, through git and GitHub with wl. Use when opening,
+  Run a workline on short-lived branches through git and GitHub with wl. Use when opening,
   joining, updating, rebasing, signing, undoing, proposing, checking, landing, closing or
   pruning a workline, or when wl reports diverged, conflicts, never up, moved on origin or
   unsigned.
@@ -9,9 +9,11 @@ description: >-
 
 # wl
 
-`main` is the only long-lived branch. A workline is a short-lived branch `<w>` for one line of
-work. It is rebased, never merged, and lands by fast-forwarding `main`. Its leader opens it and
-rewrites its history; followers commit to it and take the rewrites.
+A workline is the unit of work: one name `<w>`, for its branch in every repository it touches
+and for the tag on its commits. Issues say why and commits say what, many to many, and one
+commit is enough ([WORKLINE.md](../../WORKLINE.md)). `main` is the only long-lived branch; a
+workline's is short-lived, rebased, never merged, and lands by fast-forwarding `main`. Its
+leader opens it and rewrites its history; followers commit to it and take the rewrites.
 
 `wl` adds to `git` and `gh`, without replacing them: a workline is an ordinary branch and pull
 request. Use `git` or `gh` directly whenever `wl` does not fit — staging and committing,
@@ -98,8 +100,8 @@ the fork's parent, `wl up` syncs the fork's `main` from it first, `wl pr --apply
 A subject ends with the workline's tag, any issues of its repository inside: `Say b [<w> #12]`.
 [`hooks/commit-msg`](../../hooks/commit-msg) runs `wl commit-msg` as git's hook:
 `git config core.hooksPath hooks` in `wl`'s checkout, or a copy in any other's hooks. Without
-it, `wl ready` adds the tag. `[fix]` and `[bonus]` mark a commit that stands alone, and are
-kept. A `Mechanical` trailer marks a commit that makes no substantive change.
+it, `wl ready` adds the tag. `[fix]` and `[bonus]` mark an unrelated fix or improvement of one
+commit, and are kept. A `Mechanical` trailer marks a commit that makes no substantive change.
 
 ## Outputs
 
