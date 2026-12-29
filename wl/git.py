@@ -166,14 +166,53 @@ def is_ancestor(anc, desc):
 
 def landed(commit, merged_shas=()):
     """True when origin/main contains commit, merging it into origin/main changes nothing,
-    or its SHA is in merged_shas."""
+    every commit over origin/main makes the same change as one there, or its SHA is in
+    merged_shas."""
     if is_ancestor(commit, ORIGIN_MAIN):
         return True
     merge = stdout("merge-tree", "--write-tree", ORIGIN_MAIN, commit)
     main_tree = stdout("rev-parse", f"{ORIGIN_MAIN}^{{tree}}")
     if merge and main_tree and merge.splitlines()[0] == main_tree:
         return True
-    return bool(merged_shas) and rev_parse(commit) in merged_shas
+    return _patches_on_main(commit) or (bool(merged_shas) and rev_parse(commit) in merged_shas)
+
+
+def _patches_on_main(commit):
+    """True when commit's history over origin/main has no merge commit and each of its commits
+    makes, whitespace included, the same change as one on origin/main since they forked."""
+    base = stdout("merge-base", ORIGIN_MAIN, commit)
+    if not base or stdout("rev-list", "--merges", f"{base}..{commit}") != "":
+        return False
+    ours = _patch_ids(f"{base}..{commit}")
+    theirs = _patch_ids(f"{base}..{ORIGIN_MAIN}")
+    return ours is not None and theirs is not None and ours <= theirs
+
+
+def _patch_ids(revs):
+    """The verbatim patch-ids of the commits in revs, or None when git failed."""
+    log = subprocess.run(
+        [
+            "git",
+            "-c",
+            "log.showSignature=false",
+            "log",
+            "-p",
+            "--no-merges",
+            "--no-color",
+            "--no-ext-diff",
+            revs,
+        ],
+        check=False,
+        capture_output=True,
+    )
+    if log.returncode != 0:  # pragma: no cover
+        return None
+    ids = subprocess.run(
+        ["git", "patch-id", "--verbatim"], input=log.stdout, check=False, capture_output=True
+    )
+    if ids.returncode != 0:  # pragma: no cover
+        return None
+    return {line.split()[0] for line in ids.stdout.decode().splitlines()}
 
 
 def main_ahead():

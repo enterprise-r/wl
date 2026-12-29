@@ -14,6 +14,12 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
 - macOS is officially supported, with the full test suite running on macOS in CI.
 
+### Fixed
+
+- `prune`, `up` and `close` count a branch as landed when every commit over `origin/main` makes
+  the same change as one there, whitespace included, even after `main` has changed the same
+  lines.
+
 ## [0.2.2] - 202612.29
 
 For early adopters: fewer tokens in what `wl` says, and `wl env` to attach to an issue.

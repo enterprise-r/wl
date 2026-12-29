@@ -515,6 +515,40 @@ exec jq --arg b "$b" 'map(select((.baseRefName // $b) == $b))' "$(dirname "$0")/
             ["archive/old", "main", "new"],
         )
 
+    def test_prune_deletes_a_rewritten_landed_branch_after_main_edits_the_same_lines(self):
+        self.commit("f", "b\n", "Say b [w]")
+        tip = self.commit("g", "g\n", "Add g [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("switch", "-q", "-c", "partial", "--track", "origin/w")
+        self.commit("h", "h\n", "Extra [partial]")
+        self.git("switch", "-q", "-c", "spaced", "--track", "origin/w")
+        self.commit("g", "  g\n", "Add g [w]", "--amend")
+        self.git("switch", "-q", "-c", "merged", "main")
+        self.git("branch", "-q", "-u", "origin/w")
+        self.git("merge", "-q", "--no-ff", "w", "-m", "Merge w")
+        # Land the same patches rewritten under another branch name, then edit f again on main.
+        self.git("switch", "-q", "-c", "b", "main")
+        self.commit("f", "b\n", "Say b [b]")
+        self.commit("g", "g\n", "Add g [b]")
+        self.git("push", "-q", "origin", "b:main", ":refs/heads/w")
+        self.commit("f", "c\n", "Say c [c]")
+        self.git("push", "-q", "origin", "HEAD:main")
+        self.git("switch", "-q", "main")
+        self.git("branch", "-q", "-D", "b")
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            json.dump([], f)
+        kept = [
+            "kept merged (unmerged)",
+            "kept partial (unmerged)",
+            "kept spaced (unmerged)",
+        ]
+        self.assertEqual(
+            self.wl("prune"),
+            (0, [f"deleted w at {tip[:7]} (dry-run)", *kept]),
+        )
+        self.assertEqual(self.wl("prune", "--apply"), (0, [f"deleted w at {tip[:7]}", *kept]))
+        self.assertEqual(self.wl("prune"), (0, kept))
+
 
 class Branches(SandboxCase):
     """branches lists the live branches, local or on origin, with their latest pull request:
