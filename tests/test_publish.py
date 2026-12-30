@@ -410,6 +410,12 @@ class Individual(SandboxCase):
         self.assertEqual(self.git("rev-parse", "origin/w"), tip)
         self.assertEqual(self.edits(), [])
 
+    def test_a_commit_whose_test_only_skipped_is_not_checked(self):
+        idle = self.commit("f", "b\n", "Say b, idle [w]")
+        self.commit("g", "g\n", "Add g [w]")
+        self.push(checked=[idle])
+        self.assertEqual(self.ready()[1][1:-1], ["step Say b, idle [w]"])
+
     def test_apply_checks_each_commit_then_returns_to_the_tip(self):
         first = self.commit("f", "b\n", "Say b [w]")
         second = self.commit("g", "g\n", "Add g [w]")
@@ -441,7 +447,7 @@ class Individual(SandboxCase):
         self.push()
         code, out = self.ready("--apply")
         short = self.git("rev-parse", "--short", broken)
-        self.assertEqual((code, out[-1]), (1, f"w stopped at {short}, checks failed: test"))
+        self.assertEqual((code, out[-1]), (1, f"w stopped at {short}, checks failed: Test"))
         self.assertEqual(self.git("rev-parse", "origin/w"), broken)
         self.assertEqual(self.git("rev-parse", "HEAD"), tip)
         self.assertEqual([c for c in self.calls() if c.startswith("pr ready")], ["pr ready 5"])

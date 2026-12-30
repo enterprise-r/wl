@@ -357,8 +357,12 @@ fragment rollup on Commit {
 }"""
 
 
+TEST = "Test"  # the required check, by enterprise-R's convention
+
+
 def passed(shas):
-    """The commits of shas whose checks passed, in one gh call, or None when gh failed."""
+    """The commits of shas whose checks passed with a run of Test that succeeded, not only
+    skipped as on a draft, in one gh call, or None when gh failed."""
     if not shas:  # pragma: no cover
         return set()
     commits = " ".join(
@@ -377,7 +381,9 @@ def passed(shas):
     for i, sha in enumerate(shas):
         rollup = (repo.get(f"c{i}") or {}).get("statusCheckRollup") or {}
         nodes = [_flat(node) for node in (rollup.get("contexts") or {}).get("nodes") or []]
-        if (check_state({"statusCheckRollup": nodes}) or {}).get("state") == "passed":
+        state = (check_state({"statusCheckRollup": nodes}) or {}).get("state")
+        tested = any(n.get("name") == TEST and n.get("conclusion") == "SUCCESS" for n in nodes)
+        if state == "passed" and tested:
             out.add(sha)
     return out
 

@@ -51,7 +51,7 @@ def runs(sha):
     subject = git("log", "-1", "--format=%s", sha)
     if sha not in listed(CHECKED) or "skips" in subject:
         return []
-    run = {"__typename": "CheckRun", "name": "test", "startedAt": "2026-01-01T00:00:00Z"}
+    run = {"__typename": "CheckRun", "name": "Test", "startedAt": "2026-01-01T00:00:00Z"}
     if sha in listed(RUNNING):
         return [{**run, "status": "IN_PROGRESS", "conclusion": None}]
     conclusion = (
@@ -77,14 +77,14 @@ def pr_list(headless):
         "reviews": [],
         "reviewDecision": "",
         "closingIssuesReferences": [],
-        "statusCheckRollup": [{**r, "workflowName": "Test"} for r in runs(head)],
+        "statusCheckRollup": [{**r, "workflowName": "CI"} for r in runs(head)],
     }
     return [pr]
 
 
 def graphql(query):
     """The repository of the answer, as --jq .data.repository gives it."""
-    suite = {"workflowRun": {"workflow": {"name": "Test"}}}
+    suite = {"workflowRun": {"workflow": {"name": "CI"}}}
     shas = re.findall(r'object\(oid: "([0-9a-f]+)"\)', query)
     return {
         f"c{i}": {"statusCheckRollup": {"contexts": {"nodes": nodes}}} if nodes else None
