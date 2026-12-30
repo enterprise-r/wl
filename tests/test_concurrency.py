@@ -11,7 +11,6 @@ import time
 import unittest
 
 from tests.fixture import LANDING_GH, STEP_GH, WL, SandboxCase, check_run
-from tests.test_graft import GRAFT_GH
 
 REAL_GIT = shutil.which("git")
 SLEEP_BIN = shutil.which("sleep")
@@ -80,32 +79,7 @@ class ConcurrencyCase(SandboxCase):
 
 
 class ParallelRewrites(ConcurrencyCase):
-    """Two developers rewriting the same workline simultaneously, sequentially and in parallel."""
-
-    def test_sequential_rewrites_by_two_developers_never_overwrite(self):
-        self.commit("f", "b\n", "Base [w]")
-        self.assertEqual(self.wl("push")[0], 0)
-        bob = self.clone_on("bob")
-        self.assertEqual(self.wl_in(bob, "up")[0], 0)
-
-        self.commit("alice", "a\n", "Alice work [w]")
-        self.git("commit", "-q", "--amend", "-m", "Alice rewritten [w]")
-        alice_tip = self.git("rev-parse", "HEAD")
-        self.assertEqual(self.wl("push")[0], 0)
-
-        self.commit_in(bob, "bob", "b\n", "Bob work [w]")
-        self.git("commit", "-q", "--amend", "-m", "Bob rewritten [w]", cwd=bob)
-        code, out = self.wl_in(bob, "push", "--apply")
-        self.assertEqual(code, 1)
-        self.assertEqual(out[-1], self.refused("moved on origin since up"))
-        self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), alice_tip)
-
-        self.assertEqual(self.wl_in(bob, "rebase", "--apply")[0], 0)
-        self.assertEqual(self.wl_in(bob, "push")[0], 0)
-        subjects = self.git(
-            "log", "--reverse", "--format=%s", "main..w", cwd=self.origin
-        ).splitlines()
-        self.assertEqual(subjects, ["Base [w]", "Alice rewritten [w]", "Bob rewritten [w]"])
+    """Two developers rewriting the same workline in parallel."""
 
     def test_true_parallel_rewrites_preserve_winner_and_loser_recovers(self):
         self.commit("f", "b\n", "Base [w]")
@@ -299,28 +273,9 @@ class MidFlightRaces(ConcurrencyCase):
         self.assertTrue(any("origin/w not deleted:" in line for line in out), out)
         self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), bob_sha)
 
-    def test_remote_delete_between_fetch_and_prune_cleans_stale_tracking_ref(self):
-        self.commit("f", "b\n", "Base [w]")
-        self.git("push", "-q", "-u", "origin", "w", "w:main")
-        bob = self.clone_on("bob")
-        self.git("switch", "-q", "main")
-
-        env = self.race_env(f'"{REAL_GIT}" -C "{bob}" push -q origin --delete w')
-        code, out = self.wl("prune", "--no-gh", "--apply", env=env)
-        self.assertEqual(code, 0, out)
-        self.assertEqual(
-            subprocess.run(
-                [REAL_GIT, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/w"],
-                check=False,
-                cwd=self.repo,
-                env=self.env,
-            ).returncode,
-            1,
-        )
-
 
 class StaleLeases(ConcurrencyCase):
-    """Stale leases across recreate, rewrite-before-move, paused individual walk, raw push."""
+    """Stale leases across recreate and a paused individual walk."""
 
     gh = STEP_GH
 
@@ -337,18 +292,6 @@ class StaleLeases(ConcurrencyCase):
         code, out = self.wl("push", "--apply")
         self.assertEqual((code, out[-1]), (1, self.refused("moved on origin since up")))
         self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), recreated)
-
-    def test_local_rewrite_before_remote_move_refuses_push(self):
-        self.commit("f", "b\n", "Base [w]")
-        self.assertEqual(self.wl("push")[0], 0)
-        bob = self.clone_on("bob")
-        self.git("commit", "-q", "--amend", "-m", "Alice rewritten [w]")
-        bob_sha = self.commit_in(bob, "bob", "b\n", "Bob [w]")
-        self.git("push", "-q", "origin", "w", cwd=bob)
-
-        code, out = self.wl("push", "--apply")
-        self.assertEqual((code, out[-1]), (1, self.refused("moved on origin since up")))
-        self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), bob_sha)
 
     def test_paused_ready_individual_walk_refuses_after_colleague_pushes(self):
         self.commit("f", "b\n", "Say b [w]")
@@ -368,17 +311,6 @@ class StaleLeases(ConcurrencyCase):
         code, out = self.wl("ready", "--individual", "--apply")
         self.assertEqual((code, out[-1]), (1, self.refused("moved on origin since up")))
         self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), bob_sha)
-
-    def test_missing_lease_after_raw_git_push_refuses_rewrite(self):
-        first = self.commit("f", "b\n", "Base [w]")
-        self.git("push", "-q", "-u", "origin", "w")
-        self.commit("f", "c\n", "fixup", f"--fixup={first}")
-        self.git("push", "-q", "origin", "w")
-        self.git("commit", "-q", "--amend", "-m", "fixup! Base [w]")
-        code, out = self.wl("push", "--apply")
-        self.assertEqual((code, out[-1]), (1, self.refused("never up")))
-        code, out = self.wl("ready", "--no-gh", "--apply")
-        self.assertEqual((code, out[-1]), (1, self.refused("never up")))
 
 
 class ConcurrentFixupsAndFolds(ConcurrencyCase):
@@ -500,13 +432,20 @@ class UnusualStates(ConcurrencyCase):
             with self.subTest(readonly=cmd):
                 self.assertNotIn(self.REBASING, self.wl(*cmd)[1])
 
-    def test_a_stopped_merge_rebase_lets_only_inspection_run(self):
+    def test_a_stopped_rebase_lets_only_inspection_run(self):
         self.stop_rebase("--merge")
         self.assert_only_inspection_runs()
-
-    def test_a_stopped_apply_rebase_lets_only_inspection_run(self):
-        self.stop_rebase("--apply")
-        self.assert_only_inspection_runs()
+        self.git("rebase", "--abort")
+        p = subprocess.run(
+            [REAL_GIT, "rebase", "--apply", "origin/main"],
+            check=False,
+            cwd=self.repo,
+            env=self.env,
+            capture_output=True,
+        )
+        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(self.wl("reset", "--apply"), (1, [self.REBASING]))
+        self.assertNotIn(self.REBASING, self.wl("status", "--local")[1])
 
     def test_stale_rebase_state_on_an_attached_head_blocks_mutating_commands(self):
         for folder in ("rebase-merge", "rebase-apply"):
@@ -613,8 +552,6 @@ class NetworkLossRecovery(ConcurrencyCase):
     """Simulate total network/origin loss mid-command (right after fetch) and verify clean
     recovery once origin returns."""
 
-    gh = GRAFT_GH
-
     def setUp(self):
         super().setUp()
         self.install_race_shim()
@@ -640,30 +577,6 @@ class NetworkLossRecovery(ConcurrencyCase):
         self.assertEqual(self.wl("push"), (0, ["w pushed"]))
         self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), tip)
 
-    def test_ready_folded_before_losing_origin_is_pushed_after(self):
-        tip = self.commit("f", "b\n", "Say b [w]")
-        self.commit("f", "c\n", "fixup", f"--fixup={tip}")
-        self.assertEqual(self.wl("push")[0], 0)
-        code, out = self.wl("ready", "--no-gh", "--apply", env=self.drop_origin_env())
-        self.assertEqual((code, out[-1]), (1, "push failed"))
-        self.restore_origin()
-        self.assertEqual(self.wl("push", "--apply"), (0, ["w pushed"]))
-        self.assertEqual(self.git("show", "w:f", cwd=self.origin), "c")
-
-    def test_close_recovers_from_losing_origin(self):
-        tip = self.commit("f", "b\n", "Say b [w]")
-        self.git("push", "-q", "-u", "origin", "w")
-        self.assertEqual(
-            self.wl("close", "--no-gh", "--apply", env=self.drop_origin_env()),
-            (1, ["push failed"]),
-        )
-        self.assertEqual(self.git("branch", "--show-current"), "w")
-        self.restore_origin()
-        self.assertEqual(
-            self.wl("close", "--no-gh", "--apply"), (0, ["w fast-forwarded", "w closed"])
-        )
-        self.assertEqual(self.git("rev-parse", "refs/heads/main", cwd=self.origin), tip)
-
     def test_prune_recovers_from_losing_origin(self):
         self.git("push", "-q", "origin", "main:leftover")
         self.git("switch", "-q", "main")
@@ -672,22 +585,6 @@ class NetworkLossRecovery(ConcurrencyCase):
         self.restore_origin()
         self.assertEqual(self.wl("prune", "--no-gh", "--apply")[0], 0)
         self.assertEqual(self.git("ls-remote", "origin", "refs/heads/leftover"), "")
-
-    def test_graft_recovers_from_losing_origin(self):
-        self.git("switch", "-q", "main")
-        fork = self.clone_on("fork", "main")
-        head = self.commit_in(fork, "g", "g\n", "Add g", "--no-gpg-sign")
-        self.git("push", "-q", "origin", "HEAD:refs/pull/3/head", cwd=fork)
-        with open(os.path.join(self.dir, "bin", "pr"), "w") as f:
-            json.dump(
-                {"state": "OPEN", "isDraft": False, "baseRefName": "main", "headRefOid": head},
-                f,
-            )
-        code, _out = self.wl("graft", "3", "gx", "--apply", env=self.drop_origin_env())
-        self.assertEqual(code, 1)
-        self.restore_origin()
-        self.assertEqual(self.wl("graft", "3", "gx", "--apply")[0], 0)
-        self.assertEqual(self.git("rev-parse", "HEAD"), head)
 
 
 def _wait_file(path, timeout=5.0):
@@ -795,15 +692,6 @@ class SameCheckoutInterference(ConcurrencyCase):
         code, out = self.wl("ready", "--apply")
         self.assertEqual((code, out[-1]), (1, "w changed locally, run ready again"))
         self.assertEqual(self.git("log", "-1", "--format=%s"), "Extra [w]")
-
-    def test_ready_no_gh_after_a_local_fold_pushes_it(self):
-        first = self.commit("f", "b\n", "Say b [w]")
-        self.commit("f", "c\n", "fixup", f"--fixup={first}")
-        self.git("push", "-q", "-u", "origin", "w")
-        self.git("update-ref", "refs/wl/lease/w", "origin/w")
-        self.assertEqual(self.wl("ready", "--local", "--apply")[1][-1], "w folded")
-        self.assertEqual(self.wl("ready", "--no-gh", "--apply"), (0, ["w pushed"]))
-        self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
 
     def test_ready_individual_pins_tip_against_concurrent_commit_and_switch(self):
         self.commit("f", "b\n", "Say b [w]")

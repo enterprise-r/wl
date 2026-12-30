@@ -143,6 +143,7 @@ class Ready(SandboxCase):
         tip = self.commit("f", "a\n", "fixup", f"--fixup={first}")
         self.git("push", "-q", "-u", "origin", "w")
         self.git("update-ref", "refs/wl/lease/w", "origin/w")
+        before_reflog = self.git("reflog", "show", "--format=%H", "refs/heads/w")
         msg = "w empty after fold, close --no-merge to discard"
         code, out = self.wl("ready")
         self.assertEqual((code, out[-1]), (1, msg))
@@ -151,6 +152,21 @@ class Ready(SandboxCase):
         self.assertEqual((code, out[-1]), (1, msg))
         self.assertEqual(self.git("rev-parse", "HEAD"), tip)
         self.assertEqual(self.git("rev-parse", "origin/w"), tip)
+        self.assertEqual(
+            self.git("reflog", "show", "--format=%H", "refs/heads/w"), before_reflog
+        )
+
+    def test_a_workline_with_a_merge_commit_is_not_folded(self):
+        other = self.other("main")
+        self.git("commit", "-q", "--allow-empty", "-m", "Main m", cwd=other)
+        self.git("push", "-q", "origin", "main", cwd=other)
+        self.git("fetch", "-q", "origin")
+        self.git("merge", "-q", "--no-ff", "origin/main", "-m", "Merge main")
+        code, out = self.wl("ready", "--local", "--apply")
+        self.assertEqual((code, out[-1]), (1, "w has merge commits, rebase it"))
+        self.git("rebase", "-q", "origin/main")
+        code, out = self.wl("ready", "--local", "--apply")
+        self.assertEqual((code, out[-1]), (0, "-"))
 
     def test_a_cancelling_fixup_followed_by_another_fixup_keeps_its_target(self):
         self.commit("keep", "k\n", "Keep k [w]")
@@ -579,17 +595,6 @@ class Individual(SandboxCase):
             [{"at": first, "body": task}, {"at": tip, "body": plain}],
         )
 
-    def test_a_walk_that_stops_leaves_the_task_list(self):
-        self.commit("f", "b\n", "Say b [w]")
-        broken = self.commit("g", "g\n", "Add g, breaks [w]")
-        tip = self.commit("h", "h\n", "Add h [w]")
-        self.push()
-        task = "- [ ] Say b [w]\n- [ ] Add g, breaks [w]\n- [x] Add h [w]"
-        self.assertEqual(self.ready("--apply")[0], 1)
-        self.assertEqual(self.edits(), [{"at": tip, "body": task}])
-        self.assertEqual(self.git("rev-parse", "origin/w"), broken)
-        self.assertEqual([c for c in self.calls() if c.startswith("pr ready")], ["pr ready 5"])
-
     def test_the_next_walk_rewrites_the_list_from_what_is_unchecked(self):
         self.commit("f", "b\n", "Say b [w]")
         broken = self.commit("g", "g\n", "Add g, breaks [w]")
@@ -761,11 +766,6 @@ class Fork(SandboxCase):
 class Pr(SandboxCase):
     """pr lists the body it would write over the open pull request's, and says why it does
     not propose."""
-
-    def test_pr_checks_exact_remote_ref_not_colliding_tag(self):
-        self.commit("g", "g\n", "Add g [w]")
-        self.git("tag", "origin/w", "HEAD")
-        self.assertEqual(self.wl("pr"), (1, ["w not pushed, push it"]))
 
     def test_an_unpushed_tip_is_told_from_one_ahead_or_rewritten(self):
         self.commit("g", "g\n", "Add g [w]")

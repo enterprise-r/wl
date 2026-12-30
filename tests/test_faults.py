@@ -264,20 +264,6 @@ class ReadyFaults(FaultCase):
                 self.assertEqual(self.real_git("show", "origin/w:f"), "c")
                 self.assert_clean_invariants()
 
-    def test_a_fold_cancelling_the_only_commit_leaves_the_branch_untouched(self):
-        first = self.commit("f", "b\n", "Say b [w]")
-        tip = self.commit("f", "a\n", "fixup", f"--fixup={first}")
-        before_reflog = self.real_git("reflog", "show", "--format=%H", "refs/heads/w")
-        code, out = self.wl("ready", "--local", "--apply")
-        self.assertEqual(
-            (code, out[-1]), (1, "w empty after fold, close --no-merge to discard")
-        )
-        self.assertEqual(self.real_git("rev-parse", "refs/heads/w"), tip)
-        self.assertEqual(
-            self.real_git("reflog", "show", "--format=%H", "refs/heads/w"), before_reflog
-        )
-        self.assert_clean_invariants([tip])
-
     def test_a_fault_dropping_a_cancelled_commit_aborts_the_fold(self):
         self.commit("keep", "k\n", "Keep k [w]")
         first = self.commit("f", "b\n", "Say b [w]")
@@ -287,18 +273,6 @@ class ReadyFaults(FaultCase):
         self.assertEqual((code, out[-1]), (1, "w not rebased"))
         self.assertEqual(self.real_git("rev-parse", "refs/heads/w"), tip)
         self.assert_clean_invariants()
-
-    def test_a_workline_with_a_merge_commit_is_not_folded(self):
-        other = self.other("main")
-        self.real_git("commit", "-q", "--allow-empty", "-m", "Main m", cwd=other)
-        self.real_git("push", "-q", "origin", "main", cwd=other)
-        self.real_git("fetch", "-q", "origin")
-        self.real_git("merge", "-q", "--no-ff", "origin/main", "-m", "Merge main")
-        code, out = self.wl("ready", "--local", "--apply")
-        self.assertEqual((code, out[-1]), (1, "w has merge commits, rebase it"))
-        self.real_git("rebase", "-q", "origin/main")
-        code, out = self.wl("ready", "--local", "--apply")
-        self.assertEqual((code, out[-1]), (0, "-"))
 
 
 class ReadyIndividualFaults(FaultCase):

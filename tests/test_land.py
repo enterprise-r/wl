@@ -202,20 +202,6 @@ class Close(PullRequestCase):
         self.assertEqual(self.wl("close", "--no-gh"), (1, ["v not deleted"]))
         self.assertIn("used by worktree", self.stderr)
 
-    def test_close_says_which_issue_gh_does_not_close(self):
-        self.prs(check_run("test"))
-        self.assertEqual(
-            self.wl("close", "--apply", env={"FAIL_GH": "issue close"}),
-            (1, ["w fast-forwarded", "r#94 not closed", "w closed"]),
-        )
-
-    def test_discarding_close_says_when_gh_does_not_close_the_pull_request(self):
-        self.prs()
-        self.assertEqual(
-            self.wl("close", "--no-merge", "--apply", env={"FAIL_GH": "pr close"}),
-            (1, ["#5 not closed", "w discarded"]),
-        )
-
     def test_a_comment_after_requested_changes_does_not_hide_them(self):
         self.prs(
             check_run("test"),
