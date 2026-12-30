@@ -10,22 +10,35 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
 ## [Unreleased]
 
+## [0.2.3] - 202612.30
+
+The `0.2` point releases have established the core features and CLI interface for daily
+operations and power users, on Linux and macOS: `wl ready` takes a workline straight from local
+commits and fixups to an open pull request, `pr` stays for drafts, and per-run options live
+strictly on the command line. Next, focus shifts to leveling up the architecture and hardening
+before new features arrive in the `0.3` series.
+
+### Added
+
+- Official macOS support, with the full test suite verified on macOS (run on demand in CI).
+- `WORKLINE.md` defines the workline model: how issues, branches, commits and repositories
+  relate.
+
 ### Changed
 
-- macOS is officially supported, with the full test suite running on macOS in CI.
-- `ready` publishes the folded history wherever it differs from `origin/<w>`, a workline never
-  pushed included, and opens the pull request ready for review when none is open, with
-  `--closes` as `pr` takes it. So `ready --apply` proposes a workline with no fixup ever
-  pushed. `--individual` takes a draft out of draft (or opens it ready for review) before
-  stepping, never returning it to draft, so checks that skip drafts run on every commit.
-  `--no-gh` pushes as well; `--local` folds locally only. It ends with what it did
-  (`<w> ready`, `<w> opened for review`, `<w> pushed` or `<w> folded`), and its dry run lists
-  the commits a push would replace on `origin`.
-- `pr` opens drafts only: `DRAFT=0` is gone, as `ready` opens a pull request for review.
-- An option chosen for one run is read from the command line only: `ONTO`, `MERGE`, `WAIT`,
-  `ALL`, `DRAFT` and `REMOTE` are variables of the mani tasks, which turn them into `--onto`,
-  `--no-merge`, `--wait`, `--replace-closes`, `--draft` and `--remote`. `checks` waits only
-  with `--wait`.
+- `ready` publishes the folded history wherever it differs from `origin/<w>` — including a
+  workline never pushed, so no fixup ever reaches `origin` — and opens the pull request ready
+  for review when none is open, taking `--closes` as `pr` does. `--no-gh` pushes as well;
+  `--local` folds locally only. Its dry run lists the commits a push would replace on `origin`,
+  and it ends with what it did (`<w> ready`, `<w> opened for review`, `<w> pushed` or
+  `<w> folded`).
+- `ready --individual` takes a draft out of draft (or opens the pull request ready for review)
+  before stepping, never returning it to draft, so checks that skip drafts run on every commit.
+- `pr` opens and updates drafts only: `DRAFT=0` is gone, as `ready` opens pull requests for
+  review.
+- Per-run options are read from the command line only: `ONTO`, `MERGE`, `WAIT`, `ALL`, `DRAFT`
+  and `REMOTE` remain `mani` task variables in `tasks.yaml`, mapped to `--onto`, `--no-merge`,
+  `--wait`, `--replace-closes`, `--draft` and `--remote`. `checks` waits only with `--wait`.
 
 ### Fixed
 
@@ -33,6 +46,8 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 - `prune`, `up` and `close` count a branch as landed when every commit over `origin/main` makes
   the same change as one there, whitespace included, even after `main` has changed the same
   lines.
+- `ready --individual` counts a commit as checked only when its `Test` check succeeded, not
+  when checks were only skipped.
 
 ## [0.2.2] - 202612.29
 
@@ -130,7 +145,8 @@ infrastructure requiring strict quality standards. This is its rewrite in Python
 - **Install:** `install.sh` clones `main` or a tag, with bash completion and the agent skill;
   `wl --version` is `git describe` of the checkout.
 
-[unreleased]: https://github.com/enterprise-r/wl/compare/v0.2.2...HEAD
+[unreleased]: https://github.com/enterprise-r/wl/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/enterprise-r/wl/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/enterprise-r/wl/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/enterprise-r/wl/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/enterprise-r/wl/compare/v0.1.1...v0.2.0
