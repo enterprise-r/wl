@@ -1,0 +1,15 @@
+name: Test
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  test:
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    uses: enterprise-r/.github/.github/workflows/test.yml@main
