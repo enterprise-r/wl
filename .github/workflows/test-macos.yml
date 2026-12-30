@@ -1,0 +1,44 @@
+name: Test macOS
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  # Run on demand: macOS runners queue for minutes, and ready --individual waits for the checks
+  # of every commit it pushes. Posts a Test macOS (/test) check so it appears on the pull
+  # request and in wl checks without sharing the job's own check name.
+  test-macos:
+    name: Test macOS
+    runs-on: macos-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - id: test-check
+        uses: enterprise-r/.github/.github/actions/test-check@main
+        with:
+          name: Test macOS (/test)
+          status: in_progress
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install bash
+        run: brew install bash
+      - name: Test with the coverage gate
+        run: tests/run -v
+      - if: always() && steps.test-check.outputs.check-run-id != ''
+        uses: enterprise-r/.github/.github/actions/test-check@main
+        with:
+          status: completed
+          check-run-id: ${{ steps.test-check.outputs.check-run-id }}
+          conclusion: ${{ job.status }}
