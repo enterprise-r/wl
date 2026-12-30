@@ -10,6 +10,11 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
 ## [Unreleased]
 
+### Added
+
+- `WL_COMMAND` names the `wl` command to git's hooks, so `hooks/pre-push` can refuse any push
+  to `main` but that of `wl close`, and an agent harness keep landing for a human.
+
 ## [0.2.3] - 202612.30
 
 The `0.2` point releases have established the core features and CLI interface for daily

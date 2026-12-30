@@ -16,7 +16,9 @@ reaches this repository's `main` reviewed, signed and fast-forwarded, as
 The [wl dojo](https://www.enterprise-r.com/blog/wl-dojo/) is the way in: nine katas, from a
 first workline to a shared one landed with every commit green, recorded for real on GitHub.
 Agents have their own: wl comes with an [agent skill](skills/wl/SKILL.md) that runs a workline
-and reads each output for its next step, and the [installer](#install) can add it.
+and reads each output for its next step, and the [installer](#install) can add it. An agent
+harness can let them branch, push and propose on their own and keep landing for a human, even
+where `origin` guards nothing: [Guarding main on your machine](#guarding-main-on-your-machine).
 
 `wl` adds to `git` and `gh`, without replacing them or forcing you to think in different terms.
 Take it up one move at a time, starting with those that make the most sense to you, and mix it
@@ -165,16 +167,30 @@ sequenceDiagram
 
 ### Reviewed landing
 
-A maintainer approves a pull request before it lands, so that anyone may then land it, an agent
-included. GitHub refuses an author's approval of their own pull request, so `GH_PR_USER` has
-`pr` and `ready` open it as another account, for the maintainer to approve. `close --review`
-lands only a pull request a maintainer, with Maintain or Admin on the repository, approved at a
-commit that changes `main` as its tip does: a rebase keeps the approval, and any other change
-needs a new one. Set both per machine:
+A maintainer approves a pull request before it lands. GitHub refuses an author's approval of
+their own pull request, so `GH_PR_USER` has `pr` and `ready` open it as another account, for
+the maintainer to approve. `close --review` lands only a pull request a maintainer, with
+Maintain or Admin on the repository, approved at a commit that changes `main` as its tip does:
+a rebase keeps the approval, and any other change needs a new one. Set both per machine:
 
 ```sh
 export GH_PR_USER=<account> REVIEW=1
 ```
+
+### Guarding main on your machine
+
+Where `origin` cannot protect `main`, as a private repository on GitHub Free or a self-hosted
+remote, your machine can. `wl` sets `WL_COMMAND=<command>` (`close`, `push`, `ready`, ...) for
+every `git` its commands run, over any the caller set, with `--apply` or `APPLY=1` alike, so
+git's hooks know which command runs them. [`hooks/pre-push`](hooks/pre-push) refuses any push
+to `main` but that of `wl close`, in this repository or copied into any other's hooks: `main`
+moves only past `close`'s checks, and with `REVIEW=1` only to what a maintainer approved.
+
+That leaves an agent harness one command to keep for a human. With the hook, `wl close` is the
+only road to `main`: the harness puts it to a human, and stops its agents from taking another,
+by setting `WL_COMMAND` (a signal, not a credential), skipping the hooks (`--no-verify`,
+`core.hooksPath`) or reaching `origin` past `git`, as with `gh api`. Its agents branch,
+rewrite, push and propose on their own, and `main` moves only when a human lands.
 
 ## Modes
 
@@ -572,6 +588,7 @@ does. Any other reason follows it on the line. Review asks why for each new one.
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `bin/wl`                | Runs `wl` directly from a checkout without installing                                                             |
 | `hooks/commit-msg`      | The `commit-msg` hook, for this repository or any other                                                           |
+| `hooks/pre-push`        | The `pre-push` hook guarding `main`, for this repository or any other                                             |
 | `install.sh`            | Interactive installer and updater                                                                                 |
 | `wl/cli.py`             | CLI options, environment modes, and command dispatch                                                              |
 | `wl/version.py`         | Version `wl --version` prints, from `git describe`                                                                |

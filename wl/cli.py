@@ -131,6 +131,7 @@ def _dispatch(cmd, args):
         return 0
     if cmd not in COMMANDS:
         raise UsageError(f"unknown command {cmd}, see wl --help")
+    os.environ["WL_COMMAND"] = cmd  # for git's hooks
 
     handler = COMMANDS[cmd]
     opts = _options(cmd, handler, args)

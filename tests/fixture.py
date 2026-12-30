@@ -138,6 +138,7 @@ class SandboxCase(unittest.TestCase):
             "GH_PR_USER",
             "UPSTREAM",
             "PROJECT",
+            "WL_COMMAND",
         )
         self.env = {
             **{k: v for k, v in os.environ.items() if k not in outer},
@@ -224,6 +225,13 @@ class SandboxCase(unittest.TestCase):
             f"GIT_CONFIG_KEY_{n}": "core.hooksPath",
             f"GIT_CONFIG_VALUE_{n}": hooks,
         }
+
+    def wl_hooks(self):
+        """Run git under wl's own hooks, with the wl under test on PATH as they expect."""
+        with open(os.path.join(self.dir, "bin", "wl"), "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\nexec "{WL}" "$@"\n')
+        os.chmod(os.path.join(self.dir, "bin", "wl"), 0o755)
+        self.env.update(self.hooks_path(os.path.join(os.path.dirname(BIN), "hooks")))
 
     def refusing_origin(self):
         """Make origin refuse a push of refs/heads/$REFUSE, saying $SAYS."""

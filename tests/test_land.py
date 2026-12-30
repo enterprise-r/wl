@@ -302,6 +302,40 @@ class Close(PullRequestCase):
         self.assertEqual(self.wl("close", "--no-gh", env={"REVIEW": "1"}), (0, ["w closed"]))
 
 
+class PrePush(PullRequestCase):
+    """hooks/pre-push refuses a push to main but wl close's, which WL_COMMAND names."""
+
+    def setUp(self):
+        super().setUp()
+        self.wl_hooks()
+        self.prs(check_run("test"))
+
+    def test_close_with_apply_lands(self):
+        self.assertEqual(self.wl("close", "--apply")[1][0], "w fast-forwarded")
+        self.assertEqual(self.git("rev-parse", "origin/main"), self.tip)
+
+    def test_a_direct_push_to_main_is_refused_unless_unverified(self):
+        with self.assertRaises(subprocess.CalledProcessError) as refused:
+            self.git("push", "-q", "origin", "w:main")
+        self.assertIn("pre-push: pushes to main are blocked", refused.exception.stderr)
+        self.assertNotEqual(self.git("rev-parse", "origin/main"), self.tip)
+        self.git("push", "-q", "--no-verify", "origin", "w:main")
+        self.assertEqual(self.git("rev-parse", "origin/main"), self.tip)
+
+    def test_a_command_overwrites_an_inherited_wl_command(self):
+        hooks = os.path.join(self.dir, "hooks")
+        os.makedirs(hooks)
+        with open(os.path.join(hooks, "pre-push"), "w") as f:
+            f.write(f'#!/bin/sh\necho "$WL_COMMAND" >"{self.dir}/command"\n')
+        os.chmod(os.path.join(hooks, "pre-push"), 0o755)
+        self.commit("f", "c\n", "Say c [w]")
+        self.assertEqual(
+            self.wl("push", env={**self.hooks_path(hooks), "WL_COMMAND": "close"})[0], 0
+        )
+        with open(os.path.join(self.dir, "command")) as f:
+            self.assertEqual(f.read(), "push\n")
+
+
 class Refusals(PullRequestCase):
     """close says why it does not land, and close and prune say what origin refused."""
 

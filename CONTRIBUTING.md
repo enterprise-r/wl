@@ -99,10 +99,12 @@ This repository is the dojo — a place of discipline. We train every move of a 
 with `wl`, except the last one: `wl close` is refused at the gate. Neither a maintainer, nor an
 agent, nor an organization owner, nor any button on GitHub can push to `main` directly.
 
-`wl` guards `main` from afar, on your machine; it does not tell you how to guard it on the
-remote. Ultimate `main` integrity needs the server on your side, so here GitHub locks `main`
-and every `v*` release tag behind one gatekeeper app, answering only to a maintainer's `/ff`
-approval or release dispatch from `main` itself:
+`wl` guards `main` from afar, on your machine: with `git config core.hooksPath hooks`,
+[`hooks/pre-push`](hooks/pre-push) refuses any push to `main` but that of `wl close`, which
+`WL_COMMAND` names ([Guarding main on your machine](README.md#guarding-main-on-your-machine)).
+It does not tell you how to guard it on the remote. Ultimate `main` integrity needs the server
+on your side, so here GitHub locks `main` and every `v*` release tag behind one gatekeeper app,
+answering only to a maintainer's `/ff` approval or release dispatch from `main` itself:
 
 ```mermaid
 flowchart LR

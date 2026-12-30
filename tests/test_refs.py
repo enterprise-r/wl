@@ -1,10 +1,8 @@
 import os
 import unittest
 
-from tests.fixture import WL, SandboxCase
+from tests.fixture import SandboxCase
 from wl import refs
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class Subject(unittest.TestCase):
@@ -101,10 +99,7 @@ class Hooks(SandboxCase):
 
     def setUp(self):
         super().setUp()
-        with open(os.path.join(self.dir, "bin", "wl"), "w", encoding="utf-8") as f:
-            f.write(f'#!/bin/sh\nexec "{WL}" "$@"\n')
-        os.chmod(os.path.join(self.dir, "bin", "wl"), 0o755)
-        self.env.update(self.hooks_path(os.path.join(ROOT, "hooks")))
+        self.wl_hooks()
 
     def subject(self, rev="HEAD"):
         return self.git("log", "-1", "--format=%s", rev)
