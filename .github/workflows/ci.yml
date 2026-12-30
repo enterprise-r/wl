@@ -65,12 +65,11 @@ jobs:
           check-run-id: ${{ steps.test-check.outputs.check-run-id }}
           conclusion: ${{ job.status }}
 
-  # Not a required check, so not named Test, and not run on a push to main or a draft.
+  # Not a required check, so not named Test. Run by hand: macOS runners queue for minutes, and
+  # ready --individual waits for the checks of every commit it pushes.
   test-macos:
     name: Test macOS
-    if: >-
-      ${{ github.event_name != 'push' &&
-      (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 15
     permissions:
