@@ -189,7 +189,7 @@ exit 1
         self.push()
         code, out = self.wl("close", "--apply")
         self.assertEqual(code, 1)
-        self.assertRegex(out[0], r"^[0-9a-f]+ fixup! Say b$")
+        self.assertRegex(out[0], r"^fold [0-9a-f]+ fixup! Say b$")
         self.assertRegex(out[1], r"^tag [0-9a-f]+ Say b$")
         self.assertEqual(out[-1], "w not ready, run ready")
         self.commit("g", "g\n", "Add g [w]", "--no-gpg-sign")

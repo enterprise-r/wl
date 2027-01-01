@@ -19,6 +19,8 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
 - `ready` signs unsigned commits, fixups included, as it folds and tags, instead of refusing
   them: it lists each other one as `sign <sha> <subject>`, and says `<w> signed` once signed.
+- `ready`, and `close` refusing what it would still do, list a commit to fold as
+  `fold <sha> <subject>`.
 - `push` refuses unsigned commits `origin/<w>` lacks, but from a fork with `--upstream`, which
   it now takes.
 

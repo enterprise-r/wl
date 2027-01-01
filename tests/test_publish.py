@@ -35,6 +35,7 @@ class Ready(SandboxCase):
         self.commit("g", "g\n", "Add g [w #3]")
         self.commit("f", "c\n", "fixup", f"--fixup={first}")
         code, out = self.ready()
+        self.assertRegex(out[1], r"^fold [0-9a-f]+ fixup! Say b \[w\]$")
         self.assertEqual((code, out[-1]), (0, "w ready (dry-run)"))
 
     def test_a_subject_with_no_workline_tag_is_listed(self):

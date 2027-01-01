@@ -272,11 +272,11 @@ resolves from the one before. It comes before the command only.
     ending with `<w> opened for review`.
   - With `--no-gh` it ends with `<w> pushed`; with `--local` it rewrites locally only, ending
     with `<w> folded`. Both refuse `--closes` with issues, and `--individual`.
-  - The dry run lists the commits to fold, `tag <sha> <subject>` for each to tag and
-    `sign <sha> <subject>` for each other unsigned one, tries the rewrite unsigned in a
-    throwaway worktree, and says `<w> signed (dry-run)` when it would rewrite and sign, and
-    `<w> pushed (dry-run)` when it would push. With nothing to rewrite, it lists the commits a
-    push would replace on `origin`, as `push` does.
+  - The dry run lists `fold <sha> <subject>` for each commit to fold, `tag <sha> <subject>` for
+    each to tag and `sign <sha> <subject>` for each other unsigned one, tries the rewrite
+    unsigned in a throwaway worktree, and says `<w> signed (dry-run)` when it would rewrite and
+    sign, and `<w> pushed (dry-run)` when it would push. With nothing to rewrite, it lists the
+    commits a push would replace on `origin`, as `push` does.
   - `--individual` moves the pull request through each commit whose checks have not passed,
     waiting for them, then to the tip, so each commit lands checked; it takes a draft out of
     draft or opens it ready for review first, so checks that skip drafts run on every commit.

@@ -98,10 +98,11 @@ def unsigned(tip, known=None):
 
 
 def fixups(tip):
-    """List `<sha> <subject>` of fixup!, squash!, and amend! commits over origin/main."""
-    log = git.stdout("log", "--reverse", "--format=%h %s", f"{git.ORIGIN_MAIN}..{tip}") or ""
+    """List `fold <sha> <subject>` of fixup!, squash!, and amend! commits over origin/main."""
+    rev = f"{git.ORIGIN_MAIN}..{tip}"
+    log = git.stdout("log", "--reverse", "--format=fold %h %s", rev) or ""
     return [
-        line for line in log.splitlines() if re.match(r"[0-9a-f]+ (fixup|squash|amend)!", line)
+        line for line in log.splitlines() if re.match(r"fold \S+ (fixup|squash|amend)!", line)
     ]
 
 

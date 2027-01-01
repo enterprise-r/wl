@@ -69,13 +69,14 @@ other GitHub work — and let `wl` pick up from there.
 6. Mark ready: `wl ready`, then `wl ready --apply`. It folds the fixups, tags the subjects,
    signs the unsigned commits, pushes with lease, even a workline never pushed, and takes the
    pull request out of draft. With none open, it opens it ready for review, with `--closes` as
-   `pr` takes it. Skipping step 5, it proposes with no fixup ever pushed. Its dry run lists the
-   commits to fold, `tag <sha>` for each subject to tag, `sign <sha>` for each other unsigned
-   commit, and with nothing to rewrite the `origin` and `local` commits of a push that replaces
-   others, `<w> signed (dry-run)` when it would sign, `<w> pushed (dry-run)` when it would push
-   and, with `--individual`, `step <subject>` for each commit the pull request stops at. It
-   ends with `<w> ready` once the pull request is marked ready, `<w> opened for review` once
-   opened, `<w> pushed` with `--no-gh`, or `<w> folded` with `--local`.
+   `pr` takes it. Skipping step 5, it proposes with no fixup ever pushed. Its dry run lists
+   `fold <sha>` for each commit to fold, `tag <sha>` for each subject to tag, `sign <sha>` for
+   each other unsigned commit, and with nothing to rewrite the `origin` and `local` commits of
+   a push that replaces others, `<w> signed (dry-run)` when it would sign,
+   `<w> pushed (dry-run)` when it would push and, with `--individual`, `step <subject>` for
+   each commit the pull request stops at. It ends with `<w> ready` once the pull request is
+   marked ready, `<w> opened for review` once opened, `<w> pushed` with `--no-gh`, or
+   `<w> folded` with `--local`.
 7. Follow: `wl checks`, or `wl checks --wait`. It exits 1 when a check failed or changes are
    requested.
 8. Land, once approved: `wl close --apply`. It needs the pull request at the workline's tip,
