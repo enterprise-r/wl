@@ -240,11 +240,13 @@ class Ready(SandboxCase):
         return log.splitlines()
 
     def test_unsigned_commits_are_listed_and_signed_from_the_first(self):
+        self.env["GIT_COMMITTER_DATE"] = "2026-01-01T00:00:00Z"  # so a rewrite differs
         kept = self.commit("f", "b\n", "Say b [w]")
         body = "Add g [w]\n\n#3 stays a line of the body"
         first = self.commit("g", "g\n", body, "--no-gpg-sign")
         self.commit("h", "h\n", "Add h [w]")
         last = self.commit("i", "i\n", "Add i [w]", "--no-gpg-sign")
+        del self.env["GIT_COMMITTER_DATE"]
         code, out = self.ready()
         signs = [f"sign {first[:7]} Add g [w]", f"sign {last[:7]} Add i [w]"]
         done = ["w signed", "w pushed", "w ready"]
