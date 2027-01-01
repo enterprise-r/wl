@@ -127,6 +127,8 @@ class SandboxCase(unittest.TestCase):
             "GIT_DIR",
             "GIT_INDEX_FILE",
             "GIT_WORK_TREE",
+            # Overrides GIT_CONFIG_COUNT when set by a caller (e.g. commit.gpgsign=false).
+            "GIT_CONFIG_PARAMETERS",
             "APPLY",
             "GH",
             "BRANCH",
