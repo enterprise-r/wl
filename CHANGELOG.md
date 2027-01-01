@@ -15,6 +15,11 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 - `WL_COMMAND` names the `wl` command to git's hooks, so `hooks/pre-push` can refuse any push
   to `main` but that of `wl close`, and an agent harness keep landing for a human.
 
+### Changed
+
+- `ready` signs unsigned commits, fixups included, as it folds and tags, instead of refusing
+  them: it lists each other one as `sign <sha> <subject>`, and says `<w> signed` once signed.
+
 ## [0.2.3] - 202612.30
 
 The `0.2` point releases have established the core features and CLI interface for daily

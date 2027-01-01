@@ -92,6 +92,37 @@ class Subject(unittest.TestCase):
             ["reword a Fix it [#4]", "reword c Fix that"],
         )
 
+    def test_signed_adds_the_step_only_after_the_first_unrewritten_unsigned_pick(self):
+        step = "git commit --amend --no-edit --gpg-sign"
+        self.assertEqual(
+            refs.signed(["pick aaaaaaa Say a [w]"], step, ["aaaaaaa1"]),
+            ["pick aaaaaaa Say a [w]", f"exec {step}"],
+        )
+        self.assertEqual(
+            refs.signed(
+                ["pick aaaaaaa Say a [w]", "pick bbbbbbb Add b [w]", "pick ccccccc Add c [w]"],
+                step,
+                ["bbbbbbb1", "ccccccc1"],
+            ),
+            [
+                "pick aaaaaaa Say a [w]",
+                "pick bbbbbbb Add b [w]",
+                f"exec {step}",
+                "pick ccccccc Add c [w]",
+            ],
+        )
+        for fold in ("fixup", "squash"):
+            lines = [
+                "pick aaaaaaa Say a [w]",
+                f"{fold} ddddddd {fold}! Say a [w]",
+                "pick bbbbbbb Add b [w]",
+            ]
+            self.assertEqual(refs.signed(lines, step, ["aaaaaaa1", "bbbbbbb1"]), lines)
+        reworded = ["reword aaaaaaa Say a", "pick bbbbbbb Add b [w]"]
+        self.assertEqual(refs.signed(reworded, step, ["bbbbbbb1"]), reworded)
+        signed = ["pick aaaaaaa Say a [w]", "pick bbbbbbb Add b [w]"]
+        self.assertEqual(refs.signed(signed, step, []), signed)
+
 
 class Hooks(SandboxCase):
     """hooks/commit-msg, with wl on PATH, tags a workline's subjects, leaving main, merges, picks

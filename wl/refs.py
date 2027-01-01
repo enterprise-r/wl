@@ -91,6 +91,19 @@ def todo(lines):
     return out
 
 
+def signed(lines, step, unsigned):  # pragma: no cover, run as ready's rebase editor
+    """A rebase todo running step, which signs HEAD, after the first pick of a commit in
+    unsigned. None is needed once a line rewrites its commit: every later one is replayed, and
+    so signed. Commits before it stay as they are."""
+    for i, line in enumerate(lines):
+        if not line.startswith("pick "):
+            break
+        rewritten = i + 1 < len(lines) and lines[i + 1].startswith(("fixup ", "squash "))
+        if not rewritten and any(sha.startswith(line.split()[1]) for sha in unsigned):
+            return [*lines[: i + 1], f"exec {step}", *lines[i + 1 :]]
+    return lines
+
+
 def _git(*args):
     p = subprocess.run(["git", *args], check=False, capture_output=True, text=True)
     return p.stdout.strip() if p.returncode == 0 else ""
@@ -135,20 +148,20 @@ def commit_msg(path, branch=None):
     return 0
 
 
-def rewrite_todo(path):  # pragma: no cover, run as ready's rebase editor
+def rewrite_todo(step, unsigned, path):  # pragma: no cover, run as ready's rebase editor
     lines = Path(path).read_text(encoding="utf-8").split("\n")
-    Path(path).write_text("\n".join(todo(lines)), encoding="utf-8")
+    Path(path).write_text("\n".join(signed(todo(lines), step, unsigned)), encoding="utf-8")
     return 0
 
 
 def main(argv=None):  # pragma: no cover, run as ready's rebase editor
     argv = sys.argv[1:] if argv is None else list(argv)
-    if len(argv) == 2 and argv[0] == "todo":
-        return rewrite_todo(argv[1])
+    if len(argv) >= 3 and argv[0] == "todo":
+        return rewrite_todo(argv[1], argv[2:-1], argv[-1])
     if len(argv) in (2, 3) and argv[0] == "commit-msg":
         return commit_msg(argv[-1], argv[1] if len(argv) == 3 else None)
     print(
-        "usage: refs commit-msg [branch] <file>\n       refs todo <file>",
+        "usage: refs commit-msg [branch] <file>\n       refs todo <step> [<unsigned>...] <file>",
         file=sys.stderr,
     )
     return 2

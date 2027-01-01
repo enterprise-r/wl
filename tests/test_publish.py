@@ -41,8 +41,9 @@ class Ready(SandboxCase):
         self.commit("f", "b\n", "Say b [#3]")
         self.commit("g", "g\n", "Add g [w]")
         code, out = self.ready()
-        self.assertRegex(out[-3], r"^tag [0-9a-f]+ Say b \[#3\]$")
-        self.assertEqual((code, out[-2:]), (0, ["w pushed (dry-run)", "w ready (dry-run)"]))
+        self.assertRegex(out[-4], r"^tag [0-9a-f]+ Say b \[#3\]$")
+        done = [f"w {step} (dry-run)" for step in ("signed", "pushed", "ready")]
+        self.assertEqual((code, out[-3:]), (0, done))
 
     def test_a_fold_with_no_worktree_says_so(self):
         first = self.commit("f", "b\n", "Say b [w]")
@@ -210,10 +211,69 @@ class Ready(SandboxCase):
         self.assertIn("untracked working tree files would be overwritten", self.stderr)
         self.assertNotIn("no rebase in progress", self.stderr)
 
-    def test_a_workline_not_on_origin_main_or_unsigned_is_refused(self):
-        self.commit("f", "b\n", "Say b [w]", "--no-gpg-sign")
+    def marks(self, rev="HEAD"):
+        """Each commit of rev over origin/main, as `<subject> <signature>`, oldest first."""
+        log = self.git("log", "--reverse", "--format=%s %G?", f"origin/main..{rev}")
+        return log.splitlines()
+
+    def test_unsigned_commits_are_listed_and_signed_from_the_first(self):
+        kept = self.commit("f", "b\n", "Say b [w]")
+        body = "Add g [w]\n\n#3 stays a line of the body"
+        first = self.commit("g", "g\n", body, "--no-gpg-sign")
+        self.commit("h", "h\n", "Add h [w]")
+        last = self.commit("i", "i\n", "Add i [w]", "--no-gpg-sign")
+        code, out = self.ready()
+        signs = [f"sign {first[:7]} Add g [w]", f"sign {last[:7]} Add i [w]"]
+        done = ["w signed", "w pushed", "w ready"]
+        self.assertEqual((code, out[1:]), (0, [*signs, *(f"{d} (dry-run)" for d in done)]))
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
+        code, out = self.wl("ready", "--apply")
+        self.assertEqual((code, out[1:]), (0, [*signs, *done]), self.stderr)
+        self.assertEqual(
+            self.marks("origin/w"),
+            ["Say b [w] G", "Add g [w] G", "Add h [w] G", "Add i [w] G"],
+        )
+        self.assertEqual(self.git("rev-parse", "HEAD~3"), kept)
+        self.assertEqual(self.git("log", "-1", "--format=%B", "HEAD~2"), body)
+        self.assertEqual(self.wl("ready", "--local"), (0, ["-"]))
+
+    def test_unsigned_fixups_are_folded_into_signed_commits(self):
+        kept = self.commit("f", "b\n", "Say b [w]")
+        target = self.commit("g", "g\n", "Add g [w]")
+        self.commit("h", "h\n", "Add h [w]")
+        self.commit("g", "g2\n", "fixup", "--no-gpg-sign", f"--fixup={target}")
+        message = ("-m", "amend! Add h [w]", "-m", "Add h better [w]")
+        self.git("commit", "-q", "--allow-empty", "--no-gpg-sign", *message)
+        code, out = self.wl("ready", "--local", "--apply")
+        self.assertEqual((code, out[-2:]), (0, ["w signed", "w folded"]), self.stderr)
+        self.assertFalse([line for line in out if line.startswith("sign ")])
+        self.assertEqual(self.marks(), ["Say b [w] G", "Add g [w] G", "Add h better [w] G"])
+        self.assertEqual(self.git("rev-parse", "HEAD~2"), kept)
+
+    def test_an_unsigned_commit_its_fixup_cancels_leaves_the_one_before_as_it_is(self):
+        kept = self.commit("f", "b\n", "Say b [w]")
+        target = self.commit("g", "g\n", "Add g [w]", "--no-gpg-sign")
+        self.commit("h", "h\n", "Add h [w]", "--no-gpg-sign")
+        self.git("rm", "-q", "g")
+        self.git("commit", "-q", "--no-gpg-sign", f"--fixup={target}")
+        code, out = self.wl("ready", "--local", "--apply")
+        self.assertEqual((code, out[-1]), (0, "w folded"), self.stderr)
+        self.assertEqual(self.marks(), ["Say b [w] G", "Add h [w] G"])
+        self.assertEqual(self.git("rev-parse", "HEAD~1"), kept)
+
+    def test_a_key_that_cannot_sign_leaves_the_workline_as_it_was(self):
+        tip = self.commit("f", "b\n", "Say b [w]", "--no-gpg-sign")
+        os.remove(os.path.join(self.dir, "key"))
+        self.assertEqual(self.ready()[1][-1], "w ready (dry-run)")
+        code, out = self.wl("ready", "--apply")
+        self.assertEqual((code, out[-1]), (1, "w not rebased"))
+        self.assertIn("failed to write commit object", self.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD"), tip)
+        self.assertEqual(self.git("rev-parse", "origin/w"), tip)
+
+    def test_a_workline_not_on_origin_main_is_refused(self):
+        self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
-        self.assertEqual(self.wl("ready"), (1, ["w unsigned, sign it"]))
         other = self.other("main")
         self.git("commit", "-q", "--allow-empty", "-m", "Main m", cwd=other)
         self.git("push", "-q", "origin", "main", cwd=other)
@@ -335,6 +395,17 @@ class Individual(SandboxCase):
 
     def ready(self, *args, env=None):
         return self.wl("ready", "--individual", *args, env=env)
+
+    def test_a_checked_commit_to_sign_is_stepped_through_again(self):
+        kept = self.commit("g", "g\n", "Add g [w]")
+        before = {"GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z"}
+        self.git(
+            "commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "Say h [w]", env=before
+        )
+        self.push(checked=[kept])
+        steps = [line for line in self.ready()[1] if line.startswith("step ")]
+        self.assertEqual(steps, ["step Say h [w]"])
+        self.assertEqual(self.ready("--apply")[1][-3:], [*steps, "1 passed", "w ready"])
 
     def test_with_no_pull_request_it_opens_ready_and_walks_it(self):
         self.commit("g", "g\n", "Add g [w]")
@@ -852,6 +923,18 @@ class PrOpen(SandboxCase):
         self.github_origin()
         self.commit("f", "b\n", "Say b [w]")
         self.assertEqual(self.wl("ready", "--no-gh", "--apply"), (0, ["!PR", "w pushed"]))
+
+    def test_ready_signs_a_workline_never_pushed_and_opens_it_for_review(self):
+        self.commit("g", "g\n", "Add g [w]", "--no-gpg-sign")
+        code, out = self.wl("ready", "--apply")
+        opened = [
+            "w signed",
+            "w pushed",
+            "https://github.com/o/r/pull/6",
+            "w opened for review",
+        ]
+        self.assertEqual((code, out[1:]), (0, opened))
+        self.assertEqual(self.git("log", "-1", "--format=%s %G?", "origin/w"), "Add g [w] G")
 
     def test_ready_opens_a_workline_already_pushed_for_review(self):
         self.commit("g", "g\n", "Add g [w]")

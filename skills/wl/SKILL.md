@@ -66,14 +66,15 @@ other GitHub work — and let `wl` pick up from there.
 5. Propose: `wl pr --closes 12,13`, then with `--apply`. It opens or updates a draft whose body
    lists the commits. The workline must be on `origin/main`, signed and pushed.
 6. Mark ready: `wl ready`, then `wl ready --apply`. It folds the fixups, tags the subjects,
-   signs, pushes with lease, even a workline never pushed, and takes the pull request out of
-   draft. With none open, it opens it ready for review, with `--closes` as `pr` takes it.
-   Skipping step 5, it proposes with no fixup ever pushed. Its dry run lists the commits to
-   fold, `tag <sha>` for each subject to tag, and with nothing to fold the `origin` and `local`
-   commits of a push that replaces others, `<w> pushed (dry-run)` when it would push and, with
-   `--individual`, `step <subject>` for each commit the pull request stops at. It ends with
-   `<w> ready` once the pull request is marked ready, `<w> opened for review` once opened,
-   `<w> pushed` with `--no-gh`, or `<w> folded` with `--local`.
+   signs the unsigned commits, pushes with lease, even a workline never pushed, and takes the
+   pull request out of draft. With none open, it opens it ready for review, with `--closes` as
+   `pr` takes it. Skipping step 5, it proposes with no fixup ever pushed. Its dry run lists the
+   commits to fold, `tag <sha>` for each subject to tag, `sign <sha>` for each other unsigned
+   commit, and with nothing to rewrite the `origin` and `local` commits of a push that replaces
+   others, `<w> signed (dry-run)` when it would sign, `<w> pushed (dry-run)` when it would push
+   and, with `--individual`, `step <subject>` for each commit the pull request stops at. It
+   ends with `<w> ready` once the pull request is marked ready, `<w> opened for review` once
+   opened, `<w> pushed` with `--no-gh`, or `<w> folded` with `--local`.
 7. Follow: `wl checks`, or `wl checks --wait`. It exits 1 when a check failed or changes are
    requested.
 8. Land, once approved: `wl close --apply`. It needs the pull request at the workline's tip,
@@ -91,8 +92,8 @@ diff, uncommitted changes included), all over `origin/main`; `wl dirty` (uncommi
 To land another's pull request, as one from a fork: `wl graft <n> <w>` names the head commit it
 would merge; once that is the one reviewed, `--apply` opens `<w>` with its commits merged in,
 where they branched from `main`; then `wl rebase --apply` (when it says
-`<w> not on origin/main`), `wl sign --apply`, and `wl ready --apply` with `--closes` for
-`#<n>`'s issues (or `wl push --apply` and step 5 for a draft).
+`<w> not on origin/main`) and `wl ready --apply`, which signs them, with `--closes` for
+`#<n>`'s issues (or `wl sign --apply`, `wl push --apply` and step 5 for a draft).
 
 To work from a fork, pass `--upstream` or set `UPSTREAM=1` in that checkout: `wl` runs `gh` on
 the fork's parent, `wl up` syncs the fork's `main` from it first, `wl pr --apply` and

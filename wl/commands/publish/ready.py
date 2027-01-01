@@ -12,6 +12,7 @@ from ...output import done, log_replaced
 
 OPTS = {"--apply", "--closes", "--local", "--no-gh", "--individual", "--upstream"}
 AUTOSQUASH = ("rebase", "--quiet", "-i", "--autosquash")
+AMEND = ("commit", "--quiet", "--amend", "--allow-empty", "--no-edit")
 REBASE_CONFIG = (
     # No hooks: the tree's commit-msg may run wl from the checkout being rebased.
     "-c",
@@ -61,9 +62,6 @@ def run(opts):
     if git.stdout("rev-list", "--merges", "-1", f"{git.ORIGIN_MAIN}..{head}"):
         print(f"{b} has merge commits, rebase it")
         return 1
-    if not opts.upstream and workline.unsigned(head):
-        print(f"{b} unsigned, sign it")
-        return 1
 
     pr = gh.open_pr(b, "number,url,isDraft") if opts.gh else {}
     if pr is None:
@@ -71,13 +69,19 @@ def run(opts):
         return 1
     n, url, draft = str(pr.get("number", "")), pr.get("url"), pr.get("isDraft")
     folds, tags = workline.fixups(head), workline.untagged(head)
+    unsigned = [] if opts.upstream else workline.unsigned(head)
     if n:
         print(f"#{n} {url}")
     for line in folds + tags:
         print(line)
+    if unsigned:
+        log = git.stdout("log", "--no-walk=unsorted", "--format=%h %s", *unsigned)
+        for line in log.splitlines():
+            if not line.partition(" ")[2].startswith(refs.EXEMPT):
+                print(f"sign {line}")
 
     remote = None if opts.local else git.rev_parse(git.remote_ref(b))
-    rewrites = bool(folds or tags)
+    rewrites = bool(folds or tags or unsigned)
     publish = not opts.local and (rewrites or remote != head)
     if remote and publish and (refusal := git.lease_refusal(b, remote, head)):
         print("\n".join(refusal))
@@ -90,18 +94,20 @@ def run(opts):
         return 1
 
     if not opts.apply:
-        tip = _try_fold(b, head) if rewrites else head
+        tip = _try_fold(b, head, unsigned) if rewrites else head
         if not tip:
             return 1
         if remote and not rewrites and not git.is_ancestor(remote, head):
             log_replaced(remote, head)
+        if rewrites and not opts.upstream:
+            done(f"{b} signed", False)
         if publish and not opts.individual:
             done(f"{b} pushed", False)
         if opts.individual and not n:
             done(f"{b} opened for review", False)
         if opts.individual and not _list_steps(tip):
             return 1
-    elif not _apply(b, n, draft, rewrites, publish, remote, head, opts):
+    elif not _apply(b, n, draft, rewrites, unsigned, publish, remote, head, opts):
         return 1
     if opts.gh and not n and not opts.individual:
         done(f"{b} opened for review", opts.apply)
@@ -112,7 +118,7 @@ def run(opts):
     return 0
 
 
-def _apply(b, n, draft, rewrites, publish, remote, head, opts):
+def _apply(b, n, draft, rewrites, unsigned, publish, remote, head, opts):
     """Rewrite what is not ready and, when publish, push it with lease over origin/<b> at remote,
     tracking it, or one commit at a time when individual, and mark the pull request n ready.
     With gh and no n, open it ready for review. Signs, but under upstream as git's config says.
@@ -125,9 +131,11 @@ def _apply(b, n, draft, rewrites, publish, remote, head, opts):
         return False
     if rewrites:
         git.save_lease(b)
-        if not _fold_and_tag(b, () if opts.upstream else ("--gpg-sign",)):
+        if not _fold_and_tag(b, () if opts.upstream else ("--gpg-sign",), unsigned):
             return False
         head = git.rev_parse(git.head_ref(b))
+        if not opts.upstream:
+            done(f"{b} signed", True)
     issues = opts.closes
     if opts.individual:
         at = remote
@@ -185,8 +193,8 @@ def _unchecked(commits):
 
 
 def _list_steps(tip):
-    """Print each commit --apply would step through, from tip, HEAD as folded and tagged. A
-    commit the fold and tags leave as it is keeps its checks."""
+    """Print each commit --apply would step through, from tip, HEAD as rewritten. A commit the
+    rewrite leaves as it is keeps its checks."""
     steps = _unchecked(_commits(tip))
     for _, subject in steps or ():
         print(f"step {subject}")
@@ -241,25 +249,26 @@ def _settled(b):
     return pr
 
 
-def _try_fold(b, head):
-    """Fold and tag in a throwaway worktree. Returns the fold's tip, or None once said why: no
-    worktree, conflicts, or the fold emptying the branch."""
+def _try_fold(b, head, unsigned):
+    """Fold, tag and rewrite the unsigned commits in a throwaway worktree. Returns the fold's
+    tip, or None once said why: no worktree, conflicts, or the fold emptying the branch."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         worktree = os.path.join(tmp, "w")
         try:  # a failing post-checkout hook leaves the worktree added
             if not git.do("worktree", "add", "--quiet", "--detach", worktree, head):
                 print("worktree failed")
                 return None
-            ok = _fold_and_tag(b, ("--no-gpg-sign",), worktree)
+            ok = _fold_and_tag(b, ("--no-gpg-sign",), unsigned, worktree)
             return git.stdout("-C", worktree, "rev-parse", "HEAD") if ok else None
         finally:
             git.ok("worktree", "remove", "--force", worktree)
 
 
-def _fold_and_tag(b, signing, trial=None):
-    """Fold and tag in one rebase, signing as the rebase args signing say, or in trial, a
-    worktree, without git's errors. Returns False when it stops, aborted and said where: its
-    conflicts, or git's error, or when the fold would leave no commits over origin/main."""
+def _fold_and_tag(b, signing, unsigned, trial=None):
+    """Fold, tag and rewrite the unsigned commits in one rebase, signing as the git args signing
+    say, or in trial, a worktree, without git's errors. Returns False when it stops, aborted
+    and said where: its conflicts, or git's error, or when the fold would leave no commits over
+    origin/main."""
     worktree = trial or "."
     with tempfile.NamedTemporaryFile(
         "w", encoding="utf-8", prefix="wl-refs-", suffix=".py", delete_on_close=False
@@ -267,9 +276,10 @@ def _fold_and_tag(b, signing, trial=None):
         f.write(refs.SOURCE)
         f.close()
         python = sys.executable or "python3"
+        sign = shlex.join(["git", *AMEND, *signing])
         env = {
             **os.environ,
-            "GIT_SEQUENCE_EDITOR": shlex.join([python, f.name, "todo"]),
+            "GIT_SEQUENCE_EDITOR": shlex.join([python, f.name, "todo", sign, *unsigned]),
             "GIT_EDITOR": shlex.join([python, f.name, "commit-msg", b]),
         }
         try:
@@ -310,7 +320,7 @@ def _autosquash(signing, env, worktree, show_stderr):
     while p.returncode != 0 and _is_emptied_fold(worktree):
         nxt = _next_todo(worktree)
         if nxt and FOLD_STEP.match(nxt):
-            step = ("commit", "--amend", "--allow-empty", "--no-edit", *signing)
+            step = (*AMEND, *signing)
         elif not nxt and not git.stdout(
             "-C", worktree, "rev-list", "-1", f"{git.ORIGIN_MAIN}..HEAD^"
         ):

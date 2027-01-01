@@ -155,10 +155,10 @@ sequenceDiagram
 5. Sign unsigned commits if needed: `wl sign --apply`, then `wl push --apply`.
 6. Open or update the draft pull request: `wl pr --apply`. Keep adding commits, fixing earlier
    ones with `wl fixup`, `wl amend` or `wl squash`, and pushing as needed.
-7. Fold `fixup!`/`squash!`/`amend!` commits, add missing workline tags, push with lease, and
-   mark the pull request ready for review: `wl ready`, review, `wl ready --apply`. To propose
-   ready from the start, with no fixup ever pushed, skip step 6: `wl ready --apply` opens the
-   pull request ready for review.
+7. Fold `fixup!`/`squash!`/`amend!` commits, add missing workline tags, sign unsigned commits,
+   push with lease, and mark the pull request ready for review: `wl ready`, review,
+   `wl ready --apply`. To propose ready from the start, with no fixup ever pushed, skip step 6:
+   `wl ready --apply` opens the pull request ready for review.
 8. Check CI and review state: `wl checks` (`--wait` to wait for checks).
 9. Land by fast-forwarding `main`, closing linked issues, and deleting the branch:
    `wl close --apply`.
@@ -247,7 +247,7 @@ resolves from the one before. It comes before the command only.
   open `<w>` on `origin` at the merge-base of `origin/main` and the head commit it names,
   retarget `<n>` onto it, fast-forward `<w>` to that head, which marks `<n>` merged, and switch
   to `<w>`. A `<w>` behind `origin/main` is left for `rebase`. Its commits come as their author
-  made them, for `sign` to re-sign those the maintainer cannot verify before `pr` and `ready`.
+  made them, for `ready`, or `sign` before `pr`, to re-sign those the maintainer cannot verify.
 - `fixup`, `amend`, `squash`: commit what `ready` folds into a commit over `origin/main`, the
   target: the staged changes as a `fixup!` or `squash!`, or a new message with any staged
   changes as an `amend!`. `<target>` is an abbreviated commit hash, alone or leading a line of
@@ -263,16 +263,19 @@ resolves from the one before. It comes before the command only.
 - `pr`: open or update the workline's pull request (draft by default). Requires the branch to
   be on `origin/main`, signed and pushed. `--upstream` opens it on the parent from the fork's
   `<w>`, needing no signature but `origin/main` up to the parent's `main`.
-- `ready`: fold `fixup!`/`squash!`/`amend!` commits and add missing workline tags in one
-  autosquash rebase on `origin/main`, sign, push with lease where the tip differs from
-  `origin/<w>`, update the PR body, and mark it ready, ending with `<w> ready`.
+- `ready`: fold `fixup!`/`squash!`/`amend!` commits, add missing workline tags and sign from
+  the first unsigned or invalid commit, in one autosquash rebase on `origin/main`, push with
+  lease where the tip differs from `origin/<w>`, update the PR body, and mark it ready, ending
+  with `<w> ready`.
   - With no pull request open, it pushes and tracks a workline never pushed, as `push` does,
     and opens the pull request ready for review, as `pr` does with `--closes` and `GH_PR_USER`,
     ending with `<w> opened for review`.
-  - With `--no-gh` it ends with `<w> pushed`; with `--local` it folds only, ending with
-    `<w> folded`. Both refuse `--closes` with issues, and `--individual`.
-  - The dry run tries the fold and tags in a throwaway worktree, and says
-    `<w> pushed (dry-run)` when it would push. With nothing to fold, it lists the commits a
+  - With `--no-gh` it ends with `<w> pushed`; with `--local` it rewrites locally only, ending
+    with `<w> folded`. Both refuse `--closes` with issues, and `--individual`.
+  - The dry run lists the commits to fold, `tag <sha> <subject>` for each to tag and
+    `sign <sha> <subject>` for each other unsigned one, tries the rewrite unsigned in a
+    throwaway worktree, and says `<w> signed (dry-run)` when it would rewrite and sign, and
+    `<w> pushed (dry-run)` when it would push. With nothing to rewrite, it lists the commits a
     push would replace on `origin`, as `push` does.
   - `--individual` moves the pull request through each commit whose checks have not passed,
     waiting for them, then to the tip, so each commit lands checked; it takes a draft out of
@@ -280,8 +283,8 @@ resolves from the one before. It comes before the command only.
     The dry run lists the commits as `step <subject>`, and each step says how many of its
     checks passed and how many were skipped. The walk stops at the first commit that fails or
     has no checks where it has workflows, leaving the pull request there; run again, it goes on
-    from there. A commit before the first one a fold or tag rewrites stays as it is, with its
-    checks.
+    from there. A commit before the first one a fold, tag or signature rewrites stays as it is,
+    with its checks.
   - While a commit is unchecked, the body lists every commit as a task, written once before the
     first push: `[x]` where checks had already passed, `[ ]` where they had not. `Closes` lines
     stay. The walk leaves that list when it stops, and the next run rewrites it from what is
