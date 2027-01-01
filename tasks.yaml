@@ -172,8 +172,8 @@ tasks:
       adding one for each issue passed by project, as pr does. With no pull request open, opens
       it ready for review, as GH_PR_USER when set.
       Without APPLY=1, lists the commits to fold, tag and sign, tries the rewrite in a throwaway
-      worktree, names the step that conflicts and says what it would push, listing with nothing
-      to rewrite the commits a push would replace on origin.
+      worktree, names the step that conflicts and says what it would push, listing the commits
+      a push would replace on origin.
       Ends with <w> ready once it marks the pull request ready, <w> opened for review once it
       opens it, <w> pushed with GH=0, or <w> folded with LOCAL=1.
       Refuses a branch behind origin/main, a conflicting fold, and a push the lease refuses.

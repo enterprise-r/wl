@@ -42,7 +42,9 @@ class Ready(SandboxCase):
         self.commit("f", "b\n", "Say b [#3]")
         self.commit("g", "g\n", "Add g [w]")
         code, out = self.ready()
-        self.assertRegex(out[-4], r"^tag [0-9a-f]+ Say b \[#3\]$")
+        self.assertRegex(out[1], r"^tag [0-9a-f]+ Say b \[#3\]$")
+        replaced = ["origin Add g [w]", "origin Say b [#3]", "local Add g [w]"]
+        self.assertEqual(out[2:-3], [*replaced, "local Say b [w #3]"])
         done = [f"w {step} (dry-run)" for step in ("signed", "pushed", "ready")]
         self.assertEqual((code, out[-3:]), (0, done))
 
@@ -250,7 +252,10 @@ class Ready(SandboxCase):
         code, out = self.ready()
         signs = [f"sign {first[:7]} Add g [w]", f"sign {last[:7]} Add i [w]"]
         done = ["w signed", "w pushed", "w ready"]
-        self.assertEqual((code, out[1:]), (0, [*signs, *(f"{d} (dry-run)" for d in done)]))
+        names = ("Add i [w]", "Add h [w]", "Add g [w]")
+        replaced = [f"{side} {name}" for side in ("origin", "local") for name in names]
+        dry = [f"{d} (dry-run)" for d in done]
+        self.assertEqual((code, out[1:]), (0, [*signs, *replaced, *dry]))
         self.git("update-ref", "refs/wl/lease/w", "origin/w")
         code, out = self.wl("ready", "--apply")
         self.assertEqual((code, out[1:]), (0, [*signs, *done]), self.stderr)

@@ -21,6 +21,8 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
   them: it lists each other one as `sign <sha> <subject>`, and says `<w> signed` once signed.
 - `ready`, and `close` refusing what it would still do, list a commit to fold as
   `fold <sha> <subject>`.
+- The dry run of `ready` lists the commits a push would replace on `origin` when it folds, tags
+  or signs too.
 - `push` refuses unsigned commits `origin/<w>` lacks, but from a fork with `--upstream`, which
   it now takes.
 

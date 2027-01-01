@@ -100,8 +100,8 @@ def run(opts):
         tip = _try_fold(b, head, unsigned) if rewrites else head
         if not tip:
             return 1
-        if remote and not rewrites and not git.is_ancestor(remote, head):
-            log_replaced(remote, head)
+        if remote and not git.is_ancestor(remote, tip):
+            log_replaced(remote, tip)
         if rewrites and not opts.upstream:
             done(f"{b} signed", False)
         if publish and not opts.individual:
