@@ -58,7 +58,7 @@ def _refusal(b, tip):
         return f"origin/main behind {gh.FORK['parent']}'s main, up it"
     if not git.is_ancestor(git.ORIGIN_MAIN, tip):
         return f"{b} not on origin/main, rebase it"
-    if not gh.FORK and workline.has_unsigned(f"{git.ORIGIN_MAIN}..{tip}"):
+    if not gh.FORK and workline.unsigned(tip):
         return f"{b} unsigned, sign it"
     remote = git.rev_parse(git.remote_ref(b))
     if not remote:

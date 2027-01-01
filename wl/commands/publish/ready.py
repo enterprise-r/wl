@@ -61,7 +61,7 @@ def run(opts):
     if git.stdout("rev-list", "--merges", "-1", f"{git.ORIGIN_MAIN}..{head}"):
         print(f"{b} has merge commits, rebase it")
         return 1
-    if not opts.upstream and workline.has_unsigned(f"{git.ORIGIN_MAIN}..{head}"):
+    if not opts.upstream and workline.unsigned(head):
         print(f"{b} unsigned, sign it")
         return 1
 

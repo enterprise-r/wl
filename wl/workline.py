@@ -88,10 +88,11 @@ def warn_dirty():
         print("warning: dirty checkout!")
 
 
-def has_unsigned(rev_range):
-    """True if any commit in rev_range lacks a good signature."""
-    marks = git.stdout("log", "--format=%G?", rev_range) or ""
-    return any(mark not in SIGNED for mark in marks.splitlines())
+def unsigned(tip):
+    """The commits of origin/main..tip lacking a good signature, oldest first."""
+    log = git.stdout("log", "--reverse", "--format=%H %G?", f"{git.ORIGIN_MAIN}..{tip}") or ""
+    commits = (line.split() for line in log.splitlines())
+    return [sha for sha, mark in commits if mark not in SIGNED]
 
 
 def fixups(tip):

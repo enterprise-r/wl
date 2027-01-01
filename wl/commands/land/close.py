@@ -172,7 +172,7 @@ def _review_refusal(pr, sha):
 
 def _finished_issues(b, sha):
     """No issues, git alone knowing none, or None once said what ready or sign would still do."""
-    if workline.has_unsigned(f"{git.ORIGIN_MAIN}..{sha}"):
+    if workline.unsigned(sha):
         print(f"{b} unsigned, sign it")
         return None
     if todo := workline.fixups(sha) + workline.untagged(sha):
