@@ -25,6 +25,8 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 ### Fixed
 
 - `ready` keeps the body lines starting with `#` of a commit it tags, rewords or squashes.
+- `ready --individual` writes unchecked commits as `[ ]` tasks when opening a pull request,
+  instead of plain bullets until the first commit's checks finish.
 
 ## [0.2.3] - 202612.30
 

@@ -445,7 +445,9 @@ class Individual(SandboxCase):
         self.assertIn("pr create --base main", self.calls())
         self.assertNotIn("--draft", "\n".join(self.calls()))
         self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
-        self.assertEqual(self.edits()[-1]["body"], "- Add g [w]\n- Add h [w]\nCloses #7")
+        self.assertEqual(
+            [e["body"] for e in self.edits()], ["- Add g [w]\n- Add h [w]\nCloses #7"]
+        )
 
     def test_with_no_pull_request_and_origin_at_main_it_pushes_before_opening(self):
         self.commit("g", "g\n", "Add g [w]")
@@ -462,11 +464,24 @@ class Individual(SandboxCase):
         self.commit("g", "g\n", "Add g [w]")
         open(os.path.join(self.dir, "bin", "none"), "w").close()
         self.refusing_origin()
+        self.assertEqual(
+            self.ready("--apply", env={"FAILS": "api graphql 1"}), (1, ["gh failed"])
+        )
         self.assertEqual(self.ready("--apply", env={"REFUSE": "w"}), (1, ["push failed"]))
         self.assertEqual(
             self.ready("--apply", env={"FAILS": "pr create 1"}), (1, ["gh failed"])
         )
         self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
+
+    def test_with_no_pull_request_it_opens_with_pending_tasks_before_the_first_check(self):
+        self.commit("g", "g\n", "Add g breaks [w]")
+        self.commit("h", "h\n", "Add h [w]")
+        open(os.path.join(self.dir, "bin", "none"), "w").close()
+        code, _out = self.ready("--apply", "--closes", "7")
+        self.assertEqual(code, 1)
+        with open(os.path.join(self.dir, "bin", "body")) as f:
+            self.assertEqual(f.read(), "- [ ] Add g breaks [w]\n- [ ] Add h [w]\nCloses #7")
+        self.assertEqual(self.edits(), [])
 
     def test_with_no_pull_request_it_opens_ready_at_origin(self):
         self.commit("g", "g\n", "Add g [w]")

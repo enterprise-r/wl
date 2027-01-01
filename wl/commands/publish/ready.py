@@ -142,17 +142,22 @@ def _apply(b, n, draft, rewrites, unsigned, publish, remote, head, opts):
     issues = opts.closes
     if opts.individual:
         at = remote
-        if not n:
+        opened = not n
+        if opened:
+            pending = _unchecked(_commits(head))
+            if pending is None:
+                return False
             if not at or not workline.has_commits(at) or not git.is_ancestor(at, head):
                 first = _commits(head)[0][0]
                 if not _push(b, at, first, False):
                     return False
                 at = first
-            n, draft = _open(b, head, issues, False, opts), False
+            todo = {sha for sha, _ in pending} or None
+            n, draft = _open(b, head, issues, False, opts, todo), False
             if not n:
                 return False
             done(f"{b} opened for review", True)
-        if not _step(b, n, at, draft, head, issues):
+        if not _step(b, n, at, draft, head, issues, noted=opened):
             return False
         draft = False
     elif publish:
@@ -172,11 +177,11 @@ def _push(b, remote, commit, indicate):
     return git.track(b)  # its failure, git's, passes through
 
 
-def _open(b, tip, issues, draft, opts):
-    """Open the pull request of b, its body the commits up to tip and a Closes line for each of
-    issues, a draft when draft, as opts.user when set, and print its URL. Returns its number,
-    or "" once said why gh could not."""
-    url = gh.create_pr(b, gh.new_body("", issues, tip), draft, opts.user)
+def _open(b, tip, issues, draft, opts, pending=None):
+    """Open the pull request of b, its body the commits up to tip (each a task when pending)
+    and a Closes line for each of issues, a draft when draft, as opts.user when set, and print
+    its URL. Returns its number, or "" once said why gh could not."""
+    url = gh.create_pr(b, gh.new_body("", issues, tip, pending), draft, opts.user)
     return url.rpartition("/")[2] if url else ""
 
 
@@ -204,13 +209,13 @@ def _list_steps(tip):
     return steps is not None
 
 
-def _step(b, n, at, draft, head, issues):
+def _step(b, n, at, draft, head, issues, noted=False):
     """Move origin/<b> from at through each commit over origin/main whose checks have not
     passed, waiting for them to pass on pull request n, then to head. Takes a draft pull
     request out of draft first, so checks that skip drafts run on every commit. When one is
-    unchecked, the body lists every commit as a task before the first push. Waits first for the
-    checks of at, when head has it, so that moving it cancels none. Returns False once said
-    where it stopped."""
+    unchecked, the body lists every commit as a task before the first push, unless noted when
+    opening it. Waits first for the checks of at, when head has it, so that moving it cancels
+    none. Returns False once said where it stopped."""
     if draft and not _ready(n):
         return False
     if git.is_ancestor(at, head) and not _settled(b):
@@ -218,7 +223,7 @@ def _step(b, n, at, draft, head, issues):
     steps = _unchecked(_commits(head))
     if steps is None:
         return False
-    if not _note_pending(n, steps, head, issues):
+    if not noted and not _note_pending(n, steps, head, issues):
         return False
     for sha, subject in steps:
         print(f"step {subject}", flush=True)
