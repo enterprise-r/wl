@@ -147,23 +147,22 @@ sequenceDiagram
 ### Typical sequence
 
 1. Open or switch: `wl branch <w>` (others join from a clean `main` with `wl up <w>`).
-2. Commit and push: `wl push`.
+2. Commit and push: `wl push`, after `wl sign --apply` where commits are unsigned.
 3. Take others' work: `wl up` (saves `origin/<w>` as the lease for the next rewrite).
 4. Replay onto `origin/<w>` and `origin/main` whenever needed: `wl rebase`, review,
    `wl rebase --local --apply`, then `wl push --apply` (to follow a rewrite without moving onto
    `main`, use `--onto branch`).
-5. Sign unsigned commits if needed: `wl sign --apply`, then `wl push --apply`.
-6. Open or update the draft pull request: `wl pr --apply`. Keep adding commits, fixing earlier
+5. Open or update the draft pull request: `wl pr --apply`. Keep adding commits, fixing earlier
    ones with `wl fixup`, `wl amend` or `wl squash`, and pushing as needed.
-7. Fold `fixup!`/`squash!`/`amend!` commits, add missing workline tags, sign unsigned commits,
+6. Fold `fixup!`/`squash!`/`amend!` commits, add missing workline tags, sign unsigned commits,
    push with lease, and mark the pull request ready for review: `wl ready`, review,
-   `wl ready --apply`. To propose ready from the start, with no fixup ever pushed, skip step 6:
+   `wl ready --apply`. To propose ready from the start, with no fixup ever pushed, skip step 5:
    `wl ready --apply` opens the pull request ready for review.
-8. Check CI and review state: `wl checks` (`--wait` to wait for checks).
-9. Land by fast-forwarding `main`, closing linked issues, and deleting the branch:
+7. Check CI and review state: `wl checks` (`--wait` to wait for checks).
+8. Land by fast-forwarding `main`, closing linked issues, and deleting the branch:
    `wl close --apply`.
-10. Everyone else runs `wl up` to return to `main`, and `wl prune --apply` to clean up leftover
-    landed branches.
+9. Everyone else runs `wl up` to return to `main`, and `wl prune --apply` to clean up leftover
+   landed branches.
 
 ### Reviewed landing
 
@@ -259,7 +258,8 @@ resolves from the one before. It comes before the command only.
   `--onto branch`). Never pushes.
 - `reset`: discard uncommitted changes, keeping ignored files; the dry run lists them.
 - `push`: push the workline to `origin` and track it; `--apply` force-pushes a rewritten branch
-  with the saved lease.
+  with the saved lease. It refuses unsigned commits `origin/<w>` lacks, but from a fork with
+  `--upstream`.
 - `pr`: open or update the workline's pull request (draft by default). Requires the branch to
   be on `origin/main`, signed and pushed. `--upstream` opens it on the parent from the fork's
   `<w>`, needing no signature but `origin/main` up to the parent's `main`.

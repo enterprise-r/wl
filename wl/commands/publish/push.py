@@ -3,7 +3,7 @@
 from ... import git, workline
 from ...output import done, log_replaced
 
-OPTS = {"--apply"}
+OPTS = {"--apply", "--upstream"}
 
 
 def run(opts):
@@ -25,6 +25,9 @@ def run(opts):
         git.save_lease(b)
         print("-")
         return 0
+    if not opts.upstream and workline.unsigned(head, remote):
+        print(f"{b} unsigned, sign it")
+        return 1
 
     if remote and not git.is_ancestor(remote, head):
         if refusal := git.lease_refusal(b, remote, head):

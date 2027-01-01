@@ -757,6 +757,29 @@ class Push(SandboxCase):
         self.assertEqual(self.wl("push"), (1, ["push failed"]))
         self.assertIn("not today", self.stderr)
 
+    def test_unsigned_commits_are_refused_until_signed(self):
+        self.commit("f", "b\n", "Say b [w]", "--no-gpg-sign")
+        self.commit("g", "g\n", "Add g [w]")
+        for args in ((), ("--apply",)):
+            self.assertEqual(self.wl("push", *args), (1, ["w unsigned, sign it"]))
+        self.assertEqual(self.git("ls-remote", "origin", "refs/heads/w"), "")
+        self.assertEqual(self.wl("sign", "--apply"), (0, ["w signed"]))
+        self.assertEqual(self.wl("push"), (0, ["w pushed"]))
+
+    def test_commits_on_origin_this_machine_cannot_verify_do_not_stop_it(self):
+        other = self.other("main")
+        self.git("switch", "-q", "-c", "w", cwd=other)
+        self.git(
+            "commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "Say c [w]", cwd=other
+        )
+        self.git("push", "-q", "origin", "w", cwd=other)
+        self.git("fetch", "-q", "origin")
+        self.git("merge", "-q", "--ff-only", "origin/w")
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("push"), (0, ["w pushed"]))
+        self.commit("f", "d\n", "Say d [w]", "--no-gpg-sign")
+        self.assertEqual(self.wl("push"), (1, ["w unsigned, sign it"]))
+
     def test_githubs_banner_on_a_new_branch_is_said_as_pr(self):
         self.github_origin()
         self.commit("f", "b\n", "Say b [w]")
@@ -1045,6 +1068,11 @@ class PrUpstream(SandboxCase):
             "o/r pr create --draft --base main --head c:w --title w --body - Say b [w]",
             self.calls(),
         )
+
+    def test_push_needs_no_signature_from_the_fork(self):
+        self.commit("f", "c\n", "Say c [w]", "--no-gpg-sign")
+        self.assertEqual(self.wl("push"), (1, ["w unsigned, sign it"]))
+        self.assertEqual(self.wl("push", "--upstream"), (0, ["w pushed"]))
 
     def test_it_refuses_while_origin_main_is_behind_the_parents(self):
         self.fork("1" * 40)

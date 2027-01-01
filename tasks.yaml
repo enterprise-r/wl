@@ -136,7 +136,8 @@ tasks:
     desc: >-
       Push the current workline to origin and track it. APPLY=1 force-pushes a rewritten branch
       with the lease of up or rebase; when origin moved since, or neither ran, it refuses:
-      rebase it, or force-push with git as it names. BRANCH=<w> pushes only checkouts on it
+      rebase it, or force-push with git as it names. Refuses unsigned commits origin/<w> lacks
+      (sign them), except from a fork with UPSTREAM=1. BRANCH=<w> pushes only checkouts on it
     spec: view
     env:
       BRANCH: ""

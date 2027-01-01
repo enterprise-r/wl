@@ -88,9 +88,11 @@ def warn_dirty():
         print("warning: dirty checkout!")
 
 
-def unsigned(tip):
-    """The commits of origin/main..tip lacking a good signature, oldest first."""
-    log = git.stdout("log", "--reverse", "--format=%H %G?", f"{git.ORIGIN_MAIN}..{tip}") or ""
+def unsigned(tip, known=None):
+    """The commits of origin/main..tip, but those in known, lacking a good signature, oldest
+    first."""
+    revs = [f"{git.ORIGIN_MAIN}..{tip}", *([f"^{known}"] if known else [])]
+    log = git.stdout("log", "--reverse", "--format=%H %G?", *revs) or ""
     commits = (line.split() for line in log.splitlines())
     return [sha for sha, mark in commits if mark not in SIGNED]
 

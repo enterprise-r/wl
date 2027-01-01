@@ -55,7 +55,8 @@ other GitHub work — and let `wl` pick up from there.
 
 1. Open: `wl branch <w>`, from `origin/main` when new. Join another's: `wl up <w>`, from a
    clean `main`.
-2. Commit, then `wl push`. Take others' commits with `wl up`.
+2. Commit, then `wl push`. It refuses unsigned commits `origin/<w>` lacks: `wl sign --apply`
+   first, or leave them local for `wl ready` to sign. Take others' commits with `wl up`.
 3. Fix a commit already made with `wl fixup <sha>` or `wl squash <sha>`, or reword it with
    `wl amend <sha>`; `ready` folds them. With no `<sha>` they take the only commit, else list
    the targets as `<sha>  # <subject>` and exit 1. `amend` and `squash` open the editor: set
@@ -97,9 +98,10 @@ where they branched from `main`; then `wl rebase --apply` (when it says
 
 To work from a fork, pass `--upstream` or set `UPSTREAM=1` in that checkout: `wl` runs `gh` on
 the fork's parent, `wl up` syncs the fork's `main` from it first, `wl pr --apply` and
-`wl ready --apply` propose and mark your pull request ready there, needing no signature, and
-`status`, `checks`, `branches` and `prune` see your pull requests there. `graft`, `close` and
-`ready --individual` refuse it: they act as maintainer of the repository `gh` runs on.
+`wl ready --apply` propose and mark your pull request ready there, they and `wl push` needing
+no signature, and `status`, `checks`, `branches` and `prune` see your pull requests there.
+`graft`, `close` and `ready --individual` refuse it: they act as maintainer of the repository
+`gh` runs on.
 
 ## Commit subjects
 
