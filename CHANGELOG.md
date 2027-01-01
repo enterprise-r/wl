@@ -22,6 +22,10 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 - `push` refuses unsigned commits `origin/<w>` lacks, but from a fork with `--upstream`, which
   it now takes.
 
+### Fixed
+
+- `ready` keeps the body lines starting with `#` of a commit it tags, rewords or squashes.
+
 ## [0.2.3] - 202612.30
 
 The `0.2` point releases have established the core features and CLI interface for daily

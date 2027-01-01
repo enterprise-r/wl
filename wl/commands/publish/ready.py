@@ -25,6 +25,9 @@ REBASE_CONFIG = (
     # A fold moves no other branch, the dry run's least of all.
     "-c",
     "rebase.updateRefs=false",
+    # A control character marks git's comments, so a message keeps its lines starting with #.
+    "-c",
+    "core.commentChar=\x01",
 )
 FOLD_STEP = re.compile(r"^(?:fixup|squash)\b")
 TODO_STEP = re.compile(
@@ -366,7 +369,7 @@ def _next_todo(worktree):
 
 def _print_stopped_step(worktree):
     done = git.rebase_state("done", worktree)
-    step = r"([a-z]+)(?: -[Cc])? ([0-9a-f]{7})[0-9a-f]* (?:# )?(.*)$"
+    step = r"([a-z]+)(?: -[Cc])? ([0-9a-f]{7})[0-9a-f]* (?:# )?(.*?)(?: [\x01#] empty)?$"
     if done and (m := re.match(step, done[-1])):
         print("fold", *m.groups())
 

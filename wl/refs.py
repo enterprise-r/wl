@@ -70,14 +70,15 @@ def todo(lines):
     """A rebase todo with each pick of a subject with no workline tag made a reword, except one
     whose message an amend! replaces; and each amend! fold through the editor too. The todo may
     be git's or the workline's log, its amend! picks unfolded."""
+    empty = r"(?: [\x01#] empty)?"
     amended = {
         m.group(1)
         for line in lines
-        if (m := re.match(r"(?:pick|fixup -C) \S+ (?:# )?amend! (.*)$", line))
+        if (m := re.match(rf"(?:pick|fixup -C) \S+ (?:# )?amend! (.*?){empty}$", line))
     }
     out = []
     for line in lines:
-        m = re.match(r"pick \S+ (?:# )?(.*)$", line)
+        m = re.match(rf"pick \S+ (?:# )?(.*?){empty}$", line)
         if (
             m
             and not m.group(1).startswith(EXEMPT)

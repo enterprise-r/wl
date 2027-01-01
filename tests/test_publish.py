@@ -103,6 +103,28 @@ class Ready(SandboxCase):
         )
         self.assertEqual(self.git("show", "origin/w:f"), "c")
 
+    def test_body_lines_starting_with_a_hash_are_kept(self):
+        self.commit("f", "b\n", "Say b\n\n#1 b")
+        self.commit("g", "g\n", "Add g [w]")
+        self.commit("h", "h\n", "Add h [w]\n\n#2 h")
+        self.git("commit", "-q", "--allow-empty", "-m", "amend! Add g [w]\n\nAdd i\n\n#3 i")
+        self.git("commit", "-q", "--allow-empty", "-m", "squash! Add h [w]\n\n#4 h")
+        code, out = self.wl("ready", "--local", "--apply")
+        self.assertEqual((code, out[-1]), (0, "w folded"), self.stderr)
+        self.assertEqual(
+            self.git("log", "--reverse", "--format=%B", "origin/main.."),
+            "Say b [w]\n\n#1 b\n\nAdd i [w]\n\n#3 i\n\nAdd h [w]\n\n#2 h\n\n#4 h",
+        )
+
+    def test_an_empty_tagged_signed_commit_before_an_unsigned_one_stays_as_it_is(self):
+        before = {"GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z"}
+        self.git("commit", "-q", "--allow-empty", "-m", "Empty [w]", env=before)
+        kept = self.git("rev-parse", "HEAD")
+        self.commit("g", "g\n", "Add g [w]", "--no-gpg-sign")
+        code, out = self.wl("ready", "--local", "--apply")
+        self.assertEqual((code, out[-1]), (0, "w folded"), self.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD~1"), kept)
+
     def test_an_amended_message_is_tagged_too(self):
         self.commit("f", "b\n", "Say b")
         self.git("commit", "-q", "--allow-empty", "-m", "amend! Say b", "-m", "Say b better")

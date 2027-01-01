@@ -92,6 +92,18 @@ class Subject(unittest.TestCase):
             ["reword a Fix it [#4]", "reword c Fix that"],
         )
 
+    def test_todo_ignores_gits_empty_marker_on_picks_and_amends(self):
+        for marker in ("#", "\x01"):
+            lines = [
+                f"pick a # Keep [w] {marker} empty",
+                "pick b # Fix it [#4]",
+                f"fixup -C c # amend! Fix it [#4] {marker} empty",
+            ]
+            self.assertEqual(
+                refs.todo(lines)[:2],
+                [f"pick a # Keep [w] {marker} empty", "pick b # Fix it [#4]"],
+            )
+
     def test_signed_adds_the_step_only_after_the_first_unrewritten_unsigned_pick(self):
         step = "git commit --amend --no-edit --gpg-sign"
         self.assertEqual(
