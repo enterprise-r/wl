@@ -14,16 +14,7 @@ ISSUES = re.compile(r" \[(#\d+(?: #\d+)*)\]\s*$")
 EXEMPT = ("fixup!", "squash!", "amend!")
 STANDALONE = ("fix", "bonus")
 MECHANICAL = "Mechanical"
-
-
-def _read_source():
-    try:
-        return Path(__file__).read_text(encoding="utf-8")
-    except OSError:  # pragma: no cover, its own file unreadable
-        return ""
-
-
-SOURCE = _read_source()
+SOURCE = Path(__file__).read_text(encoding="utf-8")
 
 
 def tag(subject):
