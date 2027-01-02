@@ -586,6 +586,33 @@ class NetworkLossRecovery(ConcurrencyCase):
         self.assertEqual(self.wl("prune", "--no-gh", "--apply")[0], 0)
         self.assertEqual(self.git("ls-remote", "origin", "refs/heads/leftover"), "")
 
+    def test_mid_fetch_ref_conflict_leaves_remote_refs_neither_updated_nor_pruned(self):
+        old_main = self.git("rev-parse", "refs/remotes/origin/main")
+        self.git("push", "-q", "origin", "main:gone")
+        self.git("fetch", "-q", "origin")
+        bob = self.clone_on("bob", "main")
+        self.commit_in(bob, "m", "m\n", "Bob main")
+        self.git("push", "-q", "origin", "main", "main:conflict", ":gone", cwd=bob)
+        # A ref under origin/conflict/ blocks origin/conflict by directory/file conflict.
+        self.git("update-ref", "refs/remotes/origin/conflict/nested", old_main)
+
+        for cmd in (("up",), ("treeat", "--tip", "0123456789")):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.wl(*cmd), (1, ["fetch failed"]))
+                self.assertEqual(self.git("rev-parse", "refs/remotes/origin/main"), old_main)
+        self.assertEqual(self.git("rev-parse", "refs/remotes/origin/gone"), old_main)
+
+    def test_fetch_all_with_a_second_remote_still_fetches_origin(self):
+        self.git("remote", "add", "parent", self.origin)
+        self.git("config", "fetch.all", "true")
+        bob = self.clone_on("bob", "main")
+        for cmd in (("up",), ("prune", "--no-gh")):
+            with self.subTest(cmd=cmd):
+                tip = self.commit_in(bob, "m", f"{cmd}\n", "Bob main")
+                self.git("push", "-q", "origin", "main", cwd=bob)
+                self.assertEqual(self.wl(*cmd)[0], 0, self.stderr)
+                self.assertEqual(self.git("rev-parse", "refs/remotes/origin/main"), tip)
+
 
 def _wait_file(path, timeout=5.0):
     deadline = time.monotonic() + timeout

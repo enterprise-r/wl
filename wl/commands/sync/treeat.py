@@ -19,7 +19,7 @@ def run(opts):
 
     sha = git.rev_parse(f"{tip}^{{commit}}")
     if not sha:
-        if not git.do("fetch", "--quiet", "--no-auto-maintenance", "origin"):
+        if not git.do("fetch", "--atomic", "--quiet", "--no-auto-maintenance", "origin"):
             print("fetch failed")
             return 1
         sha = git.rev_parse(f"{tip}^{{commit}}")

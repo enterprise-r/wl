@@ -25,6 +25,7 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 - `push`, `ready`, `close` and `prune` say what they did when git fails after a push.
 - `branch` says `fetch failed` when `origin` has the workline but git cannot fetch it, instead
   of opening a new one of that name.
+- Fetches update and prune `origin/*` atomically, so a ref conflict leaves none half moved.
 
 ## [0.2.4] - 202701.02
 

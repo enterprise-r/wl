@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 
 ORIGIN_MAIN = "refs/remotes/origin/main"
-FETCH = ("fetch", "--prune", "--quiet", "--no-auto-maintenance")
+# --no-all: git refuses --atomic over several remotes, as fetch.all has a fetch naming none.
+FETCH = ("fetch", "--prune", "--atomic", "--no-all", "--quiet", "--no-auto-maintenance")
 PUSH = ("-c", "advice.pushUpdateRejected=false", "push", "--quiet")
 # Remote messages a push may print, each a block of remote: lines with at most one blank one
 # either side, and the indicator it says them with.
