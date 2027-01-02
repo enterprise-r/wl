@@ -41,10 +41,10 @@ def log_lines(*log_args):
         print(out)
 
 
-def log_replaced(remote, head):
+def replaced(remote, head):
     """List the commits a push of head replaces on origin at remote, then those it brings."""
-    log_lines("--format=origin %s", f"{head}..{remote}")
-    log_lines("--format=local %s", f"{remote}..{head}")
+    origin = git.read("log", "--format=origin %s", f"{head}..{remote}")
+    return (origin + git.read("log", "--format=local %s", f"{remote}..{head}")).splitlines()
 
 
 def done(text, applied):

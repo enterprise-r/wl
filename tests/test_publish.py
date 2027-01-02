@@ -364,6 +364,22 @@ class Ready(SandboxCase):
         self.assertEqual((code, out[-2:]), (0, ["w pushed", "w ready"]))
         self.assertEqual(self.git("rev-parse", "origin/w"), self.git("rev-parse", "HEAD"))
 
+    def test_a_fold_stays_on_the_main_it_checked_when_a_fetch_moves_it(self):
+        main = self.git("rev-parse", "origin/main")
+        first = self.commit("f", "b\n", "Say b [w]")
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("update-ref", "refs/wl/lease/w", "origin/w")
+        moved = self.git("commit-tree", "-p", main, "-m", "Main m", f"{main}^{{tree}}")
+        # gh pr list runs once ready has checked the workline is on origin/main.
+        fetch = f'[ "$2" != list ] || git update-ref refs/remotes/origin/main {moved}\n'
+        with open(os.path.join(self.dir, "bin", "gh"), "a") as f:
+            f.write(fetch)
+        code, out = self.wl("ready", "--apply")
+        self.assertEqual((code, out[-1]), (0, "w ready"), self.stderr)
+        self.assertEqual(self.git("rev-parse", "origin/main"), moved)
+        self.assertEqual(self.git("rev-parse", "HEAD^"), main)
+
     def test_closes_needs_gh(self):
         self.commit("f", "b\n", "Say b [w]")
         for mode in ("--no-gh", "--local"):

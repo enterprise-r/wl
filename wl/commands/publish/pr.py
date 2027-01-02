@@ -1,81 +1,62 @@
 """pr: open or update the pull request."""
 
-from ... import gh, git, workline
-from ...output import done
+import functools
+
+from ... import gh, git
+from ...plan import Plan, Refusal, Step
 
 OPTS = {"--apply", "--closes", "--replace-closes", "--draft", "--upstream"}
 
 
-def run(opts):
-    if not opts.gh:
-        print("pr needs gh, drop GH=0")
-        return 1
-    b, rc = workline.current()
-    if rc is not None:
-        return rc
-    if not workline.fetch("origin"):
-        return 1
-    if not git.has_ref(git.ORIGIN_MAIN):
-        print("no origin/main")
-        return 1
-    workline.warn_dirty()
-    tip = git.rev_parse(git.head_ref(b))
-    if not tip or not workline.has_commits(tip):
-        print("-")
-        return 0
-    if refusal := _refusal(b, tip):
-        print(refusal)
-        return 1
-
-    pr = gh.open_pr(b, "number,isDraft")
-    n, draft = str(pr.get("number", "")), pr.get("isDraft")
-
-    existing = gh.pr_body(n) if n and not opts.replace_closes else ""
-    body = gh.new_body(existing, opts.closes, tip)
-    undo = opts.draft and draft is False
-    if not opts.apply:
-        if body:
-            print(body)
-    elif not _propose(b, n, undo, body, opts):
-        return 1
-    if n:
-        done(f"#{n} updated" + (", returned to draft" if undo else ""), opts.apply)
-    else:
-        done(f"{b} opened as a draft", opts.apply)
-    return 0
+def unfit(opts):
+    return None if opts.gh else "pr needs gh, drop GH=0"
 
 
-def _refusal(b, tip):
+def decide(w, opts):
+    b = w.branch
+    if refusal := _refusal(w, opts):
+        return Refusal(refusal)
+    n = str(w.pr.get("number", ""))
+    body = w.pr_body(opts.closes, opts.replace_closes)
+
+    def preview():
+        return [body] if body else []
+
+    if not n:
+        act = functools.partial(_open, b, body, opts.user)
+        return Plan(Step(f"{b} opened as a draft", act, preview))
+    undo = opts.draft and w.pr.get("isDraft") is False
+    act = functools.partial(_update, n, body, undo, opts.user)
+    done = f"#{n} updated" + (", returned to draft" if undo else "")
+    return Plan(Step(done, act, preview))
+
+
+def _refusal(w, opts):
     """Why the workline cannot be proposed as it is, or None. From a fork, its commits need no
     signature."""
-    if gh.FORK and not git.on_main(gh.FORK["main"]):
-        return f"origin/main behind {gh.FORK['parent']}'s main, up it"
-    if not git.is_ancestor(git.ORIGIN_MAIN, tip):
-        return f"{b} not on origin/main, rebase it"
-    if not gh.FORK and workline.unsigned(tip):
-        return f"{b} unsigned, sign it"
-    remote = git.rev_parse(git.remote_ref(b))
-    if not remote:
+    b = w.branch
+    if why := w.off_main():
+        return why
+    if not opts.upstream and (why := w.sign_first()):
+        return why
+    if not w.remote:
         return f"{b} not pushed, push it"
-    if remote != tip:
-        how = "ahead of" if git.is_ancestor(remote, tip) else "differs from"
+    if w.remote != w.tip:
+        how = "ahead of" if w.has_remote() else "differs from"
         return f"{b} {how} origin/{b}, push it"
     return None
 
 
-def _propose(b, n, undo, body, opts):
-    """Open or update the pull request, as opts.user when set, and print its URL. Returns False
-    once said why gh could not."""
-    if not n:
-        return bool(gh.create_pr(b, body, True, opts.user))
-    env = gh.user_env(opts.user)
-    if env is None:
-        return False
+def _open(b, body, user):
+    return [gh.create_pr(b, body, True, user)]
+
+
+def _update(n, body, undo, user):
+    """Update pull request n, as user when set, and return its URL."""
+    env = gh.user_env(user)
     p = gh.run("pr", "edit", n, "--body", body, env=env)
-    if gh.said_failed(p):
-        return False
-    if undo and gh.hushed("pr", "ready", n, "--undo", env=env).returncode != 0:
-        print(f"#{n} not a draft")
-        return False
-    print(p.stdout.strip())
-    return True
+    gh.need(p)
+    if undo:
+        undone = gh.hushed("pr", "ready", n, "--undo", env=env)
+        git.need(undone.returncode == 0, f"#{n} not a draft")
+    return [p.stdout.strip()]

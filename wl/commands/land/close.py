@@ -95,8 +95,8 @@ def _land(b, sha, origin_main, opts):
     issues = _accepted_issues(b, sha, opts.review) if opts.gh else _finished_issues(b, sha)
     if issues is None:
         return None
-    if opts.apply and not workline.push("main", origin_main, sha):
-        return None
+    if opts.apply:
+        workline.need_push(git.push("main", origin_main, sha))
     done(f"{b} fast-forwarded", opts.apply)
     return issues
 

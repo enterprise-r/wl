@@ -609,6 +609,9 @@ command: a new one gets a walk, and a call it goes on without is named there.
 | `wl/refs.py`            | Commit grammar, `commit-msg` hook, and rebase todo rewriter                                                       |
 | `wl/git.py`, `wl/gh.py` | `git` and `gh` wrappers, leases, undo slots and pull request state                                                |
 | `wl/workline.py`        | The checked-out workline and what its commits still need                                                          |
+| `wl/plan.py`            | What a command decides: a refusal, or the steps to take                                                           |
+| `wl/snapshot.py`        | The workline and its origin, read once for a command to decide on                                                 |
+| `wl/runner.py`          | Takes the steps a command decided, or says them without `--apply`                                                 |
 | `wl/parse.py`           | Parsers of `git`'s machine-readable output                                                                        |
 | `wl/output.py`          | Text and JSON output formatting                                                                                   |
 | `skills/wl/SKILL.md`    | Standalone agent skill: how to run a workline and recover                                                         |
