@@ -26,12 +26,12 @@ def run(opts):
     prefixes = (f"--src-prefix=a/{prefix}", f"--dst-prefix=b/{prefix}")
     diff = ("-c", "core.quotepath=off", "diff", *plain, *prefixes, base)
     if opts.json:
-        p = git.run(*diff)
-        if p.returncode != 0:  # pragma: no cover
+        p = git.run(*diff)  # no git.read: _fail also names the checkout
+        if p.returncode != 0:
             return _fail(opts, "diff failed")
         emit({"base": base, "patch": p.stdout or None})
         return 0
-    if git_raw(*diff):  # pragma: no cover
+    if git_raw(*diff):
         return _fail(opts, "diff failed")
     return 0
 

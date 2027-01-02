@@ -14,11 +14,7 @@ def run(opts):
         print("no merge base")
         return 1
     over_main = _letters(git.ORIGIN_MAIN) if git.ORIGIN_MAIN in bases else {}
-    if over_main is None:  # pragma: no cover
-        return 1
     to_push = _letters("@{u}") if "@{u}" in bases else over_main
-    if to_push is None:  # pragma: no cover
-        return 1
     files = [
         {"path": path, "main": over_main.get(path), "push": to_push.get(path)}
         for path in sorted({*over_main, *to_push})
@@ -34,6 +30,5 @@ def run(opts):
 
 
 def _letters(base):
-    """{path: letter} of what HEAD changes over base, or None when git failed."""
-    p = git.run("diff", "--name-status", "-z", f"{base}...HEAD")
-    return parse.name_status(p.stdout) if p.returncode == 0 else None
+    """{path: letter} of what HEAD changes over base."""
+    return parse.name_status(git.read("diff", "--name-status", "-z", f"{base}...HEAD"))

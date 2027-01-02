@@ -67,9 +67,6 @@ def run(opts):
         return 1
 
     pr = gh.open_pr(b, "number,url,isDraft") if opts.gh else {}
-    if pr is None:
-        print("gh failed")
-        return 1
     n, url, draft = str(pr.get("number", "")), pr.get("url"), pr.get("isDraft")
     folds, tags = workline.fixups(head), workline.untagged(head)
     unsigned = [] if opts.upstream else workline.unsigned(head)
@@ -108,8 +105,9 @@ def run(opts):
             done(f"{b} pushed", False)
         if opts.individual and not n:
             done(f"{b} opened for review", False)
-        if opts.individual and not _list_steps(tip):
-            return 1
+        if opts.individual:
+            for _, subject in _unchecked(_commits(tip)):
+                print(f"step {subject}")
     elif not _apply(b, n, draft, rewrites, unsigned, publish, remote, head, opts):
         return 1
     if opts.gh and not n and not opts.individual:
@@ -145,8 +143,6 @@ def _apply(b, n, draft, rewrites, unsigned, publish, remote, head, opts):
         opened = not n
         if opened:
             pending = _unchecked(_commits(head))
-            if pending is None:
-                return False
             if not at or not workline.has_commits(at) or not git.is_ancestor(at, head):
                 first = _commits(head)[0][0]
                 if not _push(b, at, first, False):
@@ -192,21 +188,9 @@ def _commits(tip):
 
 
 def _unchecked(commits):
-    """The commits whose checks have not passed. None once said gh failed."""
+    """The commits whose checks have not passed."""
     passed = gh.passed([sha for sha, _ in commits])
-    if passed is None:
-        print("gh failed")
-        return None
     return [c for c in commits if c[0] not in passed]
-
-
-def _list_steps(tip):
-    """Print each commit --apply would step through, from tip, HEAD as rewritten. A commit the
-    rewrite leaves as it is keeps its checks."""
-    steps = _unchecked(_commits(tip))
-    for _, subject in steps or ():
-        print(f"step {subject}")
-    return steps is not None
 
 
 def _step(b, n, at, draft, head, issues, noted=False):
@@ -218,22 +202,18 @@ def _step(b, n, at, draft, head, issues, noted=False):
     none. Returns False once said where it stopped."""
     if draft and not _ready(n):
         return False
-    if git.is_ancestor(at, head) and not _settled(b):
-        return False
+    if git.is_ancestor(at, head):
+        gh.settle(b, gh.pr_state(b))
     steps = _unchecked(_commits(head))
-    if steps is None:
-        return False
-    if not noted and not _note_pending(n, steps, head, issues):
-        return False
+    if steps and not noted:
+        _edit_body(n, head, issues, {sha for sha, _ in steps})
     for sha, subject in steps:
         print(f"step {subject}", flush=True)
         if sha != at:
             if not workline.push_lease(b, at, sha):
                 return False
             at = sha
-        pr = _settled(b)
-        if pr is None:
-            return False
+        pr = gh.settle(b, gh.pr_state(b))
         short = git.stdout("rev-parse", "--short", sha)
         if pr["head"] != sha:
             print(f"#{n} head not at {short}")
@@ -246,15 +226,6 @@ def _step(b, n, at, draft, head, issues, noted=False):
             return False
         print(gh.tally(pr["checks"]), flush=True)
     return at == head or workline.push_lease(b, at, head)
-
-
-def _settled(b):
-    """The pull request of b once its checks finish, or None once said gh failed."""
-    found = gh.pr_states(b)
-    pr = gh.settle(b, found[0]) if found else None
-    if pr is None:
-        print("gh failed")
-    return pr
 
 
 def _try_fold(b, head, unsigned):
@@ -381,22 +352,9 @@ def _print_stopped_step(worktree):
 
 def _edit_body(n, tip, issues=(), pending=None):
     """Update pull request n's body from origin/main..tip, adding a Closes line for each of
-    issues. Returns False once said why."""
-    body = gh.pr_body(n)
-    edited = body is not None and gh.hushed(
-        "pr", "edit", n, "--body", gh.new_body(body, list(issues), tip, pending)
-    )
-    if not edited or edited.returncode != 0:
-        print("gh failed")
-        return False
-    return True
-
-
-def _note_pending(n, steps, tip, issues):
-    """List each commit as a task on pull request n, checked where its checks passed, the
-    commits in steps unchecked, adding a Closes line for each of issues. Skips the edit when
-    steps is empty."""
-    return not steps or _edit_body(n, tip, issues, {sha for sha, _ in steps})
+    issues."""
+    body = gh.new_body(gh.pr_body(n), list(issues), tip, pending)
+    git.need(gh.hushed("pr", "edit", n, "--body", body).returncode == 0, "gh failed")
 
 
 def _ready(n):
@@ -410,6 +368,5 @@ def _ready(n):
 def _mark_ready(n, draft, tip, issues):
     """Update the body from the commits, adding a Closes line for each of issues, and take the
     pull request out of draft."""
-    if not _edit_body(n, tip, issues):
-        return False
+    _edit_body(n, tip, issues)
     return not draft or _ready(n)

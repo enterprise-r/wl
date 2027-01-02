@@ -16,9 +16,6 @@ def run(opts):
         return 1
     tip = git.rev_parse(git.head_ref(b)) if b != "main" else None
     prs = [] if b == "main" else gh.pr_states(b)
-    if prs is None:
-        print("gh failed")
-        return 1
     if not prs:
         _print_none(b, opts.json)
         return 0
@@ -26,9 +23,6 @@ def run(opts):
     pr = prs[0]
     if opts.wait:
         pr = gh.settle(b, pr)
-        if pr is None:
-            print("gh failed")
-            return 1
 
     since = ""
     if tip and git.has_ref(git.ORIGIN_MAIN):

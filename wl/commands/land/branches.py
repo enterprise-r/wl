@@ -14,9 +14,6 @@ def run(opts):
     if opts.gh:
         fields = "headRefName,headRefOid,state,number,isDraft"
         prs = gh.prs("all", fields, "--limit", "1000")
-        if prs is None:
-            print("gh failed")
-            return 1
         merged = tips_by_branch(pr for pr in prs if pr["state"] == "MERGED")
 
     pruned = prunable_on_origin(merged)

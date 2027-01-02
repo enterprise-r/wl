@@ -66,19 +66,21 @@ def hushed(*args, env=None):
     return p
 
 
+def read(kind, *args):
+    """What gh prints, JSON of an instance of kind; nothing is an empty list. Stops wl, saying
+    gh failed, when it did or printed anything else."""
+    p = hushed(*args)
+    found = parse_json(p.stdout.strip() or "[]", kind) if p.returncode == 0 else None
+    git.need(found is not None, "gh failed")
+    return found
+
+
 def prs(state, fields, *args):
     """List the workline's pull requests targeting main in state: those not from a fork, or
-    under --upstream those from origin. Returns None when gh failed."""
+    under --upstream those from origin."""
     fields += ",headRepositoryOwner" if FORK else ",isCrossRepository"
-    p = hushed(
-        "pr", "list", "--state", state, "--base", "main", *args, "--json", fields, "-q", "."
-    )
-    if p.returncode != 0:
-        return None
-    found = parse_json(p.stdout.strip() or "[]", list)
-    if found is None:
-        return None
-    return [pr for pr in found if _ours(pr)]
+    query = ("--state", state, "--base", "main", *args, "--json", fields, "-q", ".")
+    return [pr for pr in read(list, "pr", "list", *query) if _ours(pr)]
 
 
 def _ours(pr):
@@ -99,14 +101,10 @@ query($owner: String!, $repo: String!) {
 
 def fork_of():
     """origin as a fork: {repo, owner, parent, main}, its owner/name, its owner's login, its
-    parent's owner/name and the commit of the parent's main. {} when it is not a fork, None
-    when gh failed."""
+    parent's owner/name and the commit of the parent's main. {} when it is not a fork."""
     owner, name = origin().split("/")
     fields = ("-f", f"owner={owner}", "-f", f"repo={name}", "-f", f"query={FORK_QUERY}")
-    p = hushed("api", "graphql", *fields, "--jq", ".data.repository")
-    repo = parse_json(p.stdout, dict) if p.returncode == 0 else None
-    if repo is None:
-        return None
+    repo = read(dict, "api", "graphql", *fields, "--jq", ".data.repository")
     parent = repo["parent"]
     if not parent:
         return {}
@@ -119,9 +117,10 @@ def fork_of():
 
 
 def pr_body(number):
-    """The body of a pull request, or None when gh failed."""
+    """The body of a pull request."""
     p = hushed("pr", "view", number, "--json", "body", "-q", ".body")
-    return p.stdout if p.returncode == 0 else None
+    git.need(p.returncode == 0, "gh failed")
+    return p.stdout
 
 
 def _parse_iso(ts):
@@ -245,7 +244,7 @@ def approvals(pr):
 
 
 def maintains(login):
-    """True when login has Maintain or Admin on the repository, None when gh failed."""
+    """True when login has Maintain or Admin on the repository."""
     # gh pr list --json reviews selects author{login} without __typename: a GitHub App bot
     # comes back as its bare slug (no [bot]), which 404s here ("is not a user") unless an
     # unrelated user shares that login (e.g. claude[bot] vs user claude).
@@ -256,7 +255,7 @@ def maintains(login):
         if "is not a user" in p.stderr and "HTTP 404" in p.stderr:
             return False
         sys.stderr.write(p.stderr)
-        return None
+    git.need(p.returncode == 0, "gh failed")
     return p.stdout.strip() in ("maintain", "admin")
 
 
@@ -272,14 +271,11 @@ def closes_list(pr):
 
 
 def pr_states(branch):
-    """State of each open pull request of branch, or None when gh failed."""
+    """State of each open pull request of branch."""
     fields = (
         "number,url,headRefOid,isDraft,statusCheckRollup,updatedAt,"
         "reviewDecision,reviews,closingIssuesReferences"
     )
-    found = prs("open", fields, "--head", branch)
-    if found is None:
-        return None
     return [
         {
             "number": pr["number"],
@@ -292,8 +288,15 @@ def pr_states(branch):
             "approvals": approvals(pr),
             "closes": closes_list(pr),
         }
-        for pr in found
+        for pr in prs("open", fields, "--head", branch)
     ]
+
+
+def pr_state(branch):
+    """State of the open pull request of branch. Stops wl when gh no longer finds it."""
+    found = pr_states(branch)
+    git.need(found, "gh failed")
+    return found[0]
 
 
 PENDING = ("waiting", "running")
@@ -305,14 +308,13 @@ WATCH_PAUSE = 5
 
 def settle(branch, pr):
     """Wait for pr, of pr_states, to have origin/<branch> as its head, for a while, then for its
-    checks to finish. Returns pr then, or None when gh failed."""
+    checks to finish. Returns pr then."""
     pr = _wait_head(branch, pr)
-    while pr is not None and checks(pr) in PENDING:
+    while checks(pr) in PENDING:
         if checks(pr) == "running":
             run("pr", "checks", str(pr["number"]), "--watch")
-        found = pr_states(branch)
-        pr = found[0] if found else None
-        if pr is not None and checks(pr) in PENDING:  # gh may see them done when wl does not
+        pr = pr_state(branch)
+        if checks(pr) in PENDING:  # gh may see them done when wl does not
             time.sleep(WATCH_PAUSE)
     return pr
 
@@ -323,8 +325,7 @@ def checks(pr):
 
 
 def _wait_head(branch, pr):
-    """Wait briefly for the PR head to catch up to origin/<branch> after a push, or None on gh
-    error."""
+    """Wait briefly for the PR head to catch up to origin/<branch> after a push."""
     remote = git.rev_parse(git.remote_ref(branch))
     if not remote or not pr["head"] or pr["head"] == remote:
         return pr
@@ -333,10 +334,7 @@ def _wait_head(branch, pr):
     deadline = time.monotonic() + HEAD_WAIT
     while remote and pr["head"] and pr["head"] != remote and time.monotonic() < deadline:
         time.sleep(HEAD_POLL)
-        found = pr_states(branch)
-        if not found:
-            return None
-        pr = found[0]
+        pr = pr_state(branch)
     return pr
 
 
@@ -362,9 +360,7 @@ TEST = "Test"  # the required check, by enterprise-R's convention
 
 def passed(shas):
     """The commits of shas whose checks passed with a run of Test that succeeded, not only
-    skipped as on a draft, in one gh call, or None when gh failed."""
-    if not shas:  # pragma: no cover
-        return set()
+    skipped as on a draft, in one gh call."""
     commits = " ".join(
         f'c{i}: object(oid: "{sha}") {{ ...rollup }}' for i, sha in enumerate(shas)
     )
@@ -373,10 +369,7 @@ def passed(shas):
         f"{{ repository(owner: $owner, name: $repo) {{ {commits} }} }}{ROLLUP}"
     )
     fields = ("-F", "owner={owner}", "-F", "repo={repo}", "-f", f"query={query}")
-    p = hushed("api", "graphql", *fields, "--jq", ".data.repository")
-    repo = parse_json(p.stdout, dict) if p.returncode == 0 else None
-    if repo is None:
-        return None
+    repo = read(dict, "api", "graphql", *fields, "--jq", ".data.repository")
     out = set()
     for i, sha in enumerate(shas):
         rollup = (repo.get(f"c{i}") or {}).get("statusCheckRollup") or {}
@@ -395,10 +388,8 @@ def _flat(node):
 
 
 def open_pr(branch, fields):
-    """The fields of the open pull request of branch, {} when there is none, or None when gh
-    failed."""
-    found = prs("open", fields, "--head", branch)
-    return None if found is None else next(iter(found), {})
+    """The fields of the open pull request of branch, {} when there is none."""
+    return next(iter(prs("open", fields, "--head", branch)), {})
 
 
 def user_env(user):

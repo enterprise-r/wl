@@ -62,6 +62,7 @@ def run(opts):
     if not git.push(f"{head}:{target}"):
         print(f"#{n} not merged, left retargeted onto {b}")
         return 1
+    # No gh.read: #n is retargeted and b pushed by now, so a failure says where they stand.
     p = gh.hushed("pr", "view", n, "--json", "headRefOid")
     seen = gh.parse_json(p.stdout, dict) if p.returncode == 0 else None
     if not seen or seen.get("headRefOid") != head:
@@ -81,10 +82,7 @@ def run(opts):
 
 def _pull(n):
     """Pull request n's head commit, and why it cannot be grafted or None when it can."""
-    p = gh.hushed("pr", "view", n, "--json", "state,isDraft,baseRefName,headRefOid")
-    pr = gh.parse_json(p.stdout, dict) if p.returncode == 0 else None
-    if pr is None:
-        return "", "gh failed"
+    pr = gh.read(dict, "pr", "view", n, "--json", "state,isDraft,baseRefName,headRefOid")
     if pr["state"] != "OPEN":
         return "", f"#{n} not open"
     if pr["isDraft"]:

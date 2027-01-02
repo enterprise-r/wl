@@ -1,6 +1,7 @@
 """Text and JSON output helpers for wl.
 
-Those that run git to print what it says return an exit code, for a command to end on."""
+Those that run git to print what it says return an exit code, for a command to end on: git_text
+and git_json 0, since a failure of git stops wl."""
 
 import json
 import subprocess
@@ -12,18 +13,9 @@ def emit(data):
     print(json.dumps(data, ensure_ascii=False))
 
 
-def git_read(parser, *args):
-    """Run git and parse its stdout, or return None on failure."""
-    p = git.run(*args)
-    return parser(p.stdout) if p.returncode == 0 else None
-
-
 def git_text(*args):
     """Run git and print its output, or - when it has none."""
-    p = git.run(*args)
-    if p.returncode != 0:  # pragma: no cover
-        return 1
-    print(p.stdout.rstrip("\n") or "-")
+    print(git.read(*args).rstrip("\n") or "-")
     return 0
 
 
@@ -34,21 +26,18 @@ def git_raw(*args):
 
 def git_json(key, parser, *args):
     """Run git and print `{key: parser(stdout)}` as JSON."""
-    val = git_read(parser, *args)
-    if val is None:  # pragma: no cover
-        return 1
-    emit({key: val})
+    emit({key: parser(git.read(*args))})
     return 0
 
 
 def log_commits(*log_args):
-    """Commits of git log, oldest first, or None on failure."""
-    return git_read(parse.commits, "log", "--reverse", parse.COMMIT_FORMAT, *log_args)
+    """Commits of git log, oldest first."""
+    return parse.commits(git.read("log", "--reverse", parse.COMMIT_FORMAT, *log_args))
 
 
 def log_lines(*log_args):
     """Print what git log says, and nothing when it has no commits."""
-    if out := git.stdout("log", *log_args):
+    if out := git.read("log", *log_args).rstrip("\n"):
         print(out)
 
 

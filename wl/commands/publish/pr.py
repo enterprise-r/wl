@@ -28,15 +28,9 @@ def run(opts):
         return 1
 
     pr = gh.open_pr(b, "number,isDraft")
-    if pr is None:
-        print("gh failed")
-        return 1
     n, draft = str(pr.get("number", "")), pr.get("isDraft")
 
     existing = gh.pr_body(n) if n and not opts.replace_closes else ""
-    if existing is None:
-        print("gh failed")
-        return 1
     body = gh.new_body(existing, opts.closes, tip)
     undo = opts.draft and draft is False
     if not opts.apply:

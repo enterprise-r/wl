@@ -24,13 +24,8 @@ def run(opts):
         print("-")
         return 0
 
-    if opts.no_merge:
-        lands = False
-    else:  # landed in any way: only close
-        landed = _landed(b, tips, opts.gh)
-        if landed is None:
-            return 1
-        lands = not landed
+    # Landed in any way: only close.
+    lands = not opts.no_merge and not _landed(b, tips, opts.gh)
     if lands and opts.review and not opts.gh:
         print("close --review needs gh, drop GH=0")
         return 1
@@ -53,10 +48,7 @@ def run(opts):
         if issues is None:
             return 1
     elif acting:
-        found = _open_pr(b, opts.gh)
-        if found is None:
-            return 1
-        n, issues = found
+        n, issues = _open_pr(b, opts.gh)
     if not acting:
         return _list_close(b, tips, issues, opts)
 
@@ -84,11 +76,9 @@ def _list_close(b, tips, issues, opts):
     """Print what closing would, after the commits a discard loses. Returns the exit code."""
     if opts.no_merge:
         log_lines("--format=discarded %h %s", *tips, "--not", git.ORIGIN_MAIN)
-        found = _open_pr(b, opts.gh)
-        if found is None:
-            return 1
-        if found[0]:
-            done(f"#{found[0]} closed", opts.apply)
+        n, _ = _open_pr(b, opts.gh)
+        if n:
+            done(f"#{n} closed", opts.apply)
     for issue in issues:
         done(f"{_short(issue)} closed", opts.apply)
     done(f"{b} discarded" if opts.no_merge else f"{b} closed", opts.apply)
@@ -115,12 +105,8 @@ def _accepted_issues(b, sha, review):
     """The issues of an open pull request on main that may land at sha, or None once said why
     not. With review, a maintainer must have approved a commit that changes origin/main as sha
     does."""
-    prs = gh.pr_states(b)
-    if prs is None:
-        print("gh failed")
-        return None
     refusal = [f"{b} has no open pull request"]
-    for pr in prs:
+    for pr in gh.pr_states(b):
         refusal = _pr_refusal(pr, sha, review)
         if not refusal:
             return pr["closes"]
@@ -152,10 +138,7 @@ def _review_refusal(pr, sha):
     """The lines saying why no maintainer's approval lets pr land at sha, none when one does."""
     n, approved = pr["number"], []
     for login, oid in pr["approvals"]:
-        maintains = gh.maintains(login)
-        if maintains is None:
-            return ["gh failed"]
-        if maintains:
+        if gh.maintains(login):
             approved.append(oid)
     if not approved:
         return [f"#{n} not approved by a maintainer, review it"]
@@ -183,14 +166,10 @@ def _finished_issues(b, sha):
 
 
 def _landed(b, tips, use_gh):
-    """True when every tip of the workline is landed, or None once said gh failed."""
+    """True when every tip of the workline is landed."""
     merged = set()
     if use_gh:
-        prs = gh.prs("merged", "headRefOid", "--head", b)
-        if prs is None:
-            print("gh failed")
-            return None
-        merged = {pr["headRefOid"] for pr in prs}
+        merged = {pr["headRefOid"] for pr in gh.prs("merged", "headRefOid", "--head", b)}
     return all(git.landed(sha, merged) for sha in tips)
 
 
@@ -203,13 +182,10 @@ def _close_pr(n, comment):
 
 def _open_pr(b, use_gh):
     """(number, [owner/repo#n, ...]) of the open pull request, ("", []) when there is none or
-    gh is not used, or None once said gh failed."""
+    gh is not used."""
     if not use_gh:
         return "", []
     pr = gh.open_pr(b, "number,closingIssuesReferences")
-    if pr is None:
-        print("gh failed")
-        return None
     return (str(pr["number"]), gh.closes_list(pr)) if pr else ("", [])
 
 

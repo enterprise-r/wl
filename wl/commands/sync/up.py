@@ -30,20 +30,14 @@ class Report:
             print(note or "-")
             return code
 
-        commits = [] if not self.came else log_commits(self.came)
-        if commits is None:  # pragma: no cover
-            return 1
         data = {
             "branch": git.head_branch(),
             "outcome": outcome,
             "note": note or None,
-            "commits": commits,
+            "commits": log_commits(self.came) if self.came else [],
         }
         if outcome == "reset":
-            dropped = log_commits(self.local)
-            if dropped is None:  # pragma: no cover
-                return 1
-            data["dropped"] = dropped
+            data["dropped"] = log_commits(self.local)
         emit(data)
         return code
 

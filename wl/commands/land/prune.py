@@ -12,9 +12,6 @@ def run(opts):
     merged = None
     if opts.gh:
         prs = gh.prs("merged", "headRefName,headRefOid", "--limit", "1000")
-        if prs is None:
-            print("gh failed")
-            return 1
         merged = tips_by_branch(prs)
 
     on_origin = {} if opts.local else prunable_on_origin(merged)

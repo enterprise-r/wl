@@ -13,9 +13,6 @@ def run(opts):
         return 0
     main = git.head_ref("main")
     if opts.json:
-        commits = log_commits("--since=midnight", main)
-        if commits is None:  # pragma: no cover
-            return 1
-        emit({"branch": "main", "commits": commits})
+        emit({"branch": "main", "commits": log_commits("--since=midnight", main)})
         return 0
     return git_text("log", "--reverse", "--format=%h %s", "--since=midnight", main)

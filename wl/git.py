@@ -26,6 +26,17 @@ REMOTE_RULES = (
 )
 
 
+class Failed(Exception):
+    """git or gh failed, its error on stderr: wl prints what this says, if anything, and
+    exits 1."""
+
+
+def need(done, said=""):
+    """Stop wl, saying said, unless done. Only where stopping leaves no work half done."""
+    if not done:
+        raise Failed(said)
+
+
 def head_ref(branch):
     return f"refs/heads/{branch}"
 
@@ -45,8 +56,16 @@ def run(*args, stderr=None):
     )
 
 
+def read(*args):
+    """Return stdout of a git command wl cannot go on without, letting its errors through."""
+    p = run(*args)
+    need(p.returncode == 0)
+    return p.stdout
+
+
 def stdout(*args, strip=True):
-    """Return stdout of git command if it succeeds, else None. Its errors are dropped."""
+    """Return stdout of a git probe if it succeeds, else None, dropping its errors: only where
+    a non-zero exit is an answer, not a fault (else use read)."""
     p = run(*args, stderr=subprocess.DEVNULL)
     if p.returncode != 0:
         return None
@@ -183,13 +202,11 @@ def _patches_on_main(commit):
     base = stdout("merge-base", ORIGIN_MAIN, commit)
     if not base or stdout("rev-list", "--merges", f"{base}..{commit}") != "":
         return False
-    ours = _patch_ids(f"{base}..{commit}")
-    theirs = _patch_ids(f"{base}..{ORIGIN_MAIN}")
-    return ours is not None and theirs is not None and ours <= theirs
+    return _patch_ids(f"{base}..{commit}") <= _patch_ids(f"{base}..{ORIGIN_MAIN}")
 
 
 def _patch_ids(revs):
-    """The verbatim patch-ids of the commits in revs, or None when git failed."""
+    """The verbatim patch-ids of the commits in revs."""
     log = subprocess.run(
         [
             "git",
@@ -203,15 +220,16 @@ def _patch_ids(revs):
             revs,
         ],
         check=False,
-        capture_output=True,
+        stdout=subprocess.PIPE,
     )
-    if log.returncode != 0:  # pragma: no cover
-        return None
+    need(log.returncode == 0)
     ids = subprocess.run(
-        ["git", "patch-id", "--verbatim"], input=log.stdout, check=False, capture_output=True
+        ["git", "patch-id", "--verbatim"],
+        input=log.stdout,
+        check=False,
+        stdout=subprocess.PIPE,
     )
-    if ids.returncode != 0:  # pragma: no cover
-        return None
+    need(ids.returncode == 0)
     return {line.split()[0] for line in ids.stdout.decode().splitlines()}
 
 

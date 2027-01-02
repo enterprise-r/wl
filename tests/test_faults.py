@@ -190,6 +190,50 @@ class FaultCase(SandboxCase):
         )
 
 
+class ReadFaults(SandboxCase):
+    """A git command wl cannot go on without ends it: exit 1, git's error and no output."""
+
+    def assert_ends(self, words, *args):
+        with self.subTest(words=words, args=args):
+            self.assertEqual(self.wl(*args, env=self.failing_git(words)), (1, []))
+            self.assertEqual(self.stderr, "fatal: injected\n")
+
+    def test_an_inspection_git_fails_ends(self):
+        self.commit("f", "b\n", "Say b [w]")
+        for words, command in (
+            ("diff --name-status", "files"),
+            ("diff --stat", "ds"),
+            ("diff --numstat", "ds --json"),
+            ("log -z", "worklog --json"),
+            ("log --reverse", "news --json"),
+        ):
+            self.assert_ends(words, *command.split())
+
+    def test_patch_names_the_checkout_git_fails_in(self):
+        for mode in ([], ["--json"]):
+            env = self.failing_git("--no-color --no-ext-diff")
+            self.assertEqual(self.wl("patch", "--prefix", "sub", *mode, env=env), (1, []))
+            self.assertEqual(self.stderr, "fatal: injected\nsub: diff failed\n")
+
+    def test_prune_deletes_nothing_when_git_cannot_tell_what_landed(self):
+        tip = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("switch", "-q", "main")
+        for words in ("log -p", "patch-id"):
+            self.assert_ends(words, "prune", "--local", "--apply")
+            self.assertEqual(self.git("rev-parse", "w"), tip)
+
+    def test_up_moved_before_git_fails_to_list_what_came_can_be_undone(self):
+        was = self.git("rev-parse", "w")
+        tip = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("reset", "-q", "--hard", was)
+        self.assert_ends("log --reverse", "up", "--json")
+        self.assertEqual(self.git("rev-parse", "w"), tip)
+        self.assertEqual(self.wl("undo", "--apply")[0], 0)
+        self.assertEqual(self.git("rev-parse", "w"), was)
+
+
 class RebaseFaults(FaultCase):
     """Inject failure at every state-changing git step of rebase (onto origin/w + origin/main)."""
 

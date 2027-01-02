@@ -64,9 +64,10 @@ def _pr(opts):
     b = git.head_branch() if opts.gh else None
     if not b or b == "main":
         return 0, None, "-"
-    pr = gh.open_pr(b, "number,isDraft,reviewDecision,reviews")
-    if pr is None:
-        return 1, None, "gh failed"
+    try:
+        pr = gh.open_pr(b, "number,isDraft,reviewDecision,reviews")
+    except git.Failed as e:  # the other fields are still to print
+        return 1, None, str(e)
     if not pr:
         return 0, None, "!PR"
     review = gh.review_state(pr)

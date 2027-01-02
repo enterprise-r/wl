@@ -100,6 +100,10 @@ def main(argv=None):
             print(usage.overview(), file=sys.stderr)
             return 2
         return _dispatch(argv[0], argv[1:])
+    except git.Failed as e:
+        if str(e):
+            print(e)
+        return 1
     except UsageError as e:
         print(f"wl: {e}", file=sys.stderr)
         return 2
@@ -156,7 +160,7 @@ def _dispatch(cmd, args):
     if opts.upstream and opts.gh:
         fork = gh.fork_of()
         if not fork:
-            print("gh failed" if fork is None else "origin not a fork, drop UPSTREAM=1")
+            print("origin not a fork, drop UPSTREAM=1")
             return 1
         gh.FORK = fork
     if cmd in READ_ONLY or hasattr(handler, "OWN_SLOT"):

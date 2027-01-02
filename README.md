@@ -581,9 +581,10 @@ two looks at a pull request. Once every test passes, it lists each line no test 
 `wl/<file>.py:<n>: <line>`. It exits 0 only when every test passes and every line runs, and CI
 runs it on each pull request.
 
-`# pragma: no cover` marks a line no test can reach, with the block it opens: one that runs
-only when `git` or `gh` itself fails, or outside the traced `wl`, as `ready`'s rebase editor
-does. Any other reason follows it on the line. Review asks why for each new one.
+`# pragma: no cover` is for code that runs only outside the traced `wl`, as `ready`'s rebase
+editor does, marking the line and the block it opens; its reason follows it on the line, and
+review asks why for each new one. A failure of `git` or `gh` needs none: it stops `wl` with
+exit 1. Where stopping would leave work half done, the code handles it, and a test has it fail.
 
 ## Layout
 
