@@ -45,8 +45,8 @@ def run(opts):
     else:
         return 1
 
-    if not git.track(b):  # pragma: no cover
-        return 1
+    # Pushed already: a failure to track it must not lose the lease, which the next push needs.
+    tracked = git.track(b)
     git.save_lease(b)
     print(f"{b} pushed")
-    return 0
+    return 0 if tracked else 1

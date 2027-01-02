@@ -219,6 +219,18 @@ class SandboxCase(unittest.TestCase):
         os.chmod(os.path.join(hooks, name), 0o755)
         return self.hooks_path(hooks)
 
+    def failing_git(self, words):
+        """The env under which git fails when its arguments have words in a row."""
+        shim = os.path.join(self.dir, "bin", "git")
+        real = shutil.which("git")
+        with open(shim, "w") as f:
+            f.write(
+                f'#!/bin/sh\ncase " $* " in *" ${{FAIL_GIT:-none}} "*) '
+                f'echo "fatal: injected" >&2; exit 1 ;; esac\nexec {real} "$@"\n'
+            )
+        os.chmod(shim, 0o755)
+        return {"FAIL_GIT": words}
+
     def hooks_path(self, hooks):
         """The env under which git runs the hooks in folder hooks."""
         n = int(self.env["GIT_CONFIG_COUNT"])
