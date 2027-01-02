@@ -10,6 +10,13 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
 ## [Unreleased]
 
+## [0.2.4] - 202701.02
+
+An extra release in the `0.2` series, for one feature and the fixes of a young tool: git's
+hooks can now guard `main` on your machine, leaving landing to a human while agents do the
+rest, and `ready` signs what it proposes. Architecture and hardening come next, on the way to
+`0.3`.
+
 ### Added
 
 - `WL_COMMAND` names the `wl` command to git's hooks, so `hooks/pre-push` can refuse any push
@@ -37,8 +44,8 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 The `0.2` point releases have established the core features and CLI interface for daily
 operations and power users, on Linux and macOS: `wl ready` takes a workline straight from local
 commits and fixups to an open pull request, `pr` stays for drafts, and per-run options live
-strictly on the command line. Next, focus shifts to leveling up the architecture and hardening
-before new features arrive in the `0.3` series.
+strictly on the command line. From here the series rounds off what daily use brings up, and
+levels up the architecture and hardening on the way to `0.3`.
 
 ### Added
 
@@ -167,7 +174,8 @@ infrastructure requiring strict quality standards. This is its rewrite in Python
 - **Install:** `install.sh` clones `main` or a tag, with bash completion and the agent skill;
   `wl --version` is `git describe` of the checkout.
 
-[unreleased]: https://github.com/enterprise-r/wl/compare/v0.2.3...HEAD
+[unreleased]: https://github.com/enterprise-r/wl/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/enterprise-r/wl/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/enterprise-r/wl/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/enterprise-r/wl/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/enterprise-r/wl/compare/v0.2.0...v0.2.1
