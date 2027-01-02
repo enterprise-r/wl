@@ -1353,6 +1353,17 @@ class Checks(PullRequestCase):
         self.assertEqual(self.checks("--wait"), (1, "closes o/r#94, checks failed: test"))
         self.assertEqual(len(self.calls()), 2)
 
+    def test_a_review_or_tip_sharing_no_history_with_main_is_changed_since(self):
+        self.git("switch", "-q", "--orphan", "v")
+        other = self.commit("g", "g\n", "Other [v]")
+        for branch, oid in (("w", other), ("v", self.tip)):
+            with self.subTest(branch):
+                self.git("switch", "-q", branch)
+                self.prs(check_run("test"), reviews=[review("m", "APPROVED", oid)])
+                code, out = self.wl("checks")
+                self.assertEqual((code, self.stderr), (0, ""))
+                self.assertIn("changed since review", out[0])
+
     def test_wait_says_so_where_the_pull_request_is_gone(self):
         self.prs(check_run("test", "SUCCESS"), head=self.git("rev-parse", "HEAD^"))
         with open(os.path.join(self.dir, "bin", "next"), "w") as f:

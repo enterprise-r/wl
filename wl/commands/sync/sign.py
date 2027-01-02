@@ -15,7 +15,8 @@ def run(opts):
     if not git.has_ref(git.ORIGIN_MAIN):
         print("no origin/main")
         return 1
-    unsigned = workline.unsigned(git.head_ref(b))
+    tip = git.rev_parse(git.head_ref(b))
+    unsigned = workline.unsigned(tip) if tip else []
     if not unsigned:
         print("-")
         return 0

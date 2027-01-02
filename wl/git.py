@@ -202,35 +202,26 @@ def _patches_on_main(commit):
     base = stdout("merge-base", ORIGIN_MAIN, commit)
     if not base or stdout("rev-list", "--merges", f"{base}..{commit}") != "":
         return False
-    return _patch_ids(f"{base}..{commit}") <= _patch_ids(f"{base}..{ORIGIN_MAIN}")
+    log = ("log", "-p", "--no-merges")
+    return _patch_ids(*log, f"{base}..{commit}") <= _patch_ids(*log, f"{base}..{ORIGIN_MAIN}")
 
 
-def _patch_ids(revs):
-    """The verbatim patch-ids of the commits in revs."""
-    log = subprocess.run(
-        [
-            "git",
-            "-c",
-            "log.showSignature=false",
-            "log",
-            "-p",
-            "--no-merges",
-            "--no-color",
-            "--no-ext-diff",
-            revs,
-        ],
-        check=False,
-        stdout=subprocess.PIPE,
-    )
-    need(log.returncode == 0)
+def _patch_ids(*args):
+    """The verbatim patch-ids of what git prints, run with args. --verbatim implies --stable
+    (ignores line numbers and file order so rebases match) while keeping whitespace so
+    indentation or spacing changes invalidate a review."""
+    plain = ("--no-color", "--no-ext-diff")
+    config = ("-c", "log.showSignature=false")
+    diff = subprocess.run(["git", *config, *args, *plain], check=False, stdout=subprocess.PIPE)
+    need(diff.returncode == 0)
     ids = subprocess.run(
         ["git", "patch-id", "--verbatim"],
-        input=log.stdout,
+        input=diff.stdout,
         check=False,
         stdout=subprocess.PIPE,
     )
     need(ids.returncode == 0)
-    return {line.split()[0] for line in ids.stdout.decode().splitlines()}
+    return {line.split()[0] for line in ids.stdout.splitlines()}
 
 
 def main_ahead():
@@ -247,21 +238,8 @@ def switch_main():
 
 
 def patch_id(commit):
-    """The verbatim patch-id of what commit changes over origin/main. --verbatim implies
-    --stable (ignores line numbers and file order so rebases match) while keeping whitespace
-    so indentation or spacing changes invalidate a review."""
-    diff = subprocess.run(
-        ["git", "diff", "--no-color", "--no-ext-diff", f"{ORIGIN_MAIN}...{commit}"],
-        check=False,
-        capture_output=True,
-    )
-    patch = subprocess.run(
-        ["git", "patch-id", "--verbatim"],
-        input=diff.stdout,
-        check=False,
-        capture_output=True,
-    )
-    return patch.stdout.decode("utf-8", errors="replace").strip().partition(" ")[0]
+    """The patch-id of what commit changes over origin/main, in a set, empty for no change."""
+    return _patch_ids("diff", f"{ORIGIN_MAIN}...{commit}")
 
 
 def tracked_clean():
@@ -321,9 +299,10 @@ def lease_refusal(branch, remote, local):
     saved = rev_parse(_lease_ref(branch))
     if saved == remote:
         return []
-    log = stdout("log", "--reverse", "--format=origin %h %s", f"{local}..{remote}") or ""
+    log = read("log", "--reverse", "--format=origin %h %s", f"{local}..{remote}")
+    short = read("rev-parse", "--short", remote).strip()
     why = "moved on origin since up" if saved else "never up"
-    force = f"git push --force-with-lease={branch}:{stdout('rev-parse', '--short', remote)} origin {branch}"
+    force = f"git push --force-with-lease={branch}:{short} origin {branch}"
     return [*log.splitlines(), f"{branch} {why}, rebase it or {force}"]
 
 

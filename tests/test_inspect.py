@@ -429,6 +429,7 @@ class InspectJson(SandboxCase):
             for args in (["files"], ["ds"], ["ds", "--worktree"]):
                 self.assertEqual(self.wl(*args, *mode), (1, ["no merge base"]), args)
                 self.assertEqual(self.stderr, "")
+        self.assertEqual(self.wl("sign", "--local"), (0, ["-"]))
         self.assertEqual(self.wl("status", "--field", "main"), (0, ["no HEAD"]))
         self.assertEqual(self.members("status", "--field", "main"), {"main": None})
 

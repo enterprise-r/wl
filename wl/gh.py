@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from . import git
+from . import git, workline
 
 # origin as a fork, as fork_of gives it, once --upstream has wl work on its parent.
 FORK = None
@@ -434,17 +434,11 @@ def new_body(existing, issues, tip, pending=None):
     line for each issue, those of the existing body first. pending, the shas whose checks have
     not passed, lists each subject as a task, checked where its checks passed. With none, each
     subject keeps its dash."""
-    if pending is None:
-        commits = git.stdout("log", "--reverse", "--format=- %s", f"{git.ORIGIN_MAIN}..{tip}")
-    else:
-        log = (
-            git.stdout("log", "--reverse", "--format=%H %s", f"{git.ORIGIN_MAIN}..{tip}") or ""
-        )
-        lines = []
-        for line in log.splitlines():
-            sha, subject = line.partition(" ")[::2]
-            lines.append(f"- [{' ' if sha in pending else 'x'}] {subject}")
-        commits = "\n".join(lines)
+    lines = [
+        f"- {s}" if pending is None else f"- [{' ' if sha in pending else 'x'}] {s}"
+        for sha, s in workline.commits(tip)
+    ]
+    commits = "\n".join(lines)
     kept = [
         line for line in existing.splitlines() if re.match(r"closes[: ]", line, re.IGNORECASE)
     ]

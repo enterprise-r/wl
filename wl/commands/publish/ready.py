@@ -62,7 +62,7 @@ def run(opts):
     if not git.is_ancestor(git.ORIGIN_MAIN, head):
         print(f"{b} not on origin/main, rebase it")
         return 1
-    if git.stdout("rev-list", "--merges", "-1", f"{git.ORIGIN_MAIN}..{head}"):
+    if git.read("rev-list", "--merges", "-1", f"{git.ORIGIN_MAIN}..{head}").strip():
         print(f"{b} has merge commits, rebase it")
         return 1
 
@@ -75,7 +75,7 @@ def run(opts):
     for line in folds + tags:
         print(line)
     if unsigned:
-        log = git.stdout("log", "--no-walk=unsorted", "--format=%h %s", *unsigned)
+        log = git.read("log", "--no-walk=unsorted", "--format=%h %s", *unsigned)
         for line in log.splitlines():
             if not line.partition(" ")[2].startswith(refs.EXEMPT):
                 print(f"sign {line}")
@@ -106,7 +106,7 @@ def run(opts):
         if opts.individual and not n:
             done(f"{b} opened for review", False)
         if opts.individual:
-            for _, subject in _unchecked(_commits(tip)):
+            for _, subject in _unchecked(workline.commits(tip)):
                 print(f"step {subject}")
     elif not _apply(b, n, draft, rewrites, unsigned, publish, remote, head, opts):
         return 1
@@ -142,9 +142,9 @@ def _apply(b, n, draft, rewrites, unsigned, publish, remote, head, opts):
         at = remote
         opened = not n
         if opened:
-            pending = _unchecked(_commits(head))
+            pending = _unchecked(workline.commits(head))
             if not at or not workline.has_commits(at) or not git.is_ancestor(at, head):
-                first = _commits(head)[0][0]
+                first = workline.commits(head)[0][0]
                 if not _push(b, at, first, False):
                     return False
                 at = first
@@ -181,12 +181,6 @@ def _open(b, tip, issues, draft, opts, pending=None):
     return url.rpartition("/")[2] if url else ""
 
 
-def _commits(tip):
-    """[sha, subject] of each commit of origin/main..tip, oldest first."""
-    log = git.stdout("log", "--reverse", "--format=%H %s", f"{git.ORIGIN_MAIN}..{tip}") or ""
-    return [line.partition(" ")[::2] for line in log.splitlines()]
-
-
 def _unchecked(commits):
     """The commits whose checks have not passed."""
     passed = gh.passed([sha for sha, _ in commits])
@@ -204,7 +198,7 @@ def _step(b, n, at, draft, head, issues, noted=False):
         return False
     if git.is_ancestor(at, head):
         gh.settle(b, gh.pr_state(b))
-    steps = _unchecked(_commits(head))
+    steps = _unchecked(workline.commits(head))
     if steps and not noted:
         _edit_body(n, head, issues, {sha for sha, _ in steps})
     for sha, subject in steps:

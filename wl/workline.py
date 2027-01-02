@@ -64,7 +64,13 @@ def delete_branch(branch, sha):
 
 def has_commits(tip):
     """True if tip has commits over origin/main."""
-    return int(git.stdout("rev-list", "--count", f"{git.ORIGIN_MAIN}..{tip}") or "0") > 0
+    return int(git.read("rev-list", "--count", f"{git.ORIGIN_MAIN}..{tip}")) > 0
+
+
+def commits(tip):
+    """[sha, subject] of each commit of origin/main..tip, oldest first."""
+    log = git.read("log", "--reverse", "--format=%H %s", f"{git.ORIGIN_MAIN}..{tip}")
+    return [line.partition(" ")[::2] for line in log.splitlines()]
 
 
 def since_review(reviewed, tip):
@@ -79,6 +85,8 @@ def since_review(reviewed, tip):
     )
     if not fetched:
         return None
+    if not all(git.stdout("merge-base", git.ORIGIN_MAIN, sha) for sha in (reviewed, tip)):
+        return "changed"
     return "unchanged" if git.patch_id(reviewed) == git.patch_id(tip) else "changed"
 
 
@@ -92,7 +100,7 @@ def unsigned(tip, known=None):
     """The commits of origin/main..tip, but those in known, lacking a good signature, oldest
     first."""
     revs = [f"{git.ORIGIN_MAIN}..{tip}", *([f"^{known}"] if known else [])]
-    log = git.stdout("log", "--reverse", "--format=%H %G?", *revs) or ""
+    log = git.read("log", "--reverse", "--format=%H %G?", *revs)
     commits = (line.split() for line in log.splitlines())
     return [sha for sha, mark in commits if mark not in SIGNED]
 
@@ -100,7 +108,7 @@ def unsigned(tip, known=None):
 def fixups(tip):
     """List `fold <sha> <subject>` of fixup!, squash!, and amend! commits over origin/main."""
     rev = f"{git.ORIGIN_MAIN}..{tip}"
-    log = git.stdout("log", "--reverse", "--format=fold %h %s", rev) or ""
+    log = git.read("log", "--reverse", "--format=fold %h %s", rev)
     return [
         line for line in log.splitlines() if re.match(r"fold \S+ (fixup|squash|amend)!", line)
     ]
@@ -109,7 +117,7 @@ def fixups(tip):
 def untagged(tip):
     """List `tag <sha> <subject>` of commits over origin/main missing a workline tag."""
     rev = f"{git.ORIGIN_MAIN}..{tip}"
-    log = git.stdout("log", "--reverse", "--format=pick %h %s", rev) or ""
+    log = git.read("log", "--reverse", "--format=pick %h %s", rev)
     return [
         "tag " + line.removeprefix("reword ")
         for line in refs.todo(log.splitlines())

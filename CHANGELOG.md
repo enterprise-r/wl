@@ -18,6 +18,8 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 - `push` saves the lease of a push git then fails to track, so a rewrite can still be pushed.
 - `checks --wait` and `ready --individual` say `<w> has no open pull request` when it closes as
   they wait, instead of `gh failed`.
+- `push`, `pr`, `ready`, `sign`, `close` and `checks` stop when git fails to list or compare
+  commits, instead of taking them as signed, folded, tagged or unchanged since review.
 
 ## [0.2.4] - 202701.02
 

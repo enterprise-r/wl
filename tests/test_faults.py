@@ -6,7 +6,14 @@ import shutil
 import subprocess
 import unittest
 
-from tests.fixture import LANDING_GH, STEP_GH, SandboxCase, check_run
+from tests.fixture import (
+    LANDING_GH,
+    STEP_GH,
+    PullRequestCase,
+    SandboxCase,
+    check_run,
+    review,
+)
 from tests.test_graft import GRAFT_GH
 
 REAL_GIT = shutil.which("git")
@@ -223,15 +230,62 @@ class ReadFaults(SandboxCase):
             self.assert_ends(words, "prune", "--local", "--apply")
             self.assertEqual(self.git("rev-parse", "w"), tip)
 
+    def test_nothing_is_pushed_when_git_cannot_list_what_the_commits_need(self):
+        self.commit("f", "b\n", "Say b [w]", "--no-gpg-sign")
+        for words, command in (
+            ("rev-list --count", "push"),
+            ("--format=%H %G?", "push"),
+            ("rev-list --merges", "ready --no-gh --apply"),
+            ("--format=fold %h %s", "ready --no-gh --apply"),
+            ("--format=pick %h %s", "ready --no-gh --apply"),
+            ("--no-walk=unsorted", "ready --no-gh --apply"),
+        ):
+            self.assert_ends(words, *command.split())
+        self.assertEqual(self.git("ls-remote", "origin", "w"), "")
+
+    def test_lease_refusal_ends_when_git_cannot_describe_what_origin_has(self):
+        remote = self.commit("f", "b\n", "Origin b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        self.git("reset", "-q", "--hard", "HEAD^")
+        self.commit("g", "g\n", "Local g [w]")
+        for words in ("--format=origin %h %s", "rev-parse --short"):
+            self.assert_ends(words, "push")
+        self.assertEqual(self.git("rev-parse", "origin/w"), remote)
+
     def test_up_moved_before_git_fails_to_list_what_came_can_be_undone(self):
         was = self.git("rev-parse", "w")
         tip = self.commit("f", "b\n", "Say b [w]")
         self.git("push", "-q", "-u", "origin", "w")
-        self.git("reset", "-q", "--hard", was)
-        self.assert_ends("log --reverse", "up", "--json")
-        self.assertEqual(self.git("rev-parse", "w"), tip)
-        self.assertEqual(self.wl("undo", "--apply")[0], 0)
-        self.assertEqual(self.git("rev-parse", "w"), was)
+        for mode in ([], ["--json"]):
+            self.git("reset", "-q", "--hard", was)
+            self.assert_ends("log --reverse", "up", *mode)
+            self.assertEqual(self.git("rev-parse", "w"), tip)
+            self.assertEqual(self.wl("undo", "--apply")[0], 0)
+            self.assertEqual(self.git("rev-parse", "w"), was)
+
+
+class ReviewFaults(PullRequestCase):
+    """checks, pr and ready say nothing when git cannot read or compare commits."""
+
+    def test_checks_ends_when_git_cannot_compare_the_tip_with_the_review(self):
+        old = self.tip
+        self.tip = self.commit("f", "c\n", "Say c [w]")
+        self.git("push", "-q", "origin", "w")
+        self.prs(check_run("test"), reviews=[review("m", "APPROVED", old)])
+        for words in ("--no-color --no-ext-diff", "patch-id"):
+            with self.subTest(words):
+                self.assertEqual(self.wl("checks", env=self.failing_git(words)), (1, []))
+                self.assertEqual(self.stderr, "fatal: injected\n")
+
+    def test_pr_and_ready_end_when_git_cannot_list_commits_for_the_body(self):
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            f.write("[]")
+        env = self.failing_git("--format=%H %s")
+        for command in (("pr", "--apply"), ("ready", "--apply")):
+            with self.subTest(command):
+                self.assertEqual(self.wl(*command, env=env), (1, []))
+                self.assertEqual(self.stderr, "fatal: injected\n")
+                self.assertFalse(any("create" in c or "edit" in c for c in self.calls()))
 
 
 class RebaseFaults(FaultCase):
