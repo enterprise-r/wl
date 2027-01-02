@@ -17,6 +17,7 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 - `status` says `no HEAD` before the first commit, instead of `no origin/main`.
 - `push` saves the lease of a push git then fails to track, so a rewrite can still be pushed,
   and `push` and `ready` then say `<b> pushed, not tracked`.
+- `ready` folds onto the `origin/main` it checked, even when another fetch moves it meanwhile.
 - `checks --wait` and `ready --individual` say `<w> has no open pull request` when it closes as
   they wait, instead of `gh failed`.
 - `push`, `pr`, `ready`, `sign`, `close` and `checks` stop when git fails to list or compare

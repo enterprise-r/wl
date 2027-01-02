@@ -1,10 +1,10 @@
-"""Tests for what push and pr decide, on a snapshot made by hand."""
+"""Tests for what push, pr and ready decide, on a snapshot made by hand."""
 
 import unittest
 from types import SimpleNamespace
 
 from wl.cli import Options
-from wl.commands.publish import pr, push
+from wl.commands.publish import pr, push, ready
 from wl.plan import Plan, Refusal
 
 
@@ -17,6 +17,10 @@ def snapshot(**facts):
         "remote": "b",
         "pr": {},
         "off_main": None,
+        "has_merges": False,
+        "fixups": [],
+        "untagged": [],
+        "unsigned_lines": ["sign b Say b"],
         "has_remote": True,
         "unsigned": [],
         "sign_first": "w unsigned, sign it" if facts.get("unsigned") else None,
@@ -103,3 +107,56 @@ class Pr(DecideCase):
             self.decide(upstream=True, unsigned=["b"]),
             ("w opened as a draft", ["- Say b"], False),
         )
+
+
+OPEN = {"number": 5, "url": "u", "isDraft": True}
+
+
+class Ready(DecideCase):
+    def steps(self, *flags, **facts):
+        """What ready says it does, with the options flags, once it lists what it found."""
+        decision = self.decide(*flags, **facts)
+        self.assertIsInstance(decision, Plan)
+        return [step.done for step in decision.steps if step.done]
+
+    def decide(self, *flags, **facts):
+        opts = Options(**{"gh": "local" not in flags, **dict.fromkeys(flags, True)})
+        return ready.decide(snapshot(**facts), opts)
+
+    def test_what_cannot_be_ready_is_refused(self):
+        why = ["origin a Say a", "w never up"]
+        for facts, lines, listing in (
+            ({"off_main": "w off"}, ["w off"], []),
+            ({"has_merges": True}, ["w has merge commits, rebase it"], []),
+            ({"remote": "a", "lease_refusal": why, "pr": OPEN}, why, ["#5 u"]),
+            (
+                {"remote": None, "pr": OPEN, "fixups": ["fold b fixup! Say a"]},
+                ["#5 open with no origin/w, fetch it"],
+                ["#5 u", "fold b fixup! Say a"],
+            ),
+        ):
+            with self.subTest(lines):
+                decision = self.decide(**facts)
+                self.refuses(decision, *lines)
+                self.assertEqual([*decision.listing], listing)
+
+    def test_only_what_is_left_is_done(self):
+        opened, done = "w opened for review", "w ready"
+        for flags, facts, steps in (
+            ((), {}, [opened]),
+            ((), {"pr": OPEN}, [done]),
+            ((), {"pr": OPEN, "remote": "a"}, ["w pushed", done]),
+            ((), {"pr": OPEN, "unsigned": ["b"]}, ["w signed", "w pushed", done]),
+            (("upstream",), {"unsigned": ["b"]}, [opened]),
+            (("upstream",), {"untagged": ["tag b Say b"]}, ["w pushed", opened]),
+            (("individual",), {"remote": None}, [opened, done]),
+            (("individual",), {"pr": OPEN, "remote": "a"}, [done]),
+            (("local",), {"remote": None, "unsigned": ["b"]}, ["w signed", "w folded"]),
+            (("local",), {"remote": None}, []),
+        ):
+            with self.subTest(flags=flags, **facts):
+                self.assertEqual(self.steps(*flags, **facts), steps)
+
+    def test_without_gh_it_is_pushed_alone(self):
+        pushed = ready.decide(snapshot(remote=None), Options(gh=False))
+        self.assertEqual([step.done for step in pushed.steps], ["", "w pushed"])

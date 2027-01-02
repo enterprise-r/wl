@@ -2,7 +2,7 @@
 
 import functools
 
-from . import gh, git, output, workline
+from . import gh, git, output, refs, workline
 from .plan import Plan, Refusal
 
 
@@ -22,6 +22,9 @@ class Snapshot:
             return f"{self.branch} not on origin/main, rebase it"
         return None
 
+    def has_merges(self):
+        return bool(git.read("rev-list", "--merges", "-1", f"{self.main}..{self.tip}"))
+
     def has_remote(self):
         """True when tip contains origin/<branch>."""
         return git.is_ancestor(self.remote, self.tip)
@@ -32,6 +35,21 @@ class Snapshot:
     def sign_first(self, known=None):
         """Why tip may not be published, a commit not in known being unsigned, or None."""
         return f"{self.branch} unsigned, sign it" if self.unsigned(known) else None
+
+    def fixups(self):
+        return workline.fixups(self.tip)
+
+    def untagged(self):
+        return workline.untagged(self.tip)
+
+    def unsigned_lines(self, unsigned):
+        """List `sign <sha> <subject>` of the commits unsigned, but those to fold."""
+        log = git.read("log", "--no-walk=unsorted", "--format=%h %s", *unsigned)
+        return [
+            f"sign {line}"
+            for line in log.splitlines()
+            if not line.partition(" ")[2].startswith(refs.EXEMPT)
+        ]
 
     def lease_refusal(self):
         return git.lease_refusal(self.branch, self.remote, self.tip)
