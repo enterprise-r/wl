@@ -278,7 +278,7 @@ class Undo(SandboxCase):
         self.assertIn("main undo not saved", self.stderr)
         self.assertIn("refs/wl/undo/main", self.stderr)
 
-    def test_put_lease_failure_passes_git_stderr(self):
+    def test_lease_restore_failure_passes_git_stderr(self):
         self.commit("f", "b\n", "Say b [w]")
         self.assertEqual(self.wl("push"), (0, ["w pushed"]))
         other = self.other()

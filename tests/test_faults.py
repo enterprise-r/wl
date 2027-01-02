@@ -34,8 +34,7 @@ exec {REAL_GIT} "$@"
 # The calls wl goes on without, and exits 0: those that save the lease and the undo slot, which
 # it says, and those that drop a ref once its branch is gone.
 FORGIVEN = (
-    "update-ref refs/wl/lease/",
-    "update-ref refs/wl/undo/",
+    "update-ref --stdin",
     "hash-object",
     "commit-tree",
     "update-ref -d",
@@ -493,10 +492,7 @@ class UndoFaults(FaultCase):
     undo was to leave, or back from it."""
 
     # Its lease is one of what it puts back.
-    FORGIVEN = (
-        *("update-ref refs/wl/undo/", "update-ref -d refs/remotes/", "-upstream"),
-        *("hash-object", "commit-tree"),
-    )
+    FORGIVEN = ("update-ref -d refs/remotes/", "-upstream", "hash-object", "commit-tree")
 
     def setup_ready(self):
         first = self.commit("f", "b\n", "Say b [w]")

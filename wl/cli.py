@@ -167,7 +167,7 @@ def _dispatch(cmd, args):
     if hasattr(handler, "ANY_BRANCH"):
         names += ["main", opts.branch]
     watched = dict.fromkeys(n for n in names if n and (n == "main" or refs.NAME.fullmatch(n)))
-    before = {n: git.refs_of(n) for n in watched}
+    before = git.refs_of(*watched)
     try:
         code = handler.run(opts)
     finally:

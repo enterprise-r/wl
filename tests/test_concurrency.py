@@ -1021,6 +1021,88 @@ if "fetch" in args and "." in args:
         self.assertEqual(self.git("branch", "--show-current"), "main")
         self.assertEqual(self.git("rev-parse", "refs/heads/v"), local_v)
 
+    def test_wl_ref_transactions_enforce_cas_and_verify_preconditions(self):
+        base = self.git("rev-parse", "origin/main")
+        c1 = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        c2 = self.commit("g", "g\n", "Say g [w]", "--no-gpg-sign")
+
+        # 1) save_lease aborts if refs/heads/w rewinds past origin/w before update-ref --stdin.
+        self.install_shim(f"""
+if "update-ref" in args and "--stdin" in args:
+    if not os.path.exists(os.path.join({self.dir!r}, "rewound")):
+        open(os.path.join({self.dir!r}, "rewound"), "w").close()
+        subprocess.run([REAL_GIT, "update-ref", "refs/heads/w", {base!r}], check=True)
+""")
+        self.git("reset", "-q", "--hard", c1)
+        self.assertEqual(self.wl("push"), (0, ["-"]))
+        self.assertEqual(self.git("for-each-ref", "refs/wl/lease/w"), "")
+        self.git("reset", "-q", "--hard", c2)
+
+        # 2) write_slot enforces <old-oid> CAS on refs/wl/undo/w when another slot appeared.
+        other_slot = self.git("commit-tree", f"{base}^{{tree}}", "-m", "push\ntip -")
+        self.install_shim(f"""
+if "commit-tree" in args:
+    subprocess.run([REAL_GIT, "update-ref", "refs/wl/undo/w", {other_slot!r}], check=True)
+""")
+        self.assertEqual(
+            self.wl("sign", "--local", "--apply"), (0, ["w signed", "w undo not saved"])
+        )
+        self.assertEqual(self.git("rev-parse", "refs/wl/undo/w"), other_slot)
+        self.git("update-ref", "-d", "refs/wl/undo/w")
+
+        # 3) undo._apply resets before touching refs/wl/*, and unwinds on slot CAS failure.
+        calls = os.path.join(self.dir, "undo-calls")
+        self.install_shim(f"""
+with open({calls!r}, "a") as log:
+    log.write(" ".join(args) + "\\n")
+""")
+        self.assertEqual(self.wl("push"), (0, ["w pushed"]))
+        # Block reset --keep with a colliding untracked file: zero update-ref calls run.
+        c3 = self.commit("h", "h\n", "Add h [w]")
+        bob = self.clone_on("bob-ref")
+        c4 = self.commit_in(bob, "k", "k\n", "Add k [w]")
+        self.git("push", "-q", "origin", "w", cwd=bob)
+        self.assertEqual(self.wl("up", "--apply")[1][-1], "w reset")
+        with open(os.path.join(self.repo, "h"), "w") as f:
+            f.write("untracked\n")
+        if os.path.exists(calls):
+            os.remove(calls)
+        self.assertEqual(self.wl("undo", "--apply")[1][-1], "w blocked")
+        with open(calls) as f:
+            self.assertNotIn("update-ref", f.read())
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), c4)
+        os.remove(os.path.join(self.repo, "h"))
+
+        # Concurrent slot change before update-ref --stdin aborts {lease, undo} and unwinds.
+        slot_before = self.git("rev-parse", "refs/wl/undo/w")
+        self.assertNotEqual(c3, c4)
+        self.install_shim(f"""
+if "update-ref" in args and "--stdin" in args:
+    subprocess.run([REAL_GIT, "update-ref", "refs/wl/undo/w", {other_slot!r}], check=True)
+""")
+        self.assertEqual(self.wl("undo", "--apply")[1][-1], "lease of w not put back")
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/w"), c4)
+        self.assertEqual(self.git("rev-parse", "refs/wl/undo/w"), other_slot)
+        self.assertEqual(self.git("rev-parse", "refs/heads/w"), c4)
+        self.git("update-ref", "refs/wl/undo/w", slot_before)
+
+        # 4) drop_refs keeps refs/wl/* if the deleted branch was recreated right after branch -D.
+        self.git("branch", "v", "origin/main")
+        self.git("branch", "-q", "--set-upstream-to=refs/remotes/origin/main", "v")
+        self.git("update-ref", "refs/wl/lease/v", base)
+        self.git("update-ref", "refs/wl/undo/v", slot_before)
+        self.install_shim(f"""
+if "update-ref" in args and "--stdin" in args:
+    subprocess.run([REAL_GIT, "update-ref", "refs/heads/v", {c1!r}], check=True)
+""")
+        self.assertEqual(
+            self.wl("prune", "--local", "--no-gh", "--apply"),
+            (0, [f"deleted v at {base[:7]}"]),
+        )
+        self.assertEqual(self.git("rev-parse", "refs/wl/lease/v"), base)
+        self.assertEqual(self.git("rev-parse", "refs/wl/undo/v"), slot_before)
+
 
 class ReadyRebaseHardening(ConcurrencyCase):
     """Edge cases in ready's interactive rebase: updateRefs, unpack failure, commentString."""

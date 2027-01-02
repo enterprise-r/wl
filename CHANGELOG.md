@@ -33,6 +33,8 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 - `close` and `up` advance or create `main` and a joined workline only when git can
   fast-forward or create them exclusively, keeping commits added there after `wl` read the
   branch.
+- Lease and undo refs under `refs/wl/` are updated and deleted in `git update-ref --stdin`
+  transactions against the refs `wl` read, and `undo` resets the branch before touching them.
 
 ## [0.2.4] - 202701.02
 

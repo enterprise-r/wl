@@ -11,18 +11,17 @@ def run(opts):
     b, rc = ("main", None) if git.head_branch() == "main" else workline.current()
     if rc is not None:
         return rc
-    found = git.slot(b)
-    if not found:
+    tip, lease, slot_sha = git.refs_of(b)[b]
+    if not slot_sha:
         print("-")
         return 0
-    command, moved = found
+    command, moved = git.slot(slot_sha)
     if "origin" in moved:
         if not workline.fetch("origin"):
             return 1
         if git.rev_parse(git.remote_ref(b)) != moved["origin"][1]:
             print(f"origin/{b} moved since {command}")
             return 1
-    tip = git.rev_parse(git.head_ref(b))
     back = moved.get("tip", [tip])[0]
     if back == tip and "origin" not in moved:
         print("-")
@@ -35,7 +34,7 @@ def run(opts):
         if not git.tracked_clean():
             print("dirty")
             return 1
-        if not _apply(b, moved, tip, back):
+        if not _apply(b, moved, tip, back, lease, slot_sha):
             return 1
     places = [b] * ("tip" in moved) + [f"origin/{b}"] * ("origin" in moved)
     note = ", pull request unchanged" if command == "ready" and "origin" in moved else ""
@@ -53,25 +52,30 @@ def _list(prefix, now, back):
             )
 
 
-def _apply(b, moved, tip, back):
-    """Put back origin/<b>, the lease and the tip of b, as moved has them, then save what that
+def _apply(b, moved, tip, back, lease, slot_sha):
+    """Put back origin/<b>, the tip and the lease of b, as moved has them, then save what that
     leaves to undo. When one cannot be, put back those already moved. Returns False once said
     why it could not."""
-    lease = git.refs_of(b)[1]
     origin = moved.get("origin")
     if origin and not _put_origin(b, *origin):
         return False
-    if "lease" in moved and not git.put_lease(b, moved["lease"][0]):
-        print(f"lease of {b} not put back")
-    elif back == tip or git.do("reset", "--quiet", "--keep", back):
-        inverse = {"tip": [tip], "origin": (origin or [])[::-1], "lease": [lease]}
-        git.write_slot(b, "undo", {name: inverse[name] for name in moved})
-        return True
-    else:
+    if back != tip and not git.do("reset", "--quiet", "--keep", back):
         print(f"{b} blocked")
+        if origin:
+            _put_origin(b, *origin[::-1])
+        return False
+    inverse = {"tip": [tip], "origin": (origin or [])[::-1], "lease": [lease]}
+    again = {name: inverse[name] for name in moved}
+    if "lease" not in moved:
+        git.write_slot(b, "undo", again, slot_sha)
+        return True
+    if git.put_undo(b, moved["lease"][0], lease, again, slot_sha):
+        return True
+    print(f"lease of {b} not put back")
+    if back != tip:
+        git.attempt("reset", "--quiet", "--keep", tip)
     if origin:
         _put_origin(b, *origin[::-1])
-    git.put_lease(b, lease)
     return False
 
 

@@ -46,10 +46,11 @@ def remote_ref(branch):
     return f"refs/remotes/origin/{branch}"
 
 
-def run(*args, stderr=None):
+def run(*args, input=None, stderr=None):
     """Run a git command and return CompletedProcess, letting its errors through."""
     return subprocess.run(
         ["git", "-c", "log.showSignature=false", *args],
+        input=input,
         check=False,
         stdout=subprocess.PIPE,
         stderr=stderr,
@@ -308,6 +309,31 @@ def wipe(enabled):
         do("clean", "-fdq")
 
 
+def _refs(*refs):
+    """{ref: sha} of the existing refs among refs, read in one for-each-ref call."""
+    if not refs:
+        return {}
+    out = read("for-each-ref", "--format=%(refname) %(objectname)", *refs)
+    return dict(line.split() for line in out.splitlines())
+
+
+def _ref_step(ref, new, old):
+    """One update-ref --stdin instruction moving ref from old to new, None when absent."""
+    if new and old:
+        return f"update {ref} {new} {old}"
+    if new:
+        return f"create {ref} {new}"
+    if old:
+        return f"delete {ref} {old}"
+    return f"verify {ref}"
+
+
+def update_refs(*lines, stderr=None):
+    """Commit lines in one atomic update-ref --stdin transaction: True if git did."""
+    tx = "\n".join([*lines, ""])
+    return run("update-ref", "--stdin", input=tx, stderr=stderr).returncode == 0
+
+
 # The lease: origin/<branch> as last taken into <branch>. A forced push replaces nothing newer.
 
 
@@ -317,9 +343,15 @@ def _lease_ref(branch):
 
 def save_lease(branch):
     """Save origin/<branch> as the lease when <branch> contains it."""
-    remote = rev_parse(remote_ref(branch))
-    if remote and is_ancestor(remote, head_ref(branch)):
-        run("update-ref", _lease_ref(branch), remote)
+    head, remote, lease = head_ref(branch), remote_ref(branch), _lease_ref(branch)
+    found = _refs(head, remote, lease)
+    local, origin = found.get(head), found.get(remote)
+    if local and origin and is_ancestor(origin, local):
+        update_refs(
+            f"verify {head} {local}",
+            f"verify {remote} {origin}",
+            _ref_step(lease, origin, found.get(lease)),
+        )
 
 
 def track(branch):
@@ -327,17 +359,14 @@ def track(branch):
     return do("branch", "--quiet", f"--set-upstream-to={remote_ref(branch)}", branch)
 
 
-def put_lease(branch, sha):
-    """Set the lease of branch to sha, or delete it when None: True if git did."""
-    if sha:
-        return do("update-ref", _lease_ref(branch), sha)
-    return do("update-ref", "-d", _lease_ref(branch))
-
-
 def drop_refs(branch):
-    """Delete the lease and the undo slot of branch."""
-    attempt("update-ref", "-d", _lease_ref(branch))
-    attempt("update-ref", "-d", _slot_ref(branch))
+    """Delete the lease and the undo slot of branch once branch is gone."""
+    update_refs(
+        _ref_step(head_ref(branch), None, None),
+        f"delete {_lease_ref(branch)}",
+        f"delete {_slot_ref(branch)}",
+        stderr=subprocess.DEVNULL,
+    )
 
 
 def lease_refusal(branch, remote, local):
@@ -450,12 +479,14 @@ def pushed(branch, sha):
     PUSHED.setdefault(branch, sha)
 
 
-def refs_of(branch):
-    """(tip, lease) of branch."""
-    return rev_parse(head_ref(branch)), rev_parse(_lease_ref(branch))
+def refs_of(*branches):
+    """{branch: (tip, lease, slot)} of branches, read in one for-each-ref call."""
+    triples = {b: (head_ref(b), _lease_ref(b), _slot_ref(b)) for b in branches}
+    found = _refs(*(r for refs in triples.values() for r in refs))
+    return {b: tuple(found.get(r) for r in refs) for b, refs in triples.items()}
 
 
-def save_slot(branch, command, tip, lease, *, err=False):
+def save_slot(branch, command, tip, lease, old_slot, *, err=False):
     """Start the slot of branch from tip and lease, as they were before command ran, when it
     moved the tip or origin/<branch>, or handed off a rebase. Returns False once said that git
     could not tell."""
@@ -465,22 +496,24 @@ def save_slot(branch, command, tip, lease, *, err=False):
         _not_saved(branch, err)
         return False
     if moved:
-        write_slot(branch, command, moved, err=err)
+        write_slot(branch, command, moved, old_slot, err=err)
     return True
 
 
 def _moved(branch, tip, lease):
     """What a command moved of branch since tip and lease, as its slot holds it, {} for
     nothing to undo."""
-    now = rev_parse(head_ref(branch))
+    head, remote, lease_r = head_ref(branch), remote_ref(branch), _lease_ref(branch)
+    found = _refs(head, remote, lease_r)
+    now = found.get(head)
     moved = {}
     if tip and (now != tip or branch in HANDED_OFF):
         moved["tip"] = [tip]
-    if branch in PUSHED and (remote := rev_parse(remote_ref(branch))) != PUSHED[branch]:
-        moved["origin"] = [PUSHED[branch], remote]
+    if branch in PUSHED and (origin := found.get(remote)) != PUSHED[branch]:
+        moved["origin"] = [PUSHED[branch], origin]
     if not now or not moved:
         return {}
-    if rev_parse(_lease_ref(branch)) != lease:
+    if found.get(lease_r) != lease:
         moved["lease"] = [lease]
     return moved
 
@@ -489,15 +522,15 @@ def _not_saved(branch, err):
     print(f"{branch} undo not saved", file=sys.stderr if err else sys.stdout)
 
 
-def write_slot(branch, command, moved, *, err=False):
-    """Make (command, moved) the slot of branch, as slot gives them. Says so when it cannot."""
+def _slot_commit(command, moved):
+    """Commit object holding (command, moved), or None when git could not write it."""
     shas = {sha for values in moved.values() for sha in values if sha}
     empty = _out("hash-object", "-w", "-t", "tree", os.devnull)
     parents = [arg for sha in sorted(shas) for arg in ("-p", sha)]
     lines = [
         " ".join([name, *(sha or "-" for sha in values)]) for name, values in moved.items()
     ]
-    found = empty and _out(
+    return empty and _out(
         "-c",
         "user.name=wl",
         "-c",
@@ -509,16 +542,33 @@ def write_slot(branch, command, moved, *, err=False):
         "\n".join([command, *lines]),
         empty,
     )
-    if not (found and do("update-ref", _slot_ref(branch), found)):
+
+
+def write_slot(branch, command, moved, old_slot, *, err=False):
+    """Make (command, moved) the slot of branch over old_slot. Says so when it cannot."""
+    found = _slot_commit(command, moved)
+    if not (found and update_refs(_ref_step(_slot_ref(branch), found, old_slot))):
         _not_saved(branch, err)
 
 
-def slot(branch):
-    """(command, moved) of the slot of branch, moved giving each ref it holds its shas, None for
-    none; None without a slot."""
-    if not has_ref(_slot_ref(branch)):
-        return None
-    command, *lines = read("log", "-1", "--format=%B", _slot_ref(branch)).strip().splitlines()
+def put_undo(branch, new_lease, old_lease, moved, old_slot):
+    """Commit new_lease over old_lease and the undo slot (undo, moved) over old_slot in one
+    transaction: True if the lease was put back. Says when only the slot could not be built."""
+    found = _slot_commit("undo", moved)
+    steps = [_ref_step(_lease_ref(branch), new_lease, old_lease)]
+    if found:
+        steps.append(_ref_step(_slot_ref(branch), found, old_slot))
+    if not update_refs(*steps):
+        return False
+    if not found:
+        _not_saved(branch, False)
+    return True
+
+
+def slot(sha):
+    """(command, moved) of the slot commit sha, moved giving each ref it holds its shas, None
+    for none."""
+    command, *lines = read("log", "-1", "--format=%B", sha).strip().splitlines()
     moved = {}
     for line in lines:
         name, *shas = line.split()
