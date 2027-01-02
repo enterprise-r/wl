@@ -961,6 +961,66 @@ class SameCheckoutInterference(ConcurrencyCase):
         self.assertEqual(self.git("rev-parse", "refs/heads/main", cwd=self.origin), tip)
         self.assertEqual(self.git("rev-parse", "refs/heads/w^"), tip)
 
+    def test_close_preserves_main_moved_or_created_after_initial_check(self):
+        tip = self.commit("f", "b\n", "Say b [w]")
+        self.git("push", "-q", "-u", "origin", "w")
+        base_main = self.git("rev-parse", "refs/heads/main")
+        local_main = self.git(
+            "commit-tree", f"{base_main}^{{tree}}", "-p", base_main, "-m", "Concurrent main"
+        )
+        with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
+            json.dump([{"number": 5, "isCrossRepository": False}], f)
+
+        # 1) Present main gains a non-fast-forward commit while gh runs.
+        hook = f'"{REAL_GIT}" -C "{self.repo}" update-ref refs/heads/main {local_main}'
+        self._install_gh_hook("pr list", hook, base_script=LANDING_GH)
+        self.assertEqual(
+            self.wl("close", "--no-merge", "--apply"),
+            (1, ["main blocked"]),
+        )
+        self.assertEqual(self.git("rev-parse", "refs/heads/main"), local_main)
+        self.assertEqual(self.git("rev-parse", "refs/heads/w"), tip)
+
+        # 2) Absent main is created concurrently right before switch -c main runs.
+        self.git("branch", "-q", "-D", "main")
+        self.install_shim(f"""
+if "switch" in args and "-c" in args and "main" in args:
+    subprocess.run([REAL_GIT, "update-ref", "refs/heads/main", {local_main!r}], check=True)
+""")
+        self.assertEqual(
+            self.wl("close", "--no-merge", "--no-gh", "--apply"), (1, ["main blocked"])
+        )
+        self.assertEqual(self.git("rev-parse", "refs/heads/main"), local_main)
+        self.assertEqual(self.git("rev-parse", "refs/heads/w"), tip)
+
+    def test_up_join_preserves_target_branch_moved_or_created_after_initial_read(self):
+        base = self.git("rev-parse", "refs/heads/main")
+        other = self.clone_on("other-v", "main")
+        self.git("switch", "-q", "-c", "v", cwd=other)
+        self.commit_in(other, "v", "v\n", "Remote v [v]")
+        self.git("push", "-q", "origin", "v", cwd=other)
+        self.git("switch", "-q", "main")
+        local_v = self.git("commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "Local v [v]")
+
+        # 1) Absent v is created concurrently right before switch -c v runs.
+        self.install_shim(f"""
+if "switch" in args and "-c" in args and "v" in args:
+    subprocess.run([REAL_GIT, "update-ref", "refs/heads/v", {local_v!r}], check=True)
+""")
+        self.assertEqual(self.wl("up", "v"), (1, ["v blocked"]))
+        self.assertEqual(self.git("branch", "--show-current"), "main")
+        self.assertEqual(self.git("rev-parse", "refs/heads/v"), local_v)
+
+        # 2) Present v at base gains a non-fast-forward commit right before fetch . advances it.
+        self.git("branch", "-q", "-f", "v", base)
+        self.install_shim(f"""
+if "fetch" in args and "." in args:
+    subprocess.run([REAL_GIT, "update-ref", "refs/heads/v", {local_v!r}], check=True)
+""")
+        self.assertEqual(self.wl("up", "v"), (1, ["v blocked"]))
+        self.assertEqual(self.git("branch", "--show-current"), "main")
+        self.assertEqual(self.git("rev-parse", "refs/heads/v"), local_v)
+
 
 class ReadyRebaseHardening(ConcurrencyCase):
     """Edge cases in ready's interactive rebase: updateRefs, unpack failure, commentString."""

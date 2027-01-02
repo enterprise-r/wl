@@ -127,8 +127,7 @@ def version():
 
 
 def too_old():
-    """True when git is older than 2.45, the first that refuses to reset a branch another
-    worktree has."""
+    """True when git is older than 2.45, the oldest wl supports; fetch --no-all needs 2.44."""
     major, minor = version().split(".")[:2]
     return (int(major), int(minor)) < (2, 45)
 
@@ -260,17 +259,31 @@ def _patch_ids(*args):
     return {line.split()[0] for line in ids.stdout.splitlines()}
 
 
-def main_ahead():
-    """True when local main has commits origin/main does not."""
-    return has_branch("main") and not is_ancestor(head_ref("main"), ORIGIN_MAIN)
+def main_ahead(origin_main=ORIGIN_MAIN):
+    """True when local main has commits origin_main does not."""
+    return has_branch("main") and not is_ancestor(head_ref("main"), origin_main)
 
 
-def switch_main():
-    """Switch to main reset to origin/main, so check main_ahead first: True if it did, else
-    git's error is on stderr, as when another worktree has main. main keeps its upstream, or
-    tracks origin/main when new."""
-    track = "--no-track" if has_branch("main") else "--track"
-    return do("switch", "--quiet", "-C", "main", track, ORIGIN_MAIN)
+def switch_to(branch, target, *, set_upstream=False):
+    """Switch to branch fast-forwarded to target, or created there tracking origin/<branch>:
+    True if git did, else its error is on stderr. Sets upstream when set_upstream or new."""
+    ref = head_ref(branch)
+    was = rev_parse(ref)
+    if not was:
+        return do("switch", "--quiet", "--no-track", "-c", branch, target) and track(branch)
+    if not do("fetch", "--quiet", "--no-auto-maintenance", ".", f"{target}:{ref}"):
+        return False
+    if not do("switch", "--quiet", branch):
+        if was != target and head_branch() != branch:
+            attempt("update-ref", ref, was, target)
+        return False
+    return not set_upstream or track(branch)
+
+
+def switch_main(target):
+    """Switch to main fast-forwarded to target, or created there tracking origin/main: True if
+    git did, else its error is on stderr."""
+    return switch_to("main", target)
 
 
 def patch_id(commit):

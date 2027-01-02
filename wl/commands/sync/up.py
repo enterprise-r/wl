@@ -57,13 +57,14 @@ def run(opts):
     b = git.head_branch()
     joins = bool(opts.branch) and b != opts.branch
     if joins:
-        if not git.has_ref(git.remote_ref(opts.branch)):
+        join_sha = git.rev_parse(git.remote_ref(opts.branch))
+        if not join_sha:
             return 0
         if b != "main":
             note = f"{b or 'HEAD'} checked out, switch to main to join {opts.branch}"
             return report.end(1, "blocked", note)
         b = opts.branch
-        rc = _join(b, opts, report)
+        rc = _join(b, join_sha, opts, report)
         if rc is not None:
             return rc
     if not b:
@@ -104,18 +105,18 @@ def _sync():
     return True
 
 
-def _join(b, opts, report):
-    """Switch from main to b, which origin has. Returns an exit code when it stops there."""
-    remote_ref = git.remote_ref(b)
+def _join(b, target_sha, opts, report):
+    """Switch from main to b, at target_sha on origin. Returns an exit code when it stops
+    there."""
     was = git.rev_parse(git.head_ref(b))
-    if was and not git.is_ancestor(was, remote_ref):
+    if was and not git.is_ancestor(was, target_sha):
         return report.end(1, "blocked", f"{b} has local commits, branch switches to it")
     git.wipe(opts.bin)
     if not git.tracked_clean():
         return report.end(1, "blocked", f"main dirty, commit or reset to join {b}")
-    if not git.do("switch", "--quiet", "-C", b, "--track", remote_ref):
+    if not git.switch_to(b, target_sha, set_upstream=True):
         return report.end(1, "blocked", f"{b} blocked")
-    report.came = f"{was}..{remote_ref}" if was else ""
+    report.came = f"{was}..{target_sha}" if was else ""
     report.notes.append(f"{b} joined")
     return None
 
@@ -124,7 +125,8 @@ def _leave(b, label, opts, report):
     """Return to main from b, whose upstream is gone, once landed. Returns the exit code."""
     if b == "main" or not git.upstream_gone(b):
         return report.end(0, "none", f"no {label}")
-    if not git.has_ref(git.ORIGIN_MAIN):
+    origin_main = git.rev_parse(git.ORIGIN_MAIN)
+    if not origin_main:
         print("no origin/main")
         return 1
     local_ref = git.head_ref(b)
@@ -132,13 +134,13 @@ def _leave(b, label, opts, report):
         if not opts.json:
             _print_unmerged(local_ref)
         return report.end(1, "unmerged", f"{b} unmerged")
-    if git.main_ahead():
+    if git.main_ahead(origin_main):
         return report.end(1, "blocked", "main blocked")
     was = git.rev_parse(git.head_ref("main"))
     git.wipe(opts.bin)
-    if not git.switch_main():
+    if not git.switch_main(origin_main):
         return report.end(1, "blocked", f"{b} blocked")
-    report.came = f"{was}..{git.ORIGIN_MAIN}" if was else ""
+    report.came = f"{was}..{origin_main}" if was else ""
     return report.end(0, "on-main", f"{b} on main")
 
 

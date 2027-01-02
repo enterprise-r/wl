@@ -30,7 +30,7 @@ def run(opts):
     if lands and opts.review and not opts.gh:
         print("close --review needs gh, drop GH=0")
         return 1
-    if git.main_ahead():
+    if git.main_ahead(origin_main):
         print("main has local commits, switch to main to resolve")
         return 1
     acting = opts.apply or (not lands and not opts.no_merge)
@@ -59,7 +59,7 @@ def run(opts):
             ok &= _close_pr(n, "Landed on main")
         for issue in issues:
             ok &= _close_issue(issue)
-    if not git.switch_main():
+    if not git.switch_main(local if lands else origin_main):
         print("main blocked")
         return 1
     if opts.no_merge and n:

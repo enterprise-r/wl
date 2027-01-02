@@ -30,6 +30,9 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
   colleague opened the branch at another commit in between, instead of recording it as its own
   to delete on `undo`, and `close` and `graft` stop when `origin/main` or the opened workline
   moved in between.
+- `close` and `up` advance or create `main` and a joined workline only when git can
+  fast-forward or create them exclusively, keeping commits added there after `wl` read the
+  branch.
 
 ## [0.2.4] - 202701.02
 
