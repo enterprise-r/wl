@@ -155,7 +155,8 @@ with git's error where git refused.
 | `<b> not deleted`                                                     | git's error says why, as when another worktree has `<b>`: free it, then `wl prune`             |
 | `origin/<b> not deleted: ...`                                         | origin refused, or `origin/<b>` moved since the fetch: look at it, then run it again           |
 | `no origin/main`                                                      | fetch, or check that `origin` has `main`                                                       |
-| `no merge base`                                                       | the branch shares no history with `origin/main`: reconcile it with `git`                       |
+| `no HEAD`                                                             | nothing is committed here yet: make the first commit                                           |
+| `no merge base`                                                       | make the first commit, or reconcile unrelated history (`origin/main` or upstream) with `git`   |
 | `<w> exists`                                                          | `graft` opens a new workline: pick another name                                                |
 | `#N not open` / `#N is a draft` / `#N not based on main`              | nothing to graft yet: ask its author                                                           |
 | `#N moved since gh read it`                                           | review its new head, then `wl graft` again                                                     |

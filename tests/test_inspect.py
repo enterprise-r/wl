@@ -407,10 +407,30 @@ class InspectJson(SandboxCase):
         self.git("switch", "-q", "--orphan", "v")
         self.git("commit", "-q", "--allow-empty", "-m", "Other [v]")
         for mode in ([], ["--json"]):
-            for args in (["worklog"], ["ds", "--worktree"]):
+            for args in (["worklog"], ["files"], ["ds"], ["ds", "--worktree"]):
                 self.assertEqual(self.wl(*args, *mode), (1, ["no merge base"]), args)
+                self.assertEqual(self.stderr, "")
             self.assertEqual(self.wl("patch", "--prefix", "sub", *mode), (1, []))
             self.assertEqual(self.stderr, "sub: no merge base\n")
+
+    def test_files_with_no_merge_base_with_the_upstream_says_so(self):
+        self.git("switch", "-q", "--orphan", "v")
+        self.git("commit", "-q", "--allow-empty", "-m", "Other [v]")
+        self.git("push", "-q", "origin", "v")
+        self.git("switch", "-q", "w")
+        self.git("branch", "-q", "-u", "origin/v")
+        for mode in ([], ["--json"]):
+            self.assertEqual(self.wl("files", *mode), (1, ["no merge base"]))
+            self.assertEqual(self.stderr, "")
+
+    def test_before_the_first_commit_each_says_what_it_lacks(self):
+        self.git("switch", "-q", "--orphan", "v")
+        for mode in ([], ["--json"]):
+            for args in (["files"], ["ds"], ["ds", "--worktree"]):
+                self.assertEqual(self.wl(*args, *mode), (1, ["no merge base"]), args)
+                self.assertEqual(self.stderr, "")
+        self.assertEqual(self.wl("status", "--field", "main"), (0, ["no HEAD"]))
+        self.assertEqual(self.members("status", "--field", "main"), {"main": None})
 
     def test_patch_with_no_origin_main_fails_on_stderr(self):
         self.git("update-ref", "-d", "refs/remotes/origin/main")

@@ -9,10 +9,14 @@ OPTS = {"--json"}
 def run(opts):
     """Each changed file, with its letter over origin/main and over the upstream. All of a
     branch with no upstream is to push."""
-    over_main = _letters(git.ORIGIN_MAIN) if git.has_ref(git.ORIGIN_MAIN) else {}
+    bases = [ref for ref in (git.ORIGIN_MAIN, "@{u}") if git.has_ref(ref)]
+    if not all(git.stdout("merge-base", ref, "HEAD") for ref in bases):
+        print("no merge base")
+        return 1
+    over_main = _letters(git.ORIGIN_MAIN) if git.ORIGIN_MAIN in bases else {}
     if over_main is None:  # pragma: no cover
         return 1
-    to_push = _letters("@{u}") if git.has_ref("@{u}") else over_main
+    to_push = _letters("@{u}") if "@{u}" in bases else over_main
     if to_push is None:  # pragma: no cover
         return 1
     files = [

@@ -10,6 +10,12 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 
 ## [Unreleased]
 
+### Fixed
+
+- `files` and `ds` say `no merge base` before the first commit, or when the branch shares no
+  history with `origin/main` (or, in `files`, its upstream), instead of only git's `fatal:`.
+- `status` says `no HEAD` before the first commit, instead of `no origin/main`.
+
 ## [0.2.4] - 202701.02
 
 An extra release in the `0.2` series, for one feature and the fixes of a young tool: git's
