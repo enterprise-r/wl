@@ -5,7 +5,7 @@ import os
 import sys
 from dataclasses import dataclass
 
-from . import completion, gh, git, refs, usage
+from . import completion, gh, git, refs, runner, usage
 from .commands import COMMANDS, READ_ONLY
 from .modes import Modes
 from .version import wl_version
@@ -169,7 +169,8 @@ def _dispatch(cmd, args):
     watched = dict.fromkeys(n for n in names if n and (n == "main" or refs.NAME.fullmatch(n)))
     before = git.refs_of(*watched)
     try:
-        code = handler.run(opts)
+        decides = hasattr(handler, "decide")
+        code = runner.run(handler, opts) if decides else handler.run(opts)
     finally:
         saved = [git.save_slot(n, cmd, *was, err=opts.json) for n, was in before.items()]
     return code if all(saved) else 1

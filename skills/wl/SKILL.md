@@ -168,6 +168,7 @@ with git's error where git refused.
 | `lease of <b> not put back`                                           | `undo` put back what it had moved: git's error says why, then run it again                     |
 | `<b> undo not saved`                                                  | done, but `undo` cannot undo it: git's error says why                                          |
 | `<b> pushed, lease not saved`                                         | pushed, but the next rewrite is refused as `never up`: `wl push` again saves the lease         |
+| `<b> pushed, not tracked`                                             | pushed; git's error says why it has no upstream: `git branch -u origin/<b>`, then run it again |
 | `no origin URL`                                                       | `git remote add origin <url>`: `wl` finds the repository on GitHub by it                       |
 | `push failed`                                                         | origin or a hook refused: git's error says why, then run it again                              |
 | `fetch failed`                                                        | origin not reached or a ref refused: git's error says why, then run it again                   |

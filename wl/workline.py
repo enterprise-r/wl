@@ -5,24 +5,32 @@ import subprocess
 import sys
 
 from . import git, refs
+from .plan import Plan, Refusal
 
 # What %G? prints for a good signature, its signer trusted or not.
 SIGNED = ("G", "U")
 
 
-def current():
-    """Return (branch, None) for a checked-out workline, or (None, exit_code) once said why."""
+def checked_out():
+    """Return (branch, None) for a checked-out workline, or (None, decision)."""
     branch = git.head_branch()
     if not branch:
-        print("detached")
-        return None, 1
+        return None, Refusal("detached")
     if branch == "main":
-        print("-")
-        return None, 0
+        return None, Plan()
     if not refs.NAME.fullmatch(branch):
-        print(f"{branch} not a workline name")
-        return None, 1
+        return None, Refusal(f"{branch} not a workline name")
     return branch, None
+
+
+def current():
+    """checked_out for a command that does not decide: (None, exit_code) once said why."""
+    branch, decision = checked_out()
+    if not decision:
+        return branch, None
+    refused = isinstance(decision, Refusal)
+    print(*decision.lines if refused else "-", sep="\n")
+    return None, int(refused)
 
 
 def fetch(*args):
@@ -33,22 +41,19 @@ def fetch(*args):
     return False
 
 
-def push(branch, sha, commit):
-    """Push commit as branch to origin over sha, or print push failed under git's error.
-    Returns True on success."""
-    if git.push(branch, sha, commit):
-        return True
-    print("push failed")
-    return False
+def need_push(done):
+    """Stop wl unless a push was done, git's error on stderr."""
+    git.need(done, "push failed")
 
 
-def push_lease(branch, sha, commit, indicate=True):
-    """Push commit as branch over origin at sha with lease, noting it for undo, or print push
-    failed under git's error. indicate as git.push takes it. Returns True on success."""
-    if git.push_lease(branch, sha, commit, indicate):
-        return True
-    print("push failed")
-    return False
+def publish(branch, sha, commit, indicate=True):
+    """git.push_lease, tracking origin/<branch> and saving its lease. Stops wl when git
+    cannot."""
+    need_push(git.push_lease(branch, sha, commit, indicate))
+    # Pushed already: a failure to track it must not lose the lease, which the next push needs.
+    tracked = git.track(branch)
+    save_pushed(branch)
+    git.need(tracked, f"{branch} pushed, not tracked")
 
 
 def save_pushed(branch):

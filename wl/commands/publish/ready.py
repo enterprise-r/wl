@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 from ... import gh, git, refs, workline
-from ...output import done, log_replaced
+from ...output import done, replaced
 
 OPTS = {"--apply", "--closes", "--local", "--no-gh", "--individual", "--upstream"}
 AUTOSQUASH = ("rebase", "--quiet", "-i", "--autosquash")
@@ -98,7 +98,7 @@ def run(opts):
         if not tip:
             return 1
         if remote and not git.is_ancestor(remote, tip):
-            log_replaced(remote, tip)
+            print(*replaced(remote, tip), sep="\n")
         if rewrites and not opts.upstream:
             done(f"{b} signed", False)
         if publish and not opts.individual:
@@ -147,40 +147,28 @@ def _apply(b, n, draft, rewrites, unsigned, publish, remote, head, opts):
             body = gh.new_body("", issues, head, todo)
             if not at or not workline.has_commits(at) or not git.is_ancestor(at, head):
                 first = workline.commits(head)[0][0]
-                if not _push(b, at, first, False):
-                    return False
+                workline.publish(b, at, first, False)
                 at = first
             n, draft = _open(b, body, opts), False
-            if not n:
-                return False
             done(f"{b} opened for review", True)
         if not _step(b, n, at, draft, head, issues, noted=opened):
             return False
         draft = False
     elif publish:
-        if not _push(b, remote, head, not opts.gh):
-            return False
+        workline.publish(b, remote, head, not opts.gh)
         done(f"{b} pushed", True)
     if opts.gh and not n:
-        return bool(_open(b, gh.new_body("", issues, head), opts))
+        _open(b, gh.new_body("", issues, head), opts)
+        return True
     return not n or _mark_ready(n, draft, head, issues)
-
-
-def _push(b, remote, commit, indicate):
-    """Push commit as b with lease over origin/<b> at remote, and track it, saying !PR when
-    indicate. Returns False once said why it could not."""
-    if not workline.push_lease(b, remote, commit, indicate):
-        return False
-    tracked = git.track(b)  # its failure, git's, passes through
-    workline.save_pushed(b)
-    return tracked
 
 
 def _open(b, body, opts):
     """Open the pull request of b ready for review, as opts.user when set, and print its URL.
-    Returns its number, or "" once said why gh could not."""
+    Returns its number."""
     url = gh.create_pr(b, body, False, opts.user)
-    return url.rpartition("/")[2] if url else ""
+    print(url)
+    return url.rpartition("/")[2]
 
 
 def _unchecked(commits):
@@ -206,8 +194,7 @@ def _step(b, n, at, draft, head, issues, noted=False):
     for sha, subject in steps:
         print(f"step {subject}", flush=True)
         if sha != at:
-            if not workline.push_lease(b, at, sha):
-                return False
+            workline.need_push(git.push_lease(b, at, sha))
             workline.save_pushed(b)
             at = sha
         pr = gh.settle(b, gh.pr_state(b))
@@ -222,7 +209,9 @@ def _step(b, n, at, draft, head, issues, noted=False):
             print(f"{b} stopped at {short}, no checks, its workflows have not run")
             return False
         print(gh.tally(pr["checks"]), flush=True)
-    return at == head or _push(b, at, head, True)
+    if at != head:
+        workline.publish(b, at, head)
+    return True
 
 
 def _try_fold(b, head, unsigned):

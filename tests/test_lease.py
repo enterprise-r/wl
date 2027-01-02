@@ -43,7 +43,7 @@ class Lease(SandboxCase):
     def test_a_push_git_cannot_track_saves_the_lease_and_fails(self):
         tip = self.commit("f", "b\n", "Say b [w]")
         env = self.failing_git("branch --quiet")
-        self.assertEqual(self.wl("push", env=env), (1, ["w pushed"]))
+        self.assertEqual(self.wl("push", env=env), (1, ["w pushed, not tracked"]))
         self.assertEqual(self.stderr, "fatal: injected\n")
         self.assertEqual(self.git("rev-parse", "origin/w", "refs/wl/lease/w"), f"{tip}\n{tip}")
 

@@ -83,7 +83,10 @@ def _put_origin(b, was, left):
     """Move origin/<b> from left to was, deleting it when was is None. Returns False once said
     why it could not."""
     if was:
-        if not workline.push_lease(b, left, was):
+        try:
+            workline.need_push(git.push_lease(b, left, was))
+        except git.Failed as e:  # what undo moved is still to put back
+            print(e)
             return False
         if not left:
             git.attempt("branch", "--quiet", f"--set-upstream-to={git.remote_ref(b)}", b)

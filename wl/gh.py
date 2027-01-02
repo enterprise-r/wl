@@ -394,40 +394,31 @@ def open_pr(branch, fields):
 
 
 def user_env(user):
-    """wl's environment, with gh acting as user when set. None once said user is not logged
+    """wl's environment, with gh acting as user when set. Stops wl when user is not logged
     in."""
     env = dict(os.environ)
     if user:
         token = run("auth", "token", "--user", user)
-        if token.returncode != 0:
-            print(f"{user} not logged in, gh auth login")
-            return None
+        git.need(token.returncode == 0, f"{user} not logged in, gh auth login")
         env["GH_TOKEN"] = token.stdout.strip()
     return env
 
 
-def said_failed(p):
-    """Print the first line of what gh said on failing. Returns whether p failed."""
-    if p.returncode != 0:
-        print(p.stderr.strip().partition("\n")[0] or "gh failed")
-    return p.returncode != 0
+def need(p):
+    """Stop wl when gh failed as p, saying the first line of what gh said."""
+    git.need(p.returncode == 0, p.stderr.strip().partition("\n")[0] or "gh failed")
 
 
 def create_pr(branch, body, draft, user):
     """Open the pull request of branch onto main, titled branch, a draft when draft, as user
-    when set, and print its URL. Returns the URL, or None once said why gh could not."""
+    when set, and return its URL."""
     env = user_env(user)
-    if env is None:
-        return None
     head = f"{FORK['owner']}:{branch}" if FORK else branch
     as_draft = ("--draft",) if draft else ()
     how = (*as_draft, "--base", "main", "--head", head, "--title", branch, "--body", body)
     p = run("pr", "create", *how, env=env)
-    if said_failed(p):
-        return None
-    url = p.stdout.strip()
-    print(url)
-    return url
+    need(p)
+    return p.stdout.strip()
 
 
 def new_body(existing, issues, tip, pending=None):
