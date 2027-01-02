@@ -16,6 +16,8 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
   history with `origin/main` (or, in `files`, its upstream), instead of only git's `fatal:`.
 - `status` says `no HEAD` before the first commit, instead of `no origin/main`.
 - `push` saves the lease of a push git then fails to track, so a rewrite can still be pushed.
+- `checks --wait` and `ready --individual` say `<w> has no open pull request` when it closes as
+  they wait, instead of `gh failed`.
 
 ## [0.2.4] - 202701.02
 

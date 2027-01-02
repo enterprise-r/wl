@@ -1353,12 +1353,12 @@ class Checks(PullRequestCase):
         self.assertEqual(self.checks("--wait"), (1, "closes o/r#94, checks failed: test"))
         self.assertEqual(len(self.calls()), 2)
 
-    def test_wait_says_gh_failed_where_the_pull_request_is_gone(self):
+    def test_wait_says_so_where_the_pull_request_is_gone(self):
         self.prs(check_run("test", "SUCCESS"), head=self.git("rev-parse", "HEAD^"))
         with open(os.path.join(self.dir, "bin", "next"), "w") as f:
             f.write("[]")
         self.serve_next()
-        self.assertEqual(self.wl("checks", "--wait"), (1, ["gh failed"]))
+        self.assertEqual(self.wl("checks", "--wait"), (1, ["w has no open pull request"]))
 
     def test_wait_watches_again_where_gh_saw_them_done_too_soon(self):
         running = check_run("test", None, "IN_PROGRESS")

@@ -293,9 +293,9 @@ def pr_states(branch):
 
 
 def pr_state(branch):
-    """State of the open pull request of branch. Stops wl when gh no longer finds it."""
+    """State of the open pull request of branch. Stops wl when it has none left."""
     found = pr_states(branch)
-    git.need(found, "gh failed")
+    git.need(found, f"{branch} has no open pull request")
     return found[0]
 
 
