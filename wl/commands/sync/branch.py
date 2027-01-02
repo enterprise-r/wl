@@ -15,12 +15,18 @@ def run(opts):
     if not refs.NAME.fullmatch(b):
         print(f"{b} not a workline name")
         return 1
-    if opts.remote and not git.has_branch(b):
-        if git.on_origin(b) is False:
+    if not git.has_branch(b) and (opts.remote or not git.has_ref(git.remote_ref(b))):
+        there = git.on_origin(b)
+        if opts.remote and there is False:
             return 0
-        if not workline.fetch("origin", b):
+        if there is None:
+            if opts.remote:
+                print("fetch failed")
+                return 1
+            # Offline, b opens from what was last fetched.
+        elif not workline.fetch("origin", "main", *([b] if there else [])):
             return 1
-    args = _target(b, opts.remote)
+    args = _target(b)
     if not args:
         print("no origin/main")
         return 1
@@ -34,15 +40,12 @@ def run(opts):
     return 0
 
 
-def _target(b, fetched):
+def _target(b):
     """Switch args for b: the local branch, else origin's, else a new one from origin/main.
     None when origin/main is absent."""
     if git.has_branch(b):
         return [b]
     remote_ref = git.remote_ref(b)
-    if not fetched and not git.has_ref(remote_ref):
-        git.ok(*git.FETCH, "origin", "main")
-        git.ok(*git.FETCH, "origin", b)
     if git.has_ref(remote_ref):
         return ["-c", b, "--track", remote_ref]
     if not git.has_ref(git.ORIGIN_MAIN):

@@ -100,14 +100,9 @@ def fetch(*args):
 
 
 def on_origin(branch):
-    """Ask origin whether it has branch, or None when it cannot be reached."""
-    p = run(
-        "ls-remote",
-        "--exit-code",
-        "origin",
-        head_ref(branch),
-        stderr=subprocess.DEVNULL,
-    )
+    """Ask origin whether it has branch, or None when it cannot be reached, git's error on
+    stderr."""
+    p = run("ls-remote", "--exit-code", "origin", head_ref(branch))
     return {0: True, 2: False}.get(p.returncode)
 
 

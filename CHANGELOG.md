@@ -20,6 +20,8 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
   they wait, instead of `gh failed`.
 - `push`, `pr`, `ready`, `sign`, `close` and `checks` stop when git fails to list or compare
   commits, instead of taking them as signed, folded, tagged or unchanged since review.
+- `branch` says `fetch failed` when `origin` has the workline but git cannot fetch it, instead
+  of opening a new one of that name.
 
 ## [0.2.4] - 202701.02
 

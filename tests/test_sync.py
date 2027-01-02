@@ -421,6 +421,14 @@ class Branch(SandboxCase):
         self.assertEqual(self.git("branch", "--show-current"), "w")
         self.assertEqual(self.git("branch", "--list", "v"), "")
 
+    def test_branch_opens_nothing_when_origin_fails_to_give_what_it_has(self):
+        self.git("push", "-q", "origin", "main:v", cwd=self.other("main"))
+        for args in (("v",), ("--remote", "v"), ("new",)):
+            with self.subTest(args):
+                env = self.failing_git("fetch --prune")
+                self.assertEqual(self.wl("branch", *args, env=env), (1, ["fetch failed"]))
+                self.assertEqual(self.git("branch", "--show-current"), "w")
+
     def test_branch_keeps_offline_new_branch_and_fetches_before_wiping_under_bin(self):
         self.git("remote", "set-url", "origin", os.path.join(self.dir, "offline"))
         self.assertEqual(self.wl("branch", "off"), (0, ["off"]))
