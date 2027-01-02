@@ -1,4 +1,4 @@
-"""push: push to origin, with lease when rewritten."""
+"""push: push to origin, with lease."""
 
 from ... import git, workline
 from ...output import done, log_replaced
@@ -38,11 +38,7 @@ def run(opts):
             done(f"{b} pushed", opts.apply)
             # Rewritten without --apply: nothing pushed.
             return 1
-        if not workline.push_lease(b, remote, head):
-            return 1
-    elif workline.push(f"{head}:{git.head_ref(b)}"):
-        git.pushed(b, remote)
-    else:
+    if not workline.push_lease(b, remote, head):
         return 1
 
     # Pushed already: a failure to track it must not lose the lease, which the next push needs.

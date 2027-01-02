@@ -162,6 +162,77 @@ class MidFlightRaces(ConcurrencyCase):
         files = self.git("ls-tree", "--name-only", "w", cwd=self.origin).splitlines()
         self.assertEqual(sorted(files), ["alice", "bob", "f"])
 
+    def test_concurrent_ancestor_creation_between_fetch_and_first_push_rejected(self):
+        self.git("config", "receive.denyNonFastForwards", "true", cwd=self.origin)
+        anc = self.commit("f", "b\n", "Shared ancestor [w]")
+        self.commit("alice", "a\n", "Alice [w]")
+        bob = self.clone_on("bob", "main")
+        self.git("fetch", "-q", self.repo, anc, cwd=bob)
+
+        env = self.race_env(f'"{REAL_GIT}" -C "{bob}" push -q origin FETCH_HEAD:refs/heads/w')
+        self.assertEqual(self.wl("push", env=env), (1, ["push failed"]))
+        self.assertIn("rejected", self.stderr)
+        self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), anc)
+        # No undo slot recorded origin - <head>, which would have deleted Bob's ancestor.
+        self.assertEqual(self.wl("undo", "--apply"), (0, ["-"]))
+        self.assertEqual(self.git("rev-parse", "refs/heads/w", cwd=self.origin), anc)
+        # Fast-forward push and landing still succeed under receive.denyNonFastForwards.
+        self.assertEqual(self.wl("push"), (0, ["w pushed"]))
+        self.assertEqual(
+            self.wl("close", "--no-gh", "--apply"), (0, ["w fast-forwarded", "w closed"])
+        )
+
+    def test_remote_main_ancestor_move_between_fetch_and_close_land_rejected(self):
+        base_main = self.git("rev-parse", "origin/main")
+        self.git("switch", "-q", "main")
+        self.commit("m", "m\n", "Main m2")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "w")
+        self.git("rebase", "-q", "origin/main")
+        self.commit("f", "b\n", "Say b [w]")
+        self.assertEqual(self.wl("push")[0], 0)
+
+        env = self.race_env(
+            f'"{REAL_GIT}" -C "{self.origin}" update-ref refs/heads/main {base_main}'
+        )
+        self.assertEqual(self.wl("close", "--no-gh", "--apply", env=env), (1, ["push failed"]))
+        self.assertIn("rejected", self.stderr)
+        self.assertEqual(self.git("rev-parse", "refs/heads/main", cwd=self.origin), base_main)
+
+    def test_graft_merge_push_rejected_when_workline_moves_from_base_during_retarget(self):
+        from tests.test_graft import GRAFT_GH
+
+        base = self.git("rev-parse", "origin/main")
+        fork = self.clone_on("fork", "main")
+        mid = self.commit_in(fork, "g", "1\n", "First")
+        head = self.commit_in(fork, "h", "2\n", "Second")
+        self.git("push", "-q", "origin", f"{head}:refs/pull/3/head", cwd=fork)
+        with open(os.path.join(self.dir, "bin", "pr"), "w") as f:
+            pr = {"state": "OPEN", "isDraft": False, "baseRefName": "main", "headRefOid": head}
+            json.dump(pr, f)
+        gh = os.path.join(self.dir, "bin", "gh")
+        body = GRAFT_GH.split("\n", 1)[1]
+        with open(gh, "w") as f:
+            f.write(
+                f"#!/bin/sh\n"
+                f'if [ "$2" = edit ]; then '
+                f'"{REAL_GIT}" -C "{self.origin}" update-ref refs/heads/x {mid}; fi\n'
+                f"{body}"
+            )
+        os.chmod(gh, 0o755)
+        self.git("switch", "-q", "main")
+        self.assertEqual(
+            self.wl("graft", "3", "x", "--apply"),
+            (
+                1,
+                [
+                    f"x opened on origin at {base[:7]}",
+                    "#3 not merged, left retargeted onto x",
+                ],
+            ),
+        )
+        self.assertEqual(self.git("rev-parse", "refs/heads/x", cwd=self.origin), mid)
+
     def test_remote_update_between_fetch_and_lease_push_rejected(self):
         self.commit("f", "b\n", "Base [w]")
         self.assertEqual(self.wl("push")[0], 0)

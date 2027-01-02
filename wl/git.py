@@ -342,11 +342,18 @@ def lease_refusal(branch, remote, local):
     return [*log.splitlines(), f"{branch} {why}, rebase it or {force}"]
 
 
-def push(*args, indicate=True):
-    """Push to origin as args say: True if it did. Its stderr passes through byte for byte, but
-    once it did, the remote messages of REMOTE_RULES, said as their indicators on a line when
-    indicate. It is held until git exits, so the output of a pre-push hook comes only then."""
-    p = subprocess.run(["git", *PUSH, "origin", *args], check=False, capture_output=True)
+def push(branch, sha, commit, indicate=True):
+    """Push commit as branch to origin over sha, None when absent: True if it did. Its stderr
+    passes through byte for byte, but once it did, the remote messages of REMOTE_RULES, said as
+    their indicators on a line when indicate. It is held until git exits, so the output of a
+    pre-push hook comes only then."""
+    target = head_ref(branch)
+    lease = f"--force-with-lease={target}:{sha or ''}"
+    p = subprocess.run(
+        ["git", *PUSH, "origin", lease, f"{commit}:{target}"],
+        check=False,
+        capture_output=True,
+    )
     said, found = p.stderr, []
     if p.returncode == 0:
         for indicator, pattern in REMOTE_RULES:
@@ -362,11 +369,9 @@ def push(*args, indicate=True):
 
 
 def push_lease(branch, sha, commit, indicate=True):
-    """Force-push commit as branch over origin at sha with lease, or only where origin has no
-    branch when sha is None: True if it did. indicate as push takes it."""
-    target = head_ref(branch)
-    lease = f"--force-with-lease={target}:{sha or ''}"
-    if not push(lease, f"{commit}:{target}", indicate=indicate):
+    """Push commit as branch over origin at sha with lease, or only where origin has no branch
+    when sha is None, and note it for undo: True if it did. indicate as push takes it."""
+    if not push(branch, sha, commit, indicate=indicate):
         return False
     pushed(branch, sha)
     return True

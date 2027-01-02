@@ -33,17 +33,18 @@ def fetch(*args):
     return False
 
 
-def push(*args):
-    """Push to origin, or print push failed under git's error. Returns True on success."""
-    if git.push(*args):
+def push(branch, sha, commit):
+    """Push commit as branch to origin over sha, or print push failed under git's error.
+    Returns True on success."""
+    if git.push(branch, sha, commit):
         return True
     print("push failed")
     return False
 
 
 def push_lease(branch, sha, commit, indicate=True):
-    """Force-push commit as branch with lease, or print push failed under git's error.
-    indicate as git.push takes it. Returns True on success."""
+    """Push commit as branch over origin at sha with lease, noting it for undo, or print push
+    failed under git's error. indicate as git.push takes it. Returns True on success."""
     if git.push_lease(branch, sha, commit, indicate):
         return True
     print("push failed")

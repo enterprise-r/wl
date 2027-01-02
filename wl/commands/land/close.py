@@ -14,7 +14,8 @@ def run(opts):
         return rc
     if not workline.fetch("origin"):
         return 1
-    if not git.has_ref(git.ORIGIN_MAIN):
+    origin_main = git.rev_parse(git.ORIGIN_MAIN)
+    if not origin_main:
         print("no origin/main")
         return 1
     local = git.rev_parse(git.head_ref(b))
@@ -44,7 +45,7 @@ def run(opts):
         if not local or (remote and local != remote):
             print(f"{b} differs from origin/{b}")
             return 1
-        issues = _land(b, local, opts)
+        issues = _land(b, local, origin_main, opts)
         if issues is None:
             return 1
     elif acting:
@@ -85,18 +86,17 @@ def _list_close(b, tips, issues, opts):
     return 0
 
 
-def _land(b, sha, opts):
-    """Fast-forward origin/main to sha. Returns the issues that closes, or None once said why
-    it does not."""
-    if not git.is_ancestor(git.ORIGIN_MAIN, sha):
+def _land(b, sha, origin_main, opts):
+    """Fast-forward origin/main from origin_main to sha. Returns the issues that closes, or
+    None once said why it does not."""
+    if not git.is_ancestor(origin_main, sha):
         print(f"{b} not on origin/main, rebase it")
         return None
     issues = _accepted_issues(b, sha, opts.review) if opts.gh else _finished_issues(b, sha)
     if issues is None:
         return None
-    if opts.apply:
-        if not workline.push(f"{sha}:{git.head_ref('main')}"):
-            return None
+    if opts.apply and not workline.push("main", origin_main, sha):
+        return None
     done(f"{b} fast-forwarded", opts.apply)
     return issues
 

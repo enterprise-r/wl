@@ -26,6 +26,10 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
 - `branch` says `fetch failed` when `origin` has the workline but git cannot fetch it, instead
   of opening a new one of that name.
 - Fetches update and prune `origin/*` atomically, so a ref conflict leaves none half moved.
+- Every push to `origin` checks a lease at the ref it fetched, so `push` is refused when a
+  colleague opened the branch at another commit in between, instead of recording it as its own
+  to delete on `undo`, and `close` and `graft` stop when `origin/main` or the opened workline
+  moved in between.
 
 ## [0.2.4] - 202701.02
 
