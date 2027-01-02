@@ -16,7 +16,7 @@ def run(opts):
         return 0
     if not git.has_ref(git.ORIGIN_MAIN):
         return _fail(opts, "no origin/main")
-    base = git.stdout("merge-base", git.ORIGIN_MAIN, "HEAD")
+    base = git.merge_base(git.ORIGIN_MAIN)
     if not base:
         return _fail(opts, "no merge base")
 

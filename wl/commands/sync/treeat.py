@@ -19,7 +19,9 @@ def run(opts):
 
     sha = git.rev_parse(f"{tip}^{{commit}}")
     if not sha:
-        git.ok("fetch", "--quiet", "--no-auto-maintenance", "origin")
+        if not git.do("fetch", "--quiet", "--no-auto-maintenance", "origin"):
+            print("fetch failed")
+            return 1
         sha = git.rev_parse(f"{tip}^{{commit}}")
     if not sha:
         print(f"{tip} not found")
@@ -36,7 +38,7 @@ def run(opts):
     if not git.do("switch", "--quiet", "--detach", sha):
         print(f"{tip} blocked")
         return 1
-    print(f"{git.stdout('rev-parse', '--short=10', sha)}{note}")
+    print(f"{git.rev_parse(sha, '--short=10')}{note}")
     return 0
 
 

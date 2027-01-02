@@ -23,6 +23,9 @@ class Move:
         if not git.has_ref(git.ORIGIN_MAIN):
             print("no origin/main")
             return 1
+        if not git.has_ref("HEAD"):
+            print("no HEAD")
+            return 1
         sha = _target(b, opts.target)
         if not sha:
             return 1
@@ -32,7 +35,7 @@ class Move:
         if git_raw("commit", "--quiet", self.option + sha) != 0:
             print("not committed")
             return 1
-        print(git.stdout("log", "-1", "--format=%h %s"))
+        print(git.read("log", "-1", "--format=%h %s").strip())
         return 0
 
 
@@ -53,7 +56,7 @@ def _target(b, given):
     """The SHA of the commit over origin/main that given names by a prefix, alone or leading a
     line of the list; without given, of the one commit there, a repeated subject counting once.
     None once said why not."""
-    log = git.stdout("log", "--reverse", "--format=%H %h %s", f"{git.ORIGIN_MAIN}..HEAD") or ""
+    log = git.read("log", "--reverse", "--format=%H %h %s", f"{git.ORIGIN_MAIN}..HEAD")
     commits = [line.split(" ", 2) for line in log.splitlines()]
     firsts = {}
     for c in commits:

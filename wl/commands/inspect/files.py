@@ -10,7 +10,7 @@ def run(opts):
     """Each changed file, with its letter over origin/main and over the upstream. All of a
     branch with no upstream is to push."""
     bases = [ref for ref in (git.ORIGIN_MAIN, "@{u}") if git.has_ref(ref)]
-    if not all(git.stdout("merge-base", ref, "HEAD") for ref in bases):
+    if not all(git.merge_base(ref) for ref in bases):
         print("no merge base")
         return 1
     over_main = _letters(git.ORIGIN_MAIN) if git.ORIGIN_MAIN in bases else {}

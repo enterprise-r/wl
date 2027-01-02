@@ -388,6 +388,8 @@ class Treeat(SandboxCase):
         ):
             with self.subTest(line):
                 self.assertEqual(self.wl("treeat", "--tip", line), (1, [said]))
+        self.git("remote", "set-url", "origin", os.path.join(self.dir, "gone"))
+        self.assertEqual(self.wl("treeat", "--tip", "0123456789"), (1, ["fetch failed"]))
         self.assertEqual(self.git("branch", "--show-current"), "main")
 
 

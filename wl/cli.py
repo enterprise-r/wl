@@ -142,11 +142,9 @@ def _dispatch(cmd, args):
     if hasattr(handler, "NO_REPO"):
         return handler.run(opts)
 
-    top = git.stdout("rev-parse", "--show-toplevel")
-    if not top:
-        print("not in a git checkout")
-        return 1
-    os.chdir(top)
+    top = git.run("rev-parse", "--show-toplevel")
+    git.need(top.returncode == 0, "not in a git checkout")
+    os.chdir(top.stdout.rstrip("\n"))
 
     anywhere = not opts.branch or hasattr(handler, "ANY_BRANCH")
     if not anywhere and (git.head_branch() or git.rebase_branch()) != opts.branch:
@@ -171,10 +169,10 @@ def _dispatch(cmd, args):
     watched = dict.fromkeys(n for n in names if n and (n == "main" or refs.NAME.fullmatch(n)))
     before = {n: git.refs_of(n) for n in watched}
     try:
-        return handler.run(opts)
+        code = handler.run(opts)
     finally:
-        for n, refs_before in before.items():
-            git.save_slot(n, cmd, *refs_before, err=opts.json)
+        saved = [git.save_slot(n, cmd, *was, err=opts.json) for n, was in before.items()]
+    return code if all(saved) else 1
 
 
 def _help(cmd):

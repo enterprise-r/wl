@@ -32,7 +32,7 @@ def _branch(_opts):
 
 
 def _dirty(_opts):
-    status = git.stdout("status", "--porcelain", "--untracked-files=all", strip=False) or ""
+    status = git.read("status", "--porcelain", "--untracked-files=all")
     count = len(status.splitlines())
     return 0, count, str(count) if count else ""
 
@@ -40,23 +40,24 @@ def _dirty(_opts):
 def _line(opts):
     if not opts.local and not git.fetch():
         return 1, None, "fetch failed"
-    counts = plus_minus("HEAD...@{u}")
-    if counts is None:
-        b = git.head_branch()
-        if not b:
-            return 0, None, "!HEAD"
-        if git.upstream_gone(b):
-            return 0, "gone", "!GONE"
+    b = git.head_branch()
+    if not b:
+        return 0, None, "!HEAD"
+    upstream = git.upstream(b)
+    if not upstream:
         return 0, "unpushed", "!PUSH"
+    if not git.has_ref(upstream):
+        return 0, "gone", "!GONE"
+    counts = plus_minus(f"HEAD...{upstream}")
     return 0, counts, format_plus_minus(counts)
 
 
 def _main(_opts):
     if not git.has_ref(git.ORIGIN_MAIN):
         return 0, None, "no origin/main"
-    counts = plus_minus(f"HEAD...{git.ORIGIN_MAIN}")
-    if counts is None:
+    if not git.has_ref("HEAD"):
         return 0, None, "no HEAD"
+    counts = plus_minus(f"HEAD...{git.ORIGIN_MAIN}")
     return 0, counts, format_plus_minus(counts)
 
 

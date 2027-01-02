@@ -39,11 +39,11 @@ def tips_by_branch(prs):
 def prunable_on_origin(merged):
     """{branch: sha} of branches on origin at the tip of a merged pull request, given merged as
     tips by branch, or landed by git alone when merged is None; never main or archive/."""
-    refs = git.stdout(
+    refs = git.read(
         "for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", "refs/remotes/origin"
     )
     found = {}
-    for line in (refs or "").splitlines():
+    for line in refs.splitlines():
         b, sha = line.split()
         if b in ("main", "HEAD") or b.startswith("archive/"):
             continue
@@ -57,14 +57,13 @@ def prunable_here(on_origin, merged):
     upstream is gone or among on_origin with commits not landed; never main, the current one,
     or one with no upstream."""
     current = git.head_branch()
-    refs = git.stdout(
+    refs = git.read(
         "for-each-ref",
         "--format=%(refname:lstrip=2)\t%(objectname)\t%(upstream)\t%(upstream:track)",
         "refs/heads",
-        strip=False,
     )
     landed, unmerged = {}, []
-    for line in (refs or "").splitlines():
+    for line in refs.splitlines():
         b, sha, upstream, track = line.split("\t")
         if not upstream or b in ("main", current):
             continue

@@ -1,4 +1,4 @@
-"""Fault-injection tests: inject failure at every state-changing git step of wl commands."""
+"""Fault-injection tests: a git that fails at any call of wl, and what each command leaves."""
 
 import json
 import os
@@ -18,183 +18,164 @@ from tests.test_graft import GRAFT_GH
 
 REAL_GIT = shutil.which("git")
 
-# Real git wrapper that logs or fails a numbered state-changing git invocation.
-GIT_SHIM = f"""#!{os.sys.executable}
-import os, sys
-
-REAL_GIT = {REAL_GIT!r}
-STATE_CHANGING = {{
-    "fetch",
-    "push",
-    "rebase",
-    "merge",
-    "switch",
-    "checkout",
-    "reset",
-    "clean",
-    "update-ref",
-    "commit",
-    "cherry-pick",
-    "revert",
-    "rm",
-    "mv",
-}}
-
-
-def subcommand(argv):
-    i = 0
-    while i < len(argv):
-        a = argv[i]
-        if a in ("-C", "-c", "--git-dir", "--work-tree", "--namespace"):
-            i += 2
-            continue
-        if a.startswith("-"):
-            i += 1
-            continue
-        return a, argv[i + 1 :]
-    return "", []
-
-
-def is_mutating(cmd, rest):
-    if cmd in STATE_CHANGING:
-        return True
-    if cmd == "branch":
-        return any(
-            a in ("-D", "-d", "-f", "-m", "-M") or a.startswith("--set-upstream-to")
-            for a in rest
-        )
-    if cmd == "worktree":
-        return bool(rest) and rest[0] in ("add", "remove", "prune")
-    return False
-
-
-args = sys.argv[1:]
-if os.environ.get("WL_IN_GIT"):
-    os.execv(REAL_GIT, [REAL_GIT, *args])
-cmd, rest = subcommand(args)
-state_file = os.environ.get("WL_FAULT_STATE")
-if state_file and is_mutating(cmd, rest):
-    if os.path.exists(state_file):
-        with open(state_file) as f:
-            n = int(f.read().strip() or "0")
-    else:
-        n = 0
-    with open(state_file, "w") as f:
-        f.write(str(n + 1))
-    log_file = os.environ.get("WL_FAULT_LOG")
-    if log_file:
-        with open(log_file, "a") as f:
-            f.write(f"{{n}}: {{cmd}} {{' '.join(rest)}}\\n")
-    fault_at = os.environ.get("WL_FAULT_AT")
-    if fault_at is not None and fault_at != "" and n == int(fault_at):
-        sys.stderr.write(f"fatal: injected fault at step {{n}} ({{cmd}})\\n")
-        sys.exit(1)
-
-os.environ["WL_IN_GIT"] = "1"
-os.execv(REAL_GIT, [REAL_GIT, *args])
+# Real git wrapper that numbers each call of wl, its arguments in $CALLS/<n>, and fails call
+# $FAULT_AT as git does when it cannot answer. A call of git's own, or of the stub gh, which
+# starts with --git-dir, is not one of wl.
+GIT_SHIM = f"""#!/bin/sh
+if [ -z "$WL_IN_GIT" ] && [ -n "$CALLS" ] && [ "$1" != --git-dir ]; then
+  export WL_IN_GIT=1
+  n=$(ls "$CALLS" | wc -l)
+  echo "$*" >"$CALLS/$n"
+  [ "$n" != "$FAULT_AT" ] || {{ echo "fatal: injected" >&2; exit 128; }}
+fi
+exec {REAL_GIT} "$@"
 """
 
-
-def step_command(desc):
-    """The git command of a step as discover_steps lists it: "<n>: <command> <args>"."""
-    return desc.split()[1]
+# The calls wl goes on without, and exits 0: those that save the lease and the undo slot, which
+# it says, and those that drop a ref once its branch is gone.
+FORGIVEN = (
+    "update-ref refs/wl/lease/",
+    "update-ref refs/wl/undo/",
+    "hash-object",
+    "commit-tree",
+    "update-ref -d",
+)
 
 
 class FaultCase(SandboxCase):
-    """Base for fault-injection tests using a real-git shim in bin/git."""
+    """Base for the tests that walk the git calls of a command, failing each."""
 
     def setUp(self):
         super().setUp()
-        self._install_shim()
-
-    def _install_shim(self):
-        shim = os.path.join(self.dir, "bin", "git")
-        with open(shim, "w") as f:
-            f.write(GIT_SHIM)
-        os.chmod(shim, 0o755)
         self.keep_file = os.path.join(self.repo, "keep-untracked.txt")
         with open(self.keep_file, "w") as f:
             f.write("precious untracked data\n")
 
-    def real_git(self, *args, cwd=None, env=None):
+    def real_git(self, *args, cwd=None):
         return subprocess.run(
             [REAL_GIT, *args],
             cwd=cwd or self.repo,
-            env={**self.env, **(env or {})},
+            env=self.env,
             check=True,
             capture_output=True,
             text=True,
         ).stdout.strip()
 
-    def assert_clean_invariants(self, expected_commits=(), check_keep=True):
-        """Assert no half-finished rebase, no lost untracked file, and every commit object
-        remains present in the repository or origin."""
-        gitdir = os.path.join(self.repo, ".git")
-        self.assertFalse(os.path.exists(os.path.join(gitdir, "rebase-merge")))
-        self.assertFalse(os.path.exists(os.path.join(gitdir, "rebase-apply")))
-        if check_keep:
-            self.assertTrue(os.path.exists(self.keep_file), "untracked file was lost")
-            with open(self.keep_file) as f:
-                self.assertEqual(f.read(), "precious untracked data\n")
-        for sha in expected_commits:
-            in_local = (
-                subprocess.run(
-                    [REAL_GIT, "cat-file", "-e", f"{sha}^{{commit}}"],
-                    check=False,
-                    cwd=self.repo,
-                    env=self.env,
-                    stderr=subprocess.DEVNULL,
-                ).returncode
-                == 0
-            )
-            in_origin = (
-                subprocess.run(
-                    [REAL_GIT, "cat-file", "-e", f"{sha}^{{commit}}"],
-                    check=False,
-                    cwd=self.origin,
-                    env=self.env,
-                    stderr=subprocess.DEVNULL,
-                ).returncode
-                == 0
-            )
-            self.assertTrue(in_local or in_origin, f"commit {sha} disappeared")
-
-    def discover_steps(self, setup_fn, cmd_args, env=None):
-        """Run setup_fn and cmd_args once cleanly, returning the list of state-changing git
-        steps executed."""
-        log = os.path.join(self.dir, "fault-log")
-        state = os.path.join(self.dir, "fault-state")
-        for p in (log, state):
-            if os.path.exists(p):
-                os.remove(p)
-        setup_fn()
-        code, out = self.wl(
-            *cmd_args, env={**(env or {}), "WL_FAULT_STATE": state, "WL_FAULT_LOG": log}
-        )
-        self.assertEqual(code, 0, f"clean run failed: {out}\n{self.stderr}")
-        with open(log) as f:
-            steps = f.read().splitlines()
-        self.assertTrue(steps, "expected at least one state-changing git step")
-        return steps
-
     def fresh(self):
-        """Clean up previous temp dir via unittest cleanup stack and initialize a fresh repo."""
+        """Start over in a new sandbox."""
         self.doCleanups()
         self.setUp()
 
-    def assert_faulted(self, code, desc):
-        """A fault fails the command, but for one at an update-ref: wl only notes those refs,
-        as its lease, and goes on."""
-        want = 0 if step_command(desc) == "update-ref" else 1
-        self.assertEqual(code, want, f"exit {code} after a fault at {desc}")
+    def walk(
+        self,
+        setup,
+        *args,
+        forgiven=FORGIVEN,
+        quiet=(),
+        apart=(),
+        check=None,
+        again=None,
+        part=slice(None),
+    ):
+        """Fail each git call of wl args in turn, each from a copy of what setup leaves.
 
-    def run_fault(self, step, cmd_args, env=None):
-        state = os.path.join(self.dir, "fault-state")
-        if os.path.exists(state):
-            os.remove(state)
-        return self.wl(
-            *cmd_args, env={**(env or {}), "WL_FAULT_STATE": state, "WL_FAULT_AT": str(step)}
-        )
+        - A call with one of forgiven in it exits 0 and leaves the branches a clean run does.
+        - Any other exits 1 with git's error, but one of quiet, and once origin moved, says what
+          was done. check() then looks at what is left.
+        - again(), or the same command, then ends where a clean run does.
+        - None ends in a traceback, loses the untracked file, or leaves a rebase open, but when
+          it is the abort that fails: the next command says so.
+
+        Another test has those with one of apart fail. part is the calls to fail, for a long walk
+        to be several tests, which run at once."""
+        setup()
+        shim = os.path.join(self.dir, "bin", "git")
+        with open(shim, "w") as f:
+            f.write(GIT_SHIM)
+        os.chmod(shim, 0o755)
+        calls = os.path.join(self.dir, "git-calls")
+        os.mkdir(calls)
+        saved = self.dir + ".saved"
+        self.addCleanup(shutil.rmtree, saved)
+        shutil.copytree(self.dir, saved, symlinks=True)
+        origin, start = self.branches(self.origin), self.checkout()
+        # One date, for wl to make the same commits each time.
+        date = "2026-01-01T00:00:00Z"
+        self.env.update(GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
+        clean = self.wl(*args, env={"CALLS": calls})
+        end, kept = self.ends(), os.path.exists(self.keep_file)
+        made = {}
+        for name in sorted(os.listdir(calls), key=int)[part]:
+            with open(os.path.join(calls, name)) as f:
+                made[name] = f.read().strip()
+
+        def has(call, words):
+            return any(w in call for w in words)
+
+        for name, call in made.items():
+            if has(call, apart):
+                continue
+            shutil.rmtree(self.dir)
+            shutil.copytree(saved, self.dir, symlinks=True)
+            code, out = self.wl(*args, env={"CALLS": calls, "FAULT_AT": name})
+            with self.subTest(args=args, call=call):
+                self.assertNotIn("Traceback", self.stderr)
+                self.assertTrue(os.path.exists(self.keep_file) or not kept)
+                if has(call, forgiven):
+                    self.assertEqual((code, self.ends()), (clean[0], end))
+                    continue
+                self.assertEqual(code, 1)
+                if not has(call, quiet):
+                    self.assertIn("injected", "\n".join([self.stderr, *out]))
+                if self.branches(self.origin) != origin:
+                    said = [line for line in out if not line.startswith("warning: ")]
+                    self.assertTrue(said, "origin moved, and nothing says so")
+                if check:
+                    check()
+                is_open = os.path.exists(os.path.join(self.repo, ".git", "rebase-merge"))
+                self.assertEqual(is_open, "rebase --abort" in call)
+                if is_open:
+                    refusal = "rebase in progress, finish or abort it"
+                    self.assertEqual(self.wl(*args), (1, [refusal]))
+                    self.real_git("rebase", "--abort")
+                # From where it started, the same command is the clean run.
+                if self.checkout() != start and self.ends() != end:
+                    if again:
+                        again()
+                    else:
+                        self.assertEqual(self.wl(*args)[0], clean[0])
+                    self.assertEqual(self.ends(), end)
+
+    def ends(self):
+        """Where a command ends: the branches here and on origin."""
+        return self.branches(self.repo), self.branches(self.origin)
+
+    def branches(self, repo):
+        """HEAD and the branches of repo, those of its origin included."""
+        pattern = ("--format=%(refname) %(objectname)", "refs/heads", "refs/remotes")
+        with open(os.path.join(repo, "HEAD" if repo == self.origin else ".git/HEAD")) as f:
+            return f.read(), self.real_git("for-each-ref", *pattern, cwd=repo)
+
+    def checkout(self):
+        """All a command may move in the checkout: refs, config and uncommitted changes."""
+        with open(os.path.join(self.repo, ".git", "config")) as f:
+            config = f.read()
+        with open(os.path.join(self.repo, ".git", "HEAD")) as f:
+            head = f.read()
+        return head, config, self.real_git("for-each-ref"), self.real_git("status", "-s")
+
+    def current(self):
+        return self.real_git("branch", "--show-current")
+
+    def commit_on(self, branch, name, message):
+        """Commit a file name on branch of a second clone and push it. Returns its SHA."""
+        other = self.other(branch)
+        with open(os.path.join(other, name), "w") as f:
+            f.write(f"{name}\n")
+        self.real_git("add", name, cwd=other)
+        self.real_git("commit", "-q", "-m", message, cwd=other)
+        self.real_git("push", "-q", "origin", branch, cwd=other)
+        return self.real_git("rev-parse", "HEAD", cwd=other)
 
 
 class ReadFaults(SandboxCase):
@@ -205,16 +186,9 @@ class ReadFaults(SandboxCase):
             self.assertEqual(self.wl(*args, env=self.failing_git(words)), (1, []))
             self.assertEqual(self.stderr, "fatal: injected\n")
 
-    def test_an_inspection_git_fails_ends(self):
-        self.commit("f", "b\n", "Say b [w]")
-        for words, command in (
-            ("diff --name-status", "files"),
-            ("diff --stat", "ds"),
-            ("diff --numstat", "ds --json"),
-            ("log -z", "worklog --json"),
-            ("log --reverse", "news --json"),
-        ):
-            self.assert_ends(words, *command.split())
+    def test_a_checkout_with_no_origin_says_so(self):
+        self.git("remote", "remove", "origin")
+        self.assertEqual(self.wl("checks"), (1, ["no origin URL"]))
 
     def test_patch_names_the_checkout_git_fails_in(self):
         for mode in ([], ["--json"]):
@@ -265,17 +239,7 @@ class ReadFaults(SandboxCase):
 
 
 class ReviewFaults(PullRequestCase):
-    """checks, pr and ready say nothing when git cannot read or compare commits."""
-
-    def test_checks_ends_when_git_cannot_compare_the_tip_with_the_review(self):
-        old = self.tip
-        self.tip = self.commit("f", "c\n", "Say c [w]")
-        self.git("push", "-q", "origin", "w")
-        self.prs(check_run("test"), reviews=[review("m", "APPROVED", old)])
-        for words in ("--no-color --no-ext-diff", "patch-id"):
-            with self.subTest(words):
-                self.assertEqual(self.wl("checks", env=self.failing_git(words)), (1, []))
-                self.assertEqual(self.stderr, "fatal: injected\n")
+    """pr and ready propose nothing when git cannot read the commits."""
 
     def test_pr_and_ready_end_when_git_cannot_list_commits_for_the_body(self):
         with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
@@ -289,164 +253,139 @@ class ReviewFaults(PullRequestCase):
 
 
 class RebaseFaults(FaultCase):
-    """Inject failure at every state-changing git step of rebase (onto origin/w + origin/main)."""
+    """rebase, onto origin/w then origin/main."""
 
-    def setup_diverged_rebase(self):
+    def setup_diverged(self):
         self.commit("f", "b\n", "Say b [w]")
         self.real_git("push", "-q", "-u", "origin", "w")
         self.real_git("update-ref", "refs/wl/lease/w", "origin/w")
-        other = self.other()
-        with open(os.path.join(other, "g"), "w") as f:
-            f.write("g\n")
-        self.real_git("add", "g", cwd=other)
-        self.real_git("commit", "-q", "-m", "Origin g [w]", cwd=other)
-        self.origin_g = self.real_git("rev-parse", "HEAD", cwd=other)
-        self.real_git("push", "-q", "origin", "w", cwd=other)
-        self.local_h = self.commit("h", "h\n", "Local h [w]")
-        main_other = self.other("main")
-        with open(os.path.join(main_other, "m"), "w") as f:
-            f.write("m\n")
-        self.real_git("add", "m", cwd=main_other)
-        self.real_git("commit", "-q", "-m", "Main m", cwd=main_other)
-        self.main_m = self.real_git("rev-parse", "HEAD", cwd=main_other)
-        self.real_git("push", "-q", "origin", "main", cwd=main_other)
+        self.commit_on("w", "g", "Origin g [w]")
+        self.commit("h", "h\n", "Local h [w]")
+        self.commit_on("main", "m", "Main m")
 
-    def test_every_step_of_rebase_recovers_cleanly(self):
-        steps = self.discover_steps(self.setup_diverged_rebase, ("rebase", "--apply"))
-        for i, desc in enumerate(steps):
-            with self.subTest(step=i, desc=desc):
-                self.fresh()
-                self.setup_diverged_rebase()
-                code, _out = self.run_fault(i, ("rebase", "--apply"))
-                self.assert_faulted(code, desc)
-                self.assert_clean_invariants([self.origin_g, self.local_h, self.main_m])
-                rc, out = self.wl("rebase", "--apply")
-                self.assertEqual(rc, 0, f"recovery failed after step {i} ({desc}): {out}")
-                self.assertEqual(
-                    self.real_git(
-                        "log", "--reverse", "--format=%s", "origin/main..HEAD"
-                    ).splitlines(),
-                    ["Say b [w]", "Origin g [w]", "Local h [w]"],
-                )
-                self.assertEqual(self.real_git("rev-parse", "origin/main"), self.main_m)
-                self.assert_clean_invariants()
+    def setup_conflicting(self):
+        self.setup_diverged()
+        self.commit("g", "mine\n", "Local g [w]")
+
+    def test_rebase(self):
+        self.walk(self.setup_diverged, "rebase", "--apply")
+
+    def test_rebase_onto_branch(self):
+        self.walk(self.setup_diverged, "rebase", "--onto", "branch", "--apply")
+
+    def test_a_rebase_that_conflicts(self):
+        self.walk(self.setup_conflicting, "rebase", "--apply", quiet=("rebase --abort",))
 
 
 class ReadyFaults(FaultCase):
-    """Inject failure at every state-changing git step of ready (fold + tag + push)."""
+    """ready, which folds, tags, signs and pushes."""
 
     def setup_ready(self):
         first = self.commit("f", "b\n", "Say b [#3]")
-        self.commit("g", "g\n", "Add g")
-        self.tip = self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        self.commit("g", "g\n", "Add g", "--no-gpg-sign")
+        self.commit("f", "c\n", "fixup", f"--fixup={first}")
         self.real_git("push", "-q", "-u", "origin", "w")
         self.real_git("update-ref", "refs/wl/lease/w", "origin/w")
 
-    def test_every_step_of_ready_recovers_cleanly(self):
-        steps = self.discover_steps(self.setup_ready, ("ready", "--apply"))
-        for i, desc in enumerate(steps):
-            with self.subTest(step=i, desc=desc):
-                self.fresh()
-                self.setup_ready()
-                code, _out = self.run_fault(i, ("ready", "--apply"))
-                self.assert_faulted(code, desc)
-                self.assert_clean_invariants([self.tip])
-                rc, out = self.wl("ready", "--apply")
-                self.assertEqual(rc, 0, f"ready recovery failed at {i} ({desc}): {out}")
-                self.assertEqual(
-                    self.real_git(
-                        "log", "--reverse", "--format=%s %G?", "origin/main..origin/w"
-                    ).splitlines(),
-                    ["Say b [w #3] G", "Add g [w] G"],
-                )
-                self.assertEqual(self.real_git("show", "origin/w:f"), "c")
-                self.assert_clean_invariants()
+    def setup_conflicting(self):
+        self.setup_ready()
+        first = self.real_git("rev-parse", "HEAD~2")
+        self.commit("g", "g2\n", "fixup", f"--fixup={first}")
 
-    def test_a_fault_dropping_a_cancelled_commit_aborts_the_fold(self):
+    def setup_cancelled(self):
         self.commit("keep", "k\n", "Keep k [w]")
         first = self.commit("f", "b\n", "Say b [w]")
-        tip = self.commit("f", "a\n", "fixup", f"--fixup={first}")
-        # Step 0: rebase -i --autosquash; step 1: reset --quiet HEAD^ of the emptied commit.
-        code, out = self.run_fault(1, ("ready", "--local", "--apply"))
-        self.assertEqual((code, out[-1]), (1, "w not rebased"))
-        self.assertEqual(self.real_git("rev-parse", "refs/heads/w"), tip)
-        self.assert_clean_invariants()
+        self.commit("f", "a\n", "fixup", f"--fixup={first}")
+
+    def test_ready(self):
+        self.walk(self.setup_ready, "ready", "--apply")
+
+    def test_a_dry_run_of_ready(self):
+        # The fold it tries keeps git's error to itself, and nothing needs its worktree gone.
+        forgiven = (*FORGIVEN, "worktree remove")
+        self.walk(self.setup_ready, "ready", forgiven=forgiven, quiet=("--autosquash",))
+
+    def test_a_fold_that_conflicts(self):
+        args = ("ready", "--local", "--apply")
+        self.walk(self.setup_conflicting, *args, quiet=("rebase --abort",))
+
+    def test_a_fold_that_cancels_a_commit(self):
+        self.walk(self.setup_cancelled, "ready", "--local", "--apply")
 
 
 class ReadyIndividualFaults(FaultCase):
-    """Inject failure at every state-changing git step of ready --individual, starting from a
-    ready PR to verify it is never left out of draft while short of HEAD."""
+    """ready --individual, from a draft: never left one while origin is short of HEAD."""
 
     gh = STEP_GH
 
     def setup_individual(self):
         first = self.commit("f", "b\n", "Say b")
         self.commit("g", "g\n", "Add g [w]")
-        self.tip = self.commit("f", "c\n", "fixup", f"--fixup={first}")
+        tip = self.commit("f", "c\n", "fixup", f"--fixup={first}")
         self.real_git("push", "-q", "origin", "w:refs/heads/w")
         self.real_git("update-ref", "refs/wl/lease/w", "origin/w")
         with open(os.path.join(self.dir, "bin", "checked"), "w") as f:
-            f.write(self.tip + "\n")
+            f.write(tip + "\n")
 
-    def test_every_step_of_ready_individual_preserves_ready_invariant_and_recovers(self):
-        steps = self.discover_steps(
-            self.setup_individual, ("ready", "--individual", "--apply")
-        )
-        for i, desc in enumerate(steps):
-            with self.subTest(step=i, desc=desc):
-                self.fresh()
-                self.setup_individual()
-                code, _out = self.run_fault(i, ("ready", "--individual", "--apply"))
-                self.assert_faulted(code, desc)
-                self.assert_clean_invariants([self.tip])
-                origin_w = self.real_git("rev-parse", "refs/heads/w", cwd=self.origin)
-                head = self.real_git("rev-parse", "HEAD")
-                is_ready = os.path.exists(os.path.join(self.dir, "bin", "ready"))
-                strict_ancestor = (
-                    origin_w != head
-                    and subprocess.run(
-                        [REAL_GIT, "merge-base", "--is-ancestor", origin_w, head],
-                        check=False,
-                        cwd=self.repo,
-                        env=self.env,
-                    ).returncode
-                    == 0
-                )
-                if strict_ancestor:
-                    self.assertTrue(
-                        is_ready, f"PR still a draft while stepping at step {i} ({desc})"
-                    )
-                rc, out = self.wl("ready", "--individual", "--apply")
-                self.assertEqual(rc, 0, f"recovery failed at {i} ({desc}): {out}")
-                self.assertEqual(
-                    self.real_git("rev-parse", "refs/heads/w", cwd=self.origin),
-                    self.real_git("rev-parse", "HEAD"),
-                )
-                self.assertEqual(
-                    self.real_git(
-                        "log", "--reverse", "--format=%s", "origin/main..origin/w"
-                    ).splitlines(),
-                    ["Say b [w]", "Add g [w]"],
-                )
-                self.assertTrue(os.path.exists(os.path.join(self.dir, "bin", "ready")))
-                self.assert_clean_invariants()
+    def is_ready(self):
+        return os.path.exists(os.path.join(self.dir, "bin", "ready"))
+
+    def check_stepping(self):
+        """Once origin/w is at a commit under HEAD, the pull request is out of draft."""
+        at = self.real_git("rev-parse", "refs/heads/w", cwd=self.origin)
+        if at in self.real_git("rev-list", "HEAD^").splitlines():
+            self.assertTrue(self.is_ready())
+
+    def finish(self):
+        self.assertEqual(self.wl("ready", "--individual", "--apply")[0], 0)
+        self.assertTrue(self.is_ready())
+
+    def walk_third(self, first):
+        args = ("ready", "--individual", "--apply")
+        check, again, part = self.check_stepping, self.finish, slice(first, None, 3)
+        self.walk(self.setup_individual, *args, check=check, again=again, part=part)
+
+    def test_ready_individual(self):
+        self.walk_third(0)
+
+    def test_ready_individual_second_third(self):
+        self.walk_third(1)
+
+    def test_ready_individual_last_third(self):
+        self.walk_third(2)
 
 
-class CloseFaults(FaultCase):
-    """Inject failure at every state-changing git step of close (landing, landed, discard)."""
+class PullRequestFaults(FaultCase):
+    """pr, checks and close: landing, landed and discarding."""
 
     gh = LANDING_GH
 
-    def setup_close(self):
+    def setup_proposed(self):
         self.tip = self.commit("f", "b\n", "Say b [w]")
         self.real_git("push", "-q", "-u", "origin", "w")
+        self.prs(self.tip)
+
+    def setup_approved(self):
+        """A pull request approved before its commit was reworded."""
+        self.setup_proposed()
+        approved = self.tip
+        self.real_git("commit", "-q", "--amend", "-m", "Say c [w]")
+        self.real_git("push", "-q", "--force", "origin", "w")
+        self.tip = self.real_git("rev-parse", "HEAD")
+        self.prs(self.tip, review("m", "APPROVED", approved))
+
+    def setup_landed(self):
+        self.setup_proposed()
+        self.real_git("push", "-q", "origin", "w:main")
+
+    def prs(self, head, *reviews):
         pr = {
             "number": 5,
             "url": "https://github.com/o/r/pull/5",
-            "headRefOid": self.tip,
+            "headRefOid": head,
             "isDraft": False,
             "reviewDecision": "",
-            "reviews": [],
+            "reviews": reviews,
             "isCrossRepository": False,
             "statusCheckRollup": [check_run("test")],
             "updatedAt": "2026-01-01T00:00:00Z",
@@ -457,188 +396,107 @@ class CloseFaults(FaultCase):
         with open(os.path.join(self.dir, "bin", "prs"), "w") as f:
             json.dump([pr], f)
 
-    def setup_already_landed(self):
-        self.setup_close()
-        self.real_git("push", "-q", "origin", "w:main")
+    def check_issue(self):
+        """Once origin/main has landed, the linked issue is closed, whatever fails after."""
+        if self.real_git("rev-parse", "main", cwd=self.origin) == self.tip:
+            self.assertIn("issue close 94 --repo o/r --reason completed", self.calls())
 
-    def every_close_step(self, setup, args):
-        """Fault each step of close with args from setup, in a sandbox of its own. Yields the
-        step and whether close had switched to main by then, once it said why it failed."""
-        steps = self.discover_steps(setup, args)
-        switch = next(i for i, desc in enumerate(steps) if step_command(desc) == "switch")
-        for i, desc in enumerate(steps):
-            with self.subTest(step=i, desc=desc):
-                self.fresh()
-                setup()
-                code, _out = self.run_fault(i, args)
-                self.assert_faulted(code, desc)
-                self.assert_clean_invariants([self.tip])
-                switched = i > switch
-                self.assertEqual(
-                    self.real_git("branch", "--show-current"), "main" if switched else "w"
-                )
-                yield i, code == 1, switched
-                self.assertEqual(self.real_git("branch", "--show-current"), "main")
-                self.assertEqual(self.real_git("branch", "--list", "w"), "")
-                self.assertEqual(self.real_git("ls-remote", "origin", "refs/heads/w"), "")
-                self.assert_clean_invariants()
-
-    def recover_landed(self, failed, switched, args):
-        """Run close again where it failed on w; once on main, up and prune finish it."""
-        if failed and not switched:
+    def finish_landed(self, *args):
+        """Close again where it failed on w; once on main, up and prune finish it."""
+        if self.current() == "w":
             self.assertEqual(self.wl(*args)[0], 0)
-        elif failed:
+        else:
             self.assertEqual(self.wl("up")[0], 0)
             self.assertEqual(self.wl("prune", "--no-gh", "--apply")[0], 0)
-        self.assertEqual(self.real_git("rev-parse", "main"), self.tip)
-        self.assertIn("issue close 94 --repo o/r --reason completed", self.calls())
 
-    def test_every_step_of_close_apply_preserves_work_and_recovers(self):
+    def finish_discard(self):
+        """Discard again, back on w where it failed on main."""
+        self.assertEqual(self.wl("branch", "w")[0], 0)
+        self.assertEqual(self.wl("close", "--no-merge", "--apply")[0], 0)
+
+    def test_pr(self):
+        self.walk(self.setup_proposed, "pr", "--apply")
+
+    def test_checks(self):
+        self.walk(self.setup_approved, "checks")
+
+    def test_close(self):
         args = ("close", "--apply")
-        for i, failed, switched in self.every_close_step(self.setup_close, args):
-            # Once origin/main has landed, the linked issue is closed before a local fault.
-            if self.real_git("rev-parse", "refs/heads/main", cwd=self.origin) == self.tip:
-                self.assertIn("issue close 94 --repo o/r --reason completed", self.calls())
-            self.recover_landed(failed, switched, args)
-            self.assertEqual(
-                self.real_git("rev-parse", "refs/heads/main", cwd=self.origin), self.tip
-            )
+        again = lambda: self.finish_landed(*args)
+        self.walk(self.setup_proposed, *args, check=self.check_issue, again=again)
 
-    def test_every_step_of_already_landed_close_recovers(self):
-        args = ("close",)
-        for _i, failed, switched in self.every_close_step(self.setup_already_landed, args):
-            self.recover_landed(failed, switched, args)
+    def test_close_on_review(self):
+        args = ("close", "--review", "--apply")
+        again = lambda: self.finish_landed(*args)
+        self.walk(self.setup_approved, *args, check=self.check_issue, again=again)
 
-    def test_every_step_of_close_no_merge_recovers(self):
+    def test_close_without_gh(self):
+        args = ("close", "--no-gh", "--apply")
+        self.walk(self.setup_proposed, *args, again=lambda: self.finish_landed(*args))
+
+    def test_close_once_landed(self):
+        self.walk(self.setup_landed, "close", again=lambda: self.finish_landed("close"))
+
+    def test_a_discard(self):
         args = ("close", "--no-merge", "--apply")
-        for _i, failed, switched in self.every_close_step(self.setup_close, args):
-            if failed and switched:  # back on w, to discard what is left of it
-                self.assertEqual(self.wl("branch", "w")[0], 0)
-            if failed:
-                self.assertEqual(self.wl(*args)[0], 0)
-            self.assertNotEqual(
-                self.real_git("rev-parse", "refs/heads/main", cwd=self.origin), self.tip
-            )
+        self.walk(self.setup_proposed, *args, again=self.finish_discard)
 
 
 class UpFaults(FaultCase):
-    """Inject failure at every state-changing git step of up (ff, reset, join, leave)."""
+    """up, which fast-forwards, resets, joins and leaves."""
 
-    def _run_up_case(self, setup_fn, args, want_branch, dirty_edit=False):
-        steps = self.discover_steps(setup_fn, args)
-        for i, desc in enumerate(steps):
-            with self.subTest(step=i, desc=desc):
-                self.fresh()
-                setup_fn()
-                code, _out = self.run_fault(i, args)
-                self.assert_faulted(code, desc)
-                self.assert_clean_invariants([self.target])
-                if dirty_edit:
-                    with open(os.path.join(self.repo, "f")) as f:
-                        self.assertEqual(f.read(), "carried edit\n")
-                rc, out = self.wl(*args)
-                self.assertEqual(rc, 0, f"recovery failed at {i} ({desc}): {out}")
-                self.assertEqual(self.real_git("branch", "--show-current"), want_branch)
-                self.assertEqual(self.real_git("rev-parse", "HEAD"), self.target)
-                if dirty_edit:
-                    with open(os.path.join(self.repo, "f")) as f:
-                        self.assertEqual(f.read(), "carried edit\n")
-                self.assert_clean_invariants()
-
-    def setup_ff(self):
+    def setup_behind(self):
         self.real_git("push", "-q", "-u", "origin", "w")
-        other = self.other()
-        with open(os.path.join(other, "g"), "w") as f:
-            f.write("g\n")
-        self.real_git("add", "g", cwd=other)
-        self.real_git("commit", "-q", "-m", "Add g [w]", cwd=other)
-        self.target = self.real_git("rev-parse", "HEAD", cwd=other)
-        self.real_git("push", "-q", "origin", "w", cwd=other)
+        self.commit_on("w", "g", "Add g [w]")
 
     def setup_diverged(self):
-        self.setup_ff()
+        self.setup_behind()
         self.commit("h", "h\n", "Local h [w]")
 
     def setup_join_behind(self):
         self.real_git("push", "-q", "origin", "main:v")
         self.real_git("branch", "-q", "v", "main")
-        other = self.other("v")
-        with open(os.path.join(other, "g"), "w") as f:
-            f.write("g\n")
-        self.real_git("add", "g", cwd=other)
-        self.real_git("commit", "-q", "-m", "Add g [v]", cwd=other)
-        self.target = self.real_git("rev-parse", "HEAD", cwd=other)
-        self.real_git("push", "-q", "origin", "v", cwd=other)
+        self.commit_on("v", "g", "Add g [v]")
         self.real_git("switch", "-q", "main")
 
     def setup_leave_carrying_edit(self):
-        self.target = self.commit("f", "b\n", "Say b [w]")
+        self.commit("f", "b\n", "Say b [w]")
         self.real_git("push", "-q", "-u", "origin", "w", "w:main")
         self.real_git("push", "-q", "origin", "--delete", "w")
         with open(os.path.join(self.repo, "f"), "w") as f:
             f.write("carried edit\n")
 
-    def test_every_step_of_up_fast_forward(self):
-        self._run_up_case(self.setup_ff, ("up",), "w")
+    def check_edit(self):
+        with open(os.path.join(self.repo, "f")) as f:
+            self.assertEqual(f.read(), "carried edit\n")
 
-    def test_every_step_of_up_diverged_reset(self):
-        self._run_up_case(self.setup_diverged, ("up", "--apply"), "w")
+    def finish_leaving(self):
+        self.assertEqual(self.wl("up")[0], 0)
+        self.check_edit()
 
-    def test_every_step_of_up_join_behind(self):
-        self._run_up_case(self.setup_join_behind, ("up", "v"), "v")
+    def test_up_fast_forwarding(self):
+        self.walk(self.setup_behind, "up")
 
-    def test_every_step_of_up_leave_preserves_carried_edits(self):
-        self._run_up_case(self.setup_leave_carrying_edit, ("up",), "main", dirty_edit=True)
+    def test_up_resetting(self):
+        self.walk(self.setup_diverged, "up", "--apply")
 
+    def test_up_joining(self):
+        self.walk(self.setup_join_behind, "up", "v")
 
-class SignFaults(FaultCase):
-    """Inject failure at every state-changing git step of sign."""
-
-    def setup_sign(self):
-        self.tip = self.commit("f", "b\n", "Unsigned [w]", "--no-gpg-sign")
-        self.real_git("push", "-q", "-u", "origin", "w")
-
-    def test_every_step_of_sign_recovers_cleanly(self):
-        steps = self.discover_steps(self.setup_sign, ("sign", "--apply"))
-        for i, desc in enumerate(steps):
-            with self.subTest(step=i, desc=desc):
-                self.fresh()
-                self.setup_sign()
-                code, _out = self.run_fault(i, ("sign", "--apply"))
-                self.assert_faulted(code, desc)
-                self.assert_clean_invariants([self.tip])
-                rc, out = self.wl("sign", "--apply")
-                self.assertEqual(rc, 0, f"sign recovery failed at {i} ({desc}): {out}")
-                self.assertEqual(
-                    self.real_git("log", "--format=%G?", "origin/main..HEAD"), "G"
-                )
-                self.assert_clean_invariants()
-
-
-class ResetFaults(FaultCase):
-    """Inject failure at every state-changing git step of reset."""
-
-    def setup_reset(self):
-        with open(os.path.join(self.repo, "f"), "w") as f:
-            f.write("dirty\n")
-
-    def test_every_step_of_reset_recovers_cleanly(self):
-        steps = self.discover_steps(self.setup_reset, ("reset", "--apply"))
-        for i, desc in enumerate(steps):
-            with self.subTest(step=i, desc=desc):
-                self.fresh()
-                self.setup_reset()
-                code, out = self.run_fault(i, ("reset", "--apply"))
-                self.assert_faulted(code, desc)
-                self.assert_clean_invariants(check_keep=False)
-                rc, out = self.wl("reset", "--apply")
-                self.assertEqual(rc, 0, f"reset recovery failed at {i} ({desc}): {out}")
-                self.assertEqual(self.real_git("status", "--porcelain"), "")
+    def test_up_leaving(self):
+        setup = self.setup_leave_carrying_edit
+        self.walk(setup, "up", check=self.check_edit, again=self.finish_leaving)
 
 
 class UndoFaults(FaultCase):
-    """Inject failure at every state-changing git step of undo, after ready and a first push.
-    Each fault leaves a slot whose undo goes on to what undo was to leave, or back from it."""
+    """undo, after ready and a first push. Each fault leaves a slot whose undo goes on to what
+    undo was to leave, or back from it."""
+
+    # Its lease is one of what it puts back.
+    FORGIVEN = (
+        *("update-ref refs/wl/undo/", "update-ref -d refs/remotes/", "-upstream"),
+        *("hash-object", "commit-tree"),
+    )
 
     def setup_ready(self):
         first = self.commit("f", "b\n", "Say b [w]")
@@ -647,49 +505,38 @@ class UndoFaults(FaultCase):
         self.real_git("update-ref", "refs/wl/lease/w", "origin/w")
         self.before = self.refs()
         self.assertEqual(self.wl("ready", "--no-gh", "--apply")[1][-1], "w pushed")
-        self.after = self.refs()
 
     def setup_first_push(self):
         self.commit("f", "b\n", "Say b [w]")
         self.before = self.refs()
         self.assertEqual(self.wl("push")[1][-1], "w pushed")
-        self.after = self.refs()
 
     def refs(self):
-        origin = self.real_git(
-            "for-each-ref", "--format=%(objectname)", "refs/heads/w", cwd=self.origin
+        """w, origin's w and the lease."""
+        each = ("for-each-ref", "--format=%(objectname)")
+        return (
+            self.real_git("rev-parse", "w"),
+            self.real_git(*each, "refs/heads/w", cwd=self.origin),
+            self.real_git(*each, "refs/wl/lease/w"),
         )
-        lease = self.real_git("for-each-ref", "--format=%(objectname)", "refs/wl/lease/w")
-        return self.real_git("rev-parse", "w"), origin, lease
 
-    def _run_undo_case(self, setup):
-        steps = self.discover_steps(setup, ("undo", "--apply"))
-        for i, desc in enumerate(steps):
-            with self.subTest(step=i, desc=desc):
-                self.fresh()
-                setup()
-                code, out = self.run_fault(i, ("undo", "--apply"))
-                # Undo goes on past its slot and the remote-tracking ref, which it only notes.
-                noted = ("refs/wl/undo/", "refs/remotes/")
-                self.assertEqual(code, 0 if any(ref in desc for ref in noted) else 1, desc)
-                self.assert_clean_invariants([self.before[0], self.after[0]])
-                for _ in range(2):
-                    if self.refs() == self.before:
-                        break
-                    rc, out = self.wl("undo", "--apply")
-                    self.assertEqual(rc, 0, f"undo recovery failed at {i} ({desc}): {out}")
-                self.assertEqual(self.refs(), self.before)
-                self.assert_clean_invariants()
+    def finish(self):
+        for _ in range(2):
+            if self.refs() != self.before:
+                self.assertEqual(self.wl("undo", "--apply")[0], 0)
+        self.assertEqual(self.refs(), self.before)
 
-    def test_every_step_of_undo_after_ready_recovers(self):
-        self._run_undo_case(self.setup_ready)
+    def test_undo(self):
+        args = ("undo", "--apply")
+        self.walk(self.setup_ready, *args, forgiven=self.FORGIVEN, again=self.finish)
 
-    def test_every_step_of_undo_after_a_first_push_recovers(self):
-        self._run_undo_case(self.setup_first_push)
+    def test_undo_after_a_first_push(self):
+        args = ("undo", "--apply")
+        self.walk(self.setup_first_push, *args, forgiven=self.FORGIVEN, again=self.finish)
 
 
 class GraftFaults(FaultCase):
-    """Inject failure at every state-changing git step of graft."""
+    """graft, which opens the workline on origin before it is here."""
 
     gh = GRAFT_GH
 
@@ -712,33 +559,104 @@ class GraftFaults(FaultCase):
         self.real_git("switch", "-q", "main")
         self.real_git("branch", "-q", "-D", "w")
 
-    def test_every_step_of_graft_preserves_state_and_recovers(self):
-        steps = self.discover_steps(self.setup_graft, ("graft", "3", "x", "--apply"))
-        for i, desc in enumerate(steps):
-            with self.subTest(step=i, desc=desc):
-                self.fresh()
-                self.setup_graft()
-                code, _out = self.run_fault(i, ("graft", "3", "x", "--apply"))
-                self.assert_faulted(code, desc)
-                self.assert_clean_invariants([self.head])
-                remote_x = self.real_git("ls-remote", "origin", "refs/heads/x")
-                if not remote_x:
-                    rc, out = self.wl("graft", "3", "x", "--apply")
-                elif remote_x.split()[0] == self.head:
-                    if self.real_git("branch", "--show-current") != "x":
-                        rc, out = self.wl("branch", "x")
-                    else:
-                        rc, out = 0, []
-                else:
-                    self.real_git("push", "-q", "origin", "--delete", "x")
-                    rc, out = self.wl("graft", "3", "x", "--apply")
-                self.assertEqual(rc, 0, f"graft recovery failed at {i} ({desc}): {out}")
-                self.assertEqual(self.real_git("branch", "--show-current"), "x")
-                self.assertEqual(self.real_git("rev-parse", "HEAD"), self.head)
-                self.assertEqual(
-                    self.real_git("rev-parse", "refs/heads/x", cwd=self.origin), self.head
-                )
-                self.assert_clean_invariants()
+    def finish(self):
+        """Switch to x where origin has it whole, else delete it there and graft again."""
+        at = self.real_git(
+            "for-each-ref", "--format=%(objectname)", "refs/heads/x", cwd=self.origin
+        )
+        if at == self.head:
+            self.assertEqual(self.wl("branch", "x")[0], 0)
+            return
+        if at:
+            self.real_git("push", "-q", "origin", "--delete", "x")
+        self.assertEqual(self.wl("graft", "3", "x", "--apply")[0], 0)
+
+    def test_graft(self):
+        self.walk(self.setup_graft, "graft", "3", "x", "--apply", again=self.finish)
+
+
+class CheckoutFaults(FaultCase):
+    """The commands on what is checked out: inspections, push, branch, sign, fixup, reset,
+    treeat and prune."""
+
+    def setup_pushed(self):
+        """w with a pushed commit, one to push and an uncommitted change."""
+        self.commit("f", "b\n", "Say b [w]")
+        self.real_git("push", "-q", "-u", "origin", "w")
+        self.commit("g", "g\n", "Say g [w]")
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("dirty\n")
+
+    def setup_rewritten(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.real_git("push", "-q", "-u", "origin", "w")
+        self.real_git("update-ref", "refs/wl/lease/w", "origin/w")
+        self.real_git("commit", "-q", "--amend", "-m", "Say c [w]")
+
+    def setup_staged(self):
+        self.commit("f", "b\n", "Say b [w]")
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("c\n")
+        self.real_git("add", "f")
+
+    def setup_unsigned(self):
+        self.commit("f", "b\n", "Unsigned [w]", "--no-gpg-sign")
+        self.real_git("push", "-q", "-u", "origin", "w")
+
+    def setup_dirty(self):
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("dirty\n")
+
+    def setup_origin_has_v(self):
+        self.real_git("push", "-q", "origin", "main:v")
+        self.commit_on("v", "g", "Say v [v]")
+
+    def setup_landed(self):
+        self.commit("f", "b\n", "Say b [w]")
+        self.real_git("push", "-q", "-u", "origin", "w", "w:main")
+        self.real_git("switch", "-q", "main")
+
+    def walk_each(self, setup, *commands):
+        for command in commands:
+            self.walk(setup, *command.split())
+            self.fresh()
+
+    def test_inspections_of_the_diff(self):
+        self.walk_each(self.setup_pushed, "files", "ds", "ds --json", "patch", "dirty")
+
+    def test_inspections_of_commits(self):
+        commands = ("worklog", "worklog --json", "history", "news", "news --json")
+        self.walk_each(self.setup_pushed, *commands)
+
+    def test_inspections_of_branches(self):
+        self.walk_each(self.setup_pushed, "status --no-gh", "tips", "branches --no-gh")
+
+    def test_push(self):
+        self.walk(self.setup_pushed, "push")
+
+    def test_a_push_over_the_lease(self):
+        self.walk(self.setup_rewritten, "push", "--apply")
+
+    def test_branch(self):
+        # Offline, v opens from what was last fetched (test_sync.Branch).
+        self.walk(self.setup_origin_has_v, "branch", "v", apart=("ls-remote",))
+        self.fresh()
+        self.walk_each(self.setup_origin_has_v, "branch --remote v")
+
+    def test_sign(self):
+        self.walk(self.setup_unsigned, "sign", "--apply")
+
+    def test_fixup(self):
+        self.walk(self.setup_staged, "fixup")
+
+    def test_reset(self):
+        self.walk(self.setup_dirty, "reset", "--apply")
+
+    def test_treeat(self):
+        self.walk(self.setup_landed, "treeat", "--tip", "main^")
+
+    def test_prune(self):
+        self.walk(self.setup_landed, "prune", "--no-gh", "--apply")
 
 
 if __name__ == "__main__":

@@ -97,7 +97,10 @@ def signed(lines, step, unsigned):  # pragma: no cover, run as ready's rebase ed
 
 
 def _git(*args):
+    """What git prints, "" when it exits 1 for none. Any other exit ends wl under its error."""
     p = subprocess.run(["git", *args], check=False, capture_output=True, text=True)
+    if p.returncode not in (0, 1):
+        raise SystemExit(p.stderr.strip())
     return p.stdout.strip() if p.returncode == 0 else ""
 
 

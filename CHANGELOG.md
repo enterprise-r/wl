@@ -20,6 +20,9 @@ The [roadmap](https://github.com/enterprise-r/wl/issues/1) takes it from here.
   they wait, instead of `gh failed`.
 - `push`, `pr`, `ready`, `sign`, `close` and `checks` stop when git fails to list or compare
   commits, instead of taking them as signed, folded, tagged or unchanged since review.
+- Every command stops with exit 1 and git's error when git fails to answer, instead of taking
+  it as a no, which could skip a push, keep a branch or hide uncommitted changes and exit 0.
+- `push`, `ready`, `close` and `prune` say what they did when git fails after a push.
 - `branch` says `fetch failed` when `origin` has the workline but git cannot fetch it, instead
   of opening a new one of that name.
 

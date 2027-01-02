@@ -50,10 +50,23 @@ def push_lease(branch, sha, commit, indicate=True):
     return False
 
 
+def save_pushed(branch):
+    """Save the lease of branch, just pushed, or stop wl saying that it was."""
+    try:
+        git.save_lease(branch)
+    except git.Failed:
+        raise git.Failed(f"{branch} pushed, lease not saved") from None
+
+
 def delete_branch(branch, sha):
     """Delete branch when it is still at sha, else keep it, saying so. Returns True when
     deleted."""
-    if git.rev_parse(git.head_ref(branch)) != sha:
+    try:
+        moved = git.rev_parse(git.head_ref(branch)) != sha
+    except git.Failed:
+        print(f"{branch} not deleted")
+        return False
+    if moved:
         print(f"{branch} moved locally, kept")
         return False
     if not git.do("branch", "--quiet", "-D", branch):
@@ -80,7 +93,7 @@ def since_review(reviewed, tip):
         return ""
     if reviewed == tip:
         return "unchanged"
-    fetched = git.ok("cat-file", "-e", f"{reviewed}^{{commit}}") or git.do(
+    fetched = git.ok("cat-file", "-e", reviewed) or git.do(
         "fetch", "--quiet", "--no-auto-maintenance", "origin", reviewed
     )
     if not fetched:
@@ -131,13 +144,13 @@ def rebase(branch, *args):
     git.save_lease(branch)
     try:
         p = git.run("rebase", "--quiet", *args, stderr=subprocess.PIPE)
+        if p.returncode == 0:
+            return True
+        conflicts = git.read("diff", "--name-only", "--diff-filter=U")
     except BaseException:
-        git.ok("rebase", "--abort")
+        git.attempt("rebase", "--abort")
         raise
-    if p.returncode == 0:
-        return True
-    conflicts = git.stdout("diff", "--name-only", "--diff-filter=U")
-    git.ok("rebase", "--abort")
+    git.attempt("rebase", "--abort")
     if conflicts:
         git.HANDED_OFF.add(branch)
         print(f"{branch} conflicts, rebase by hand")

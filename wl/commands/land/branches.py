@@ -35,7 +35,7 @@ def run(opts):
 
 def _names(namespace, depth):
     """The branches under a ref namespace of that depth, but main and archive/."""
-    refs = git.stdout("for-each-ref", f"--format=%(refname:lstrip={depth})", namespace) or ""
+    refs = git.read("for-each-ref", f"--format=%(refname:lstrip={depth})", namespace)
     return {
         name
         for name in refs.splitlines()

@@ -7,7 +7,7 @@ OPTS = {"--apply"}
 
 
 def run(opts):
-    status = git.stdout("status", "--porcelain", "--untracked-files=normal", strip=False)
+    status = git.read("status", "--porcelain", "--untracked-files=normal")
     if not status:
         print("-")
         return 0

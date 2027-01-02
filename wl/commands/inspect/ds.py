@@ -10,7 +10,7 @@ def run(opts):
     if not git.has_ref(git.ORIGIN_MAIN):
         emit({"files": None}) if opts.json else print("no origin/main")
         return 0
-    base = git.stdout("merge-base", git.ORIGIN_MAIN, "HEAD")
+    base = git.merge_base(git.ORIGIN_MAIN)
     if not base:
         print("no merge base")
         return 1

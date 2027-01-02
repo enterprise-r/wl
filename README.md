@@ -585,6 +585,8 @@ runs it on each pull request.
 editor does, marking the line and the block it opens; its reason follows it on the line, and
 review asks why for each new one. A failure of `git` or `gh` needs none: it stops `wl` with
 exit 1. Where stopping would leave work half done, the code handles it, and a test has it fail.
+`walk` in `tests/test_faults.py` fails each `git` call of a command in turn, then finishes the
+command: a new one gets a walk, and a call it goes on without is named there.
 
 ## Layout
 

@@ -167,6 +167,8 @@ with git's error where git refused.
 | `origin/<b> moved since <cmd>`                                        | someone pushed after `<cmd>`: `undo` leaves it; `wl up`, then fix forward                      |
 | `lease of <b> not put back`                                           | `undo` put back what it had moved: git's error says why, then run it again                     |
 | `<b> undo not saved`                                                  | done, but `undo` cannot undo it: git's error says why                                          |
+| `<b> pushed, lease not saved`                                         | pushed, but the next rewrite is refused as `never up`: `wl push` again saves the lease         |
+| `no origin URL`                                                       | `git remote add origin <url>`: `wl` finds the repository on GitHub by it                       |
 | `push failed`                                                         | origin or a hook refused: git's error says why, then run it again                              |
 | `fetch failed`                                                        | origin not reached or a ref refused: git's error says why, then run it again                   |
 | `worktree failed`                                                     | git or a hook refused the fold its worktree: fix it, then run `wl ready` again                 |

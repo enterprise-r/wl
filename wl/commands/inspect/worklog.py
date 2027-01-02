@@ -17,7 +17,7 @@ def run(opts):
             "no origin/main"
         )
         return 0
-    base = git.stdout("merge-base", git.ORIGIN_MAIN, "HEAD")
+    base = git.merge_base(git.ORIGIN_MAIN)
     if not base:
         print("no merge base")
         return 1

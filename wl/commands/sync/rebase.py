@@ -29,9 +29,7 @@ def run(opts):
     onto_remote = bool(remote and not git.is_ancestor(remote, local_ref))
     # The commits of main the branch lacks once on origin/<w>: the replay leaves main's out.
     onto_main = opts.onto != "branch" and bool(
-        git.stdout(
-            "rev-list", "-1", origin_main, "--not", remote if onto_remote else local_ref
-        )
+        git.read("rev-list", "-1", origin_main, "--not", remote if onto_remote else local_ref)
     )
     if not onto_remote and not onto_main:
         print("-")

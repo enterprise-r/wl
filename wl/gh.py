@@ -44,8 +44,9 @@ def repository():
 @functools.cache
 def origin():
     """The owner/name of origin, as its URL names it."""
-    url = git.stdout("remote", "get-url", "origin")
-    owner, name = re.split(r"[:/]", url.rstrip("/").removesuffix(".git"))[-2:]
+    p = git.run("remote", "get-url", "origin")
+    git.need(p.returncode == 0, "no origin URL")
+    owner, name = re.split(r"[:/]", p.stdout.strip().rstrip("/").removesuffix(".git"))[-2:]
     return f"{owner}/{name}"
 
 

@@ -47,6 +47,6 @@ def run(opts):
 
     # Pushed already: a failure to track it must not lose the lease, which the next push needs.
     tracked = git.track(b)
-    git.save_lease(b)
+    workline.save_pushed(b)
     print(f"{b} pushed")
     return 0 if tracked else 1

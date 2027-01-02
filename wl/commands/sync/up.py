@@ -74,7 +74,7 @@ def run(opts):
     if synced and b != "main":
         report.notes.append("origin/main synced")
 
-    target = git.stdout("for-each-ref", "--format=%(upstream)", git.head_ref(b))
+    target = git.upstream(b)
     if not target or not git.has_ref(target):
         target = git.remote_ref(b)
     label = target.removeprefix("refs/remotes/")
@@ -148,9 +148,8 @@ def _print_unmerged(ref):
     merge = git.run("merge-tree", "--write-tree", git.ORIGIN_MAIN, ref)
     if merge.returncode in (0, 1):
         merged = merge.stdout.splitlines()[0]
-        stat = git.stdout("diff", "--stat", f"{git.ORIGIN_MAIN}^{{tree}}", merged)
-        if stat:
-            print(stat)
+        stat = git.read("diff", "--stat", f"{git.ORIGIN_MAIN}^{{tree}}", merged)
+        print(stat, end="")
 
 
 def _follow(b, target, label, opts, report):

@@ -56,7 +56,7 @@ def run(opts):
     if not head or not workline.has_commits(head):
         print("-")
         return 0
-    if gh.FORK and not git.is_ancestor(gh.FORK["main"], git.ORIGIN_MAIN):
+    if gh.FORK and not git.on_main(gh.FORK["main"]):
         print(f"origin/main behind {gh.FORK['parent']}'s main, up it")
         return 1
     if not git.is_ancestor(git.ORIGIN_MAIN, head):
@@ -143,13 +143,14 @@ def _apply(b, n, draft, rewrites, unsigned, publish, remote, head, opts):
         opened = not n
         if opened:
             pending = _unchecked(workline.commits(head))
+            todo = {sha for sha, _ in pending} or None
+            body = gh.new_body("", issues, head, todo)
             if not at or not workline.has_commits(at) or not git.is_ancestor(at, head):
                 first = workline.commits(head)[0][0]
                 if not _push(b, at, first, False):
                     return False
                 at = first
-            todo = {sha for sha, _ in pending} or None
-            n, draft = _open(b, head, issues, False, opts, todo), False
+            n, draft = _open(b, body, opts), False
             if not n:
                 return False
             done(f"{b} opened for review", True)
@@ -161,7 +162,7 @@ def _apply(b, n, draft, rewrites, unsigned, publish, remote, head, opts):
             return False
         done(f"{b} pushed", True)
     if opts.gh and not n:
-        return bool(_open(b, head, issues, False, opts))
+        return bool(_open(b, gh.new_body("", issues, head), opts))
     return not n or _mark_ready(n, draft, head, issues)
 
 
@@ -170,14 +171,15 @@ def _push(b, remote, commit, indicate):
     indicate. Returns False once said why it could not."""
     if not workline.push_lease(b, remote, commit, indicate):
         return False
-    return git.track(b)  # its failure, git's, passes through
+    tracked = git.track(b)  # its failure, git's, passes through
+    workline.save_pushed(b)
+    return tracked
 
 
-def _open(b, tip, issues, draft, opts, pending=None):
-    """Open the pull request of b, its body the commits up to tip (each a task when pending)
-    and a Closes line for each of issues, a draft when draft, as opts.user when set, and print
-    its URL. Returns its number, or "" once said why gh could not."""
-    url = gh.create_pr(b, gh.new_body("", issues, tip, pending), draft, opts.user)
+def _open(b, body, opts):
+    """Open the pull request of b ready for review, as opts.user when set, and print its URL.
+    Returns its number, or "" once said why gh could not."""
+    url = gh.create_pr(b, body, False, opts.user)
     return url.rpartition("/")[2] if url else ""
 
 
@@ -206,9 +208,10 @@ def _step(b, n, at, draft, head, issues, noted=False):
         if sha != at:
             if not workline.push_lease(b, at, sha):
                 return False
+            workline.save_pushed(b)
             at = sha
         pr = gh.settle(b, gh.pr_state(b))
-        short = git.stdout("rev-parse", "--short", sha)
+        short = git.rev_parse(sha, "--short")
         if pr["head"] != sha:
             print(f"#{n} head not at {short}")
             return False
@@ -219,7 +222,7 @@ def _step(b, n, at, draft, head, issues, noted=False):
             print(f"{b} stopped at {short}, no checks, its workflows have not run")
             return False
         print(gh.tally(pr["checks"]), flush=True)
-    return at == head or workline.push_lease(b, at, head)
+    return at == head or _push(b, at, head, True)
 
 
 def _try_fold(b, head, unsigned):
@@ -232,9 +235,9 @@ def _try_fold(b, head, unsigned):
                 print("worktree failed")
                 return None
             ok = _fold_and_tag(b, ("--no-gpg-sign",), unsigned, worktree)
-            return git.stdout("-C", worktree, "rev-parse", "HEAD") if ok else None
+            return git.read("-C", worktree, "rev-parse", "HEAD").strip() if ok else None
         finally:
-            git.ok("worktree", "remove", "--force", worktree)
+            git.attempt("worktree", "remove", "--force", worktree)
 
 
 def _fold_and_tag(b, signing, unsigned, trial=None):
@@ -257,21 +260,27 @@ def _fold_and_tag(b, signing, unsigned, trial=None):
         }
         try:
             status = _autosquash(signing, env, worktree, not trial)
+            if status == "ok":
+                return True
+            _print_stop(b, status, worktree, trial)
         except BaseException:
-            git.ok("-C", worktree, "rebase", "--abort")
+            git.attempt("-C", worktree, "rebase", "--abort")
             raise
-    if status == "ok":
-        return True
+    git.attempt("-C", worktree, "rebase", "--abort")
+    return False
+
+
+def _print_stop(b, status, worktree, trial):
+    """Say why the fold stopped, its rebase still open, and hand it off on conflicts, but in
+    trial."""
     if status == "empty":
         print(f"{b} empty after fold, close --no-merge to discard")
-    else:
-        conflicts = git.stdout("-C", worktree, "diff", "--name-only", "--diff-filter=U")
-        _print_stopped_step(worktree)
-        if conflicts and not trial:
-            git.HANDED_OFF.add(b)
-        print(f"{b} conflicts, rebase by hand" if conflicts else f"{b} not rebased")
-    git.ok("-C", worktree, "rebase", "--abort")
-    return False
+        return
+    conflicts = git.read("-C", worktree, "diff", "--name-only", "--diff-filter=U")
+    _print_stopped_step(worktree)
+    if conflicts and not trial:
+        git.HANDED_OFF.add(b)
+    print(f"{b} conflicts, rebase by hand" if conflicts else f"{b} not rebased")
 
 
 def _autosquash(signing, env, worktree, show_stderr):
@@ -294,7 +303,7 @@ def _autosquash(signing, env, worktree, show_stderr):
         nxt = _next_todo(worktree)
         if nxt and FOLD_STEP.match(nxt):
             step = (*AMEND, *signing)
-        elif not nxt and not git.stdout(
+        elif not nxt and not git.read(
             "-C", worktree, "rev-list", "-1", f"{git.ORIGIN_MAIN}..HEAD^"
         ):
             return "empty"
@@ -319,11 +328,11 @@ def _is_emptied_fold(worktree):
         not done
         or not FOLD_STEP.match(done[-1])
         or not amend
-        or amend[0].strip() != git.stdout("-C", worktree, "rev-parse", "HEAD")
+        or amend[0].strip() != git.read("-C", worktree, "rev-parse", "HEAD").strip()
     ):
         return False
     return (
-        not git.stdout("-C", worktree, "ls-files", "-u", strip=False)
+        not git.read("-C", worktree, "ls-files", "-u")
         and git.ok("-C", worktree, "diff", "--quiet")
         and git.ok("-C", worktree, "diff", "--cached", "--quiet", "HEAD^")
     )

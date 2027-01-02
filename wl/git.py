@@ -63,13 +63,22 @@ def read(*args):
     return p.stdout
 
 
-def stdout(*args, strip=True):
-    """Return stdout of a git probe if it succeeds, else None, dropping its errors: only where
-    a non-zero exit is an answer, not a fault (else use read)."""
-    p = run(*args, stderr=subprocess.DEVNULL)
-    if p.returncode != 0:
-        return None
-    return p.stdout.strip() if strip else p.stdout
+def _ask(*args):
+    """Run a git probe. It answers by exit 0 or 1, its errors dropped; any other exit is git's
+    failure, and stops wl under its error. A state where git exits otherwise, as on a missing
+    commit, is the caller's to rule out first."""
+    p = run(*args, stderr=subprocess.PIPE)
+    if p.returncode not in (0, 1):
+        sys.stderr.write(p.stderr)
+        raise Failed
+    return p
+
+
+def stdout(*args):
+    """Ask git for something: its stripped stdout, or None when it exits 1 for none. Where none
+    is no answer, use read."""
+    p = _ask(*args)
+    return p.stdout.strip() if p.returncode == 0 else None
 
 
 def _out(*args):
@@ -79,8 +88,13 @@ def _out(*args):
 
 
 def ok(*args):
-    """Ask git a question: True if it exits 0. Its errors are dropped."""
-    return run(*args, stderr=subprocess.DEVNULL).returncode == 0
+    """Ask git a question: True if it exits 0, False if 1."""
+    return _ask(*args).returncode == 0
+
+
+def attempt(*args):
+    """Have git act where wl goes on alike when it cannot, its errors dropped."""
+    run(*args, stderr=subprocess.DEVNULL)
 
 
 def do(*args):
@@ -108,7 +122,7 @@ def on_origin(branch):
 
 def version():
     """The version `git version` prints (`git version <v> ...`)."""
-    return stdout("version").split()[2]
+    return read("version").split()[2]
 
 
 def too_old():
@@ -128,7 +142,8 @@ def rebase_state(name, cwd="."):
     """The lines of file name of a rebase in progress in the worktree at cwd, of either
     backend, or None."""
     for folder in ("rebase-merge", "rebase-apply"):
-        path = Path(cwd, stdout("-C", cwd, "rev-parse", "--git-path", f"{folder}/{name}"))
+        found = read("-C", cwd, "rev-parse", "--git-path", f"{folder}/{name}")
+        path = Path(cwd, found.rstrip("\n"))
         try:
             return path.read_text(encoding="utf-8").splitlines()
         except OSError:
@@ -139,8 +154,8 @@ def rebase_state(name, cwd="."):
 def rebasing():
     """True when a git rebase is in progress, as git status tells it: a rebase-merge folder,
     or a rebase-apply folder without the applying file of git am."""
-    merge = Path(stdout("rev-parse", "--git-path", "rebase-merge"))
-    apply = Path(stdout("rev-parse", "--git-path", "rebase-apply"))
+    merge = Path(read("rev-parse", "--git-path", "rebase-merge").rstrip("\n"))
+    apply = Path(read("rev-parse", "--git-path", "rebase-apply").rstrip("\n"))
     return merge.is_dir() or (apply.is_dir() and not (apply / "applying").exists())
 
 
@@ -159,10 +174,15 @@ def has_branch(branch):
     return ok("show-ref", "--verify", "--quiet", head_ref(branch))
 
 
+def upstream(branch):
+    """The ref branch tracks, there or gone, or "" for none."""
+    return read("for-each-ref", "--format=%(upstream)", head_ref(branch)).strip()
+
+
 def upstream_gone(branch):
     """True when branch tracks an upstream whose ref is gone."""
-    upstream = stdout("for-each-ref", "--format=%(upstream)", head_ref(branch))
-    return bool(upstream) and not has_ref(upstream)
+    ref = upstream(branch)
+    return bool(ref) and not has_ref(ref)
 
 
 def rev_parse(ref, *extra):
@@ -171,31 +191,51 @@ def rev_parse(ref, *extra):
 
 def has_workflows(commit):
     """True when the tree of commit has GitHub workflows."""
-    return bool(stdout("ls-tree", "--full-tree", "--name-only", commit, ".github/workflows/"))
+    return bool(read("ls-tree", "--full-tree", "--name-only", commit, ".github/workflows/"))
 
 
 def is_ancestor(anc, desc):
     return ok("merge-base", "--is-ancestor", anc, desc)
 
 
+def on_main(commit):
+    """True when origin/main contains commit, which may not be in this clone."""
+    return ok("cat-file", "-e", commit) and is_ancestor(commit, ORIGIN_MAIN)
+
+
+def merge_base(ref, commit="HEAD"):
+    """The merge-base of ref and commit, or None when they share no history or either is
+    missing."""
+    if not (has_ref(ref) and has_ref(commit)):
+        return None
+    return stdout("merge-base", ref, commit)
+
+
 def landed(commit, merged_shas=()):
     """True when origin/main contains commit, merging it into origin/main changes nothing,
     every commit over origin/main makes the same change as one there, or its SHA is in
     merged_shas."""
-    if is_ancestor(commit, ORIGIN_MAIN):
+    base = merge_base(ORIGIN_MAIN, commit)
+    if base and (
+        is_ancestor(commit, ORIGIN_MAIN)
+        or _merges_to_nothing(commit)
+        or _patches_on_main(base, commit)
+    ):
         return True
-    merge = stdout("merge-tree", "--write-tree", ORIGIN_MAIN, commit)
-    main_tree = stdout("rev-parse", f"{ORIGIN_MAIN}^{{tree}}")
-    if merge and main_tree and merge.splitlines()[0] == main_tree:
-        return True
-    return _patches_on_main(commit) or (bool(merged_shas) and rev_parse(commit) in merged_shas)
+    return bool(merged_shas) and rev_parse(commit) in merged_shas
 
 
-def _patches_on_main(commit):
-    """True when commit's history over origin/main has no merge commit and each of its commits
-    makes, whitespace included, the same change as one on origin/main since they forked."""
-    base = stdout("merge-base", ORIGIN_MAIN, commit)
-    if not base or stdout("rev-list", "--merges", f"{base}..{commit}") != "":
+def _merges_to_nothing(commit):
+    """True when merging commit into origin/main changes nothing."""
+    merge = stdout("merge-tree", "--write-tree", ORIGIN_MAIN, commit)  # None on conflicts
+    return merge == rev_parse(f"{ORIGIN_MAIN}^{{tree}}")
+
+
+def _patches_on_main(base, commit):
+    """True when base..commit, base its merge-base with origin/main, has no merge commit and
+    each of its commits makes, whitespace included, the same change as one on origin/main since
+    they forked."""
+    if read("rev-list", "--merges", f"{base}..{commit}"):
         return False
     log = ("log", "-p", "--no-merges")
     return _patch_ids(*log, f"{base}..{commit}") <= _patch_ids(*log, f"{base}..{ORIGIN_MAIN}")
@@ -238,12 +278,12 @@ def patch_id(commit):
 
 
 def tracked_clean():
-    return stdout("status", "--porcelain", "--untracked-files=no", strip=False) == ""
+    return not read("status", "--porcelain", "--untracked-files=no")
 
 
 def dirty():
     """Return True if the working tree has uncommitted or untracked changes."""
-    return bool(stdout("status", "--porcelain", "--untracked-files=normal", strip=False))
+    return bool(read("status", "--porcelain", "--untracked-files=normal"))
 
 
 def wipe(enabled):
@@ -282,8 +322,8 @@ def put_lease(branch, sha):
 
 def drop_refs(branch):
     """Delete the lease and the undo slot of branch."""
-    ok("update-ref", "-d", _lease_ref(branch))
-    ok("update-ref", "-d", _slot_ref(branch))
+    attempt("update-ref", "-d", _lease_ref(branch))
+    attempt("update-ref", "-d", _slot_ref(branch))
 
 
 def lease_refusal(branch, remote, local):
@@ -322,13 +362,12 @@ def push(*args, indicate=True):
 
 def push_lease(branch, sha, commit, indicate=True):
     """Force-push commit as branch over origin at sha with lease, or only where origin has no
-    branch when sha is None, and update the saved lease. indicate as push takes it."""
+    branch when sha is None: True if it did. indicate as push takes it."""
     target = head_ref(branch)
     lease = f"--force-with-lease={target}:{sha or ''}"
     if not push(lease, f"{commit}:{target}", indicate=indicate):
         return False
     pushed(branch, sha)
-    save_lease(branch)
     return True
 
 
@@ -343,7 +382,7 @@ def own_base(branch, remote):
     saved = rev_parse(_lease_ref(branch))
     if saved and is_ancestor(saved, local):
         base = saved
-    main = stdout("merge-base", ORIGIN_MAIN, local)
+    main = merge_base(ORIGIN_MAIN, local)
     return main if main and is_ancestor(base, main) else base
 
 
@@ -363,7 +402,7 @@ def unpush(branch, expected):
         stderr=subprocess.STDOUT,
     )
     if p.returncode == 0 or on_origin(branch) is False:
-        ok("update-ref", "-d", remote_ref(branch), expected)
+        attempt("update-ref", "-d", remote_ref(branch), expected)
         return True, ""
     if "GH013" in p.stdout or "GH006" in p.stdout:
         return True, f"kept origin/{branch} (protected)"
@@ -399,7 +438,21 @@ def refs_of(branch):
 
 def save_slot(branch, command, tip, lease, *, err=False):
     """Start the slot of branch from tip and lease, as they were before command ran, when it
-    moved the tip or origin/<branch>, or handed off a rebase."""
+    moved the tip or origin/<branch>, or handed off a rebase. Returns False once said that git
+    could not tell."""
+    try:
+        moved = _moved(branch, tip, lease)
+    except Failed:
+        _not_saved(branch, err)
+        return False
+    if moved:
+        write_slot(branch, command, moved, err=err)
+    return True
+
+
+def _moved(branch, tip, lease):
+    """What a command moved of branch since tip and lease, as its slot holds it, {} for
+    nothing to undo."""
     now = rev_parse(head_ref(branch))
     moved = {}
     if tip and (now != tip or branch in HANDED_OFF):
@@ -407,10 +460,14 @@ def save_slot(branch, command, tip, lease, *, err=False):
     if branch in PUSHED and (remote := rev_parse(remote_ref(branch))) != PUSHED[branch]:
         moved["origin"] = [PUSHED[branch], remote]
     if not now or not moved:
-        return
+        return {}
     if rev_parse(_lease_ref(branch)) != lease:
         moved["lease"] = [lease]
-    write_slot(branch, command, moved, err=err)
+    return moved
+
+
+def _not_saved(branch, err):
+    print(f"{branch} undo not saved", file=sys.stderr if err else sys.stdout)
 
 
 def write_slot(branch, command, moved, *, err=False):
@@ -434,16 +491,15 @@ def write_slot(branch, command, moved, *, err=False):
         empty,
     )
     if not (found and do("update-ref", _slot_ref(branch), found)):
-        print(f"{branch} undo not saved", file=sys.stderr if err else sys.stdout)
+        _not_saved(branch, err)
 
 
 def slot(branch):
     """(command, moved) of the slot of branch, moved giving each ref it holds its shas, None for
     none; None without a slot."""
-    message = stdout("log", "-1", "--format=%B", _slot_ref(branch))
-    if not message:
+    if not has_ref(_slot_ref(branch)):
         return None
-    command, *lines = message.splitlines()
+    command, *lines = read("log", "-1", "--format=%B", _slot_ref(branch)).strip().splitlines()
     moved = {}
     for line in lines:
         name, *shas = line.split()

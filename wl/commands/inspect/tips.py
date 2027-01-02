@@ -13,12 +13,12 @@ def run(_opts):
     line = tip
     b = git.head_branch()
     if b and b != "main":
-        base = git.stdout("merge-base", git.ORIGIN_MAIN, "HEAD")
+        base = git.merge_base(git.ORIGIN_MAIN)
         if base:
-            line = f"{git.stdout('rev-parse', '--short=10', base)}..{tip}"
+            line = f"{git.rev_parse(base, '--short=10')}..{tip}"
     if git.dirty():
         line += " dirty"
-    if not git.stdout("branch", "-r", "--contains", "HEAD"):
+    if not git.read("branch", "-r", "--contains", "HEAD"):
         line += " unpushed"
     print(line)
     return 0

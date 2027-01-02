@@ -82,11 +82,11 @@ def _put_origin(b, was, left):
         if not workline.push_lease(b, left, was):
             return False
         if not left:
-            git.ok("branch", "--quiet", f"--set-upstream-to={git.remote_ref(b)}", b)
+            git.attempt("branch", "--quiet", f"--set-upstream-to={git.remote_ref(b)}", b)
         return True
     _, refusal = git.unpush(b, left)
     if refusal:
         print(refusal)
         return False
-    git.ok("branch", "--quiet", "--unset-upstream", b)
+    git.attempt("branch", "--quiet", "--unset-upstream", b)
     return True

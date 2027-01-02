@@ -53,11 +53,10 @@ def done(text, applied):
 
 
 def plus_minus(rev_range):
-    """Ahead/behind counts for rev_range as [ahead, -behind], or None if unresolved."""
-    out = git.stdout("rev-list", "--left-right", "--count", rev_range)
-    if out is None:
-        return None
-    ahead, behind = map(int, out.split())
+    """Ahead/behind counts for rev_range as [ahead, -behind]."""
+    ahead, behind = map(
+        int, git.read("rev-list", "--left-right", "--count", rev_range).split()
+    )
     return [ahead, -behind]
 
 

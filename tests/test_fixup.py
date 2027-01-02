@@ -41,6 +41,10 @@ class Moves(SandboxCase):
             self.assertEqual(self.wl(move), (1, ["nothing staged"]))
         self.assertEqual(self.git("rev-parse", "HEAD"), self.b)
 
+    def test_before_the_first_commit_there_is_no_head(self):
+        self.git("switch", "-q", "--orphan", "v")
+        self.assertEqual(self.wl("amend"), (1, ["no HEAD"]))
+
     def test_several_commits_are_listed_without_their_folds(self):
         c = self.commit("g", "g\n", "Add g [w]")
         self.stage()
